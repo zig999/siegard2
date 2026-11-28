@@ -1,7 +1,7 @@
 """The bounds hook refuses what no armed run may do to the repository, and a hand write of a
 file a script owns.
 
-«A push, a branch or a history rewrite is never a skill's, a goal's or a grant's.» (SPEC-010 R8)
+«A push, a branch or a history rewrite is never a skill's or a grant's.» (SPEC-010 R8)
 «A file a script derives or captures is written by that script alone.» (SPEC-010 R9) These tests
 are Validation items 6 and 7 of SPEC-010, over fixture repositories: what is refused and in which
 state, what always goes ahead, what is never read as a command, and that the hook never fails a
@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
 REPO = Path(__file__).resolve().parent.parent
 HOOKS = REPO / "src/claude/hooks"
@@ -26,6 +27,8 @@ DECLARED = {"specification_root": "specification", "targets": {"app": "target"},
 
 sys.path.insert(0, str(REPO / "src/claude/bin"))
 import goal  # noqa: E402
+
+GRANT_SCHEMA = json.loads((REPO / "src/claude/schemas/grant.json").read_text(encoding="utf-8"))
 
 REFUSED_UNDER_AN_ARMED_RUN = [
     "git push",
@@ -114,23 +117,39 @@ def home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def foreign(tmp_path: Path) -> Path:
-    """A repository that declares no siegard.json, carrying an armed goal's record all the same."""
+    """A repository that declares no siegard.json, carrying an armed grant's record all the same."""
     home = tmp_path / "foreign"
     home.mkdir()
     git(home.parent, "init", "-q", str(home))
-    arm(home, "goal")
+    arm(home)
     return home
 
 
-def arm(home: Path, which: str) -> Path:
-    """An armed goal or grant is read from its record's presence, exactly where goal.py and
-    grant.py write it."""
-    path = goal.armed_path(home)
-    if which == "grant":
-        path = path.with_name("grant.json")
+def grant_record(home: Path, **changed) -> dict:
+    """A record of the contract `grant.py` reads, every field the schema requires present."""
+    record = {"contract": "grant-armed/2", "project_root": str(home), "slug": SLUG,
+              "target": "app", "doors": ["implement-task", "review-change"], "budget": 0,
+              "commits": False, "close": False, "correct": None, "criterion": None,
+              "words": {"path": "telemetry/asks/grant.md", "sha256": "0123456789abcdef"},
+              "version": "6.0.0", "since": "0000000", "armed_at": "2026-11-28T00:00:00Z",
+              "mark": "fedcba9876543210", "untouched": [], "session_id": "s-one", "blocks": 0,
+              "last_answer": None, "paused": None, "person_turn": False,
+              "reach": {"ask": None, "initiative": None}}
+    record.update(changed)
+    return record
+
+
+def arm(home: Path, **changed) -> Path:
+    """An armed grant is read from its record, exactly where grant.py writes it."""
+    path = goal.armed_path(home).with_name("grant.json")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"armed": which}), encoding="utf-8")
+    path.write_text(json.dumps(grant_record(home, **changed)), encoding="utf-8")
     return path
+
+
+def test_the_fixture_grant_is_a_record_the_schema_admits(tmp_path):
+    errors = list(Draft202012Validator(GRANT_SCHEMA).iter_errors(grant_record(tmp_path)))
+    assert not errors, [error.message for error in errors]
 
 
 def hook(event: dict | str) -> subprocess.CompletedProcess:
@@ -165,41 +184,59 @@ def denied(done: subprocess.CompletedProcess) -> str | None:
 # ------------------------------------------------------------------ the shell bound (R8)
 
 
-@pytest.mark.parametrize("which", ["goal", "grant"])
 @pytest.mark.parametrize("command", REFUSED_UNDER_AN_ARMED_RUN)
-def test_an_act_r8_names_is_refused_while_a_goal_or_a_grant_is_armed(home, which, command):
-    arm(home, which)
+def test_an_act_r8_names_is_refused_while_a_grant_is_armed(home, command):
+    arm(home)
     reason = denied(hook(shell(command, home)))
-    assert reason is not None, f"{command!r} ran while {which} was armed"
-    assert f"a {which} is armed" in reason, reason
-    assert "never a skill's, a goal's or a grant's" in reason, reason
+    assert reason is not None, f"{command!r} ran while a grant was armed"
+    assert "a grant is armed" in reason, reason
+    assert "never a skill's or a grant's" in reason, reason
+    assert "ends the grant" in reason, reason
 
 
 @pytest.mark.parametrize("command", REFUSED_UNDER_AN_ARMED_RUN)
-def test_the_same_act_runs_where_neither_is_armed(home, command):
+def test_the_same_act_runs_where_no_grant_is_armed(home, command):
     """Outside an armed run the person's own words decide, and nothing here reads them."""
     assert denied(hook(shell(command, home))) is None, command
 
 
 @pytest.mark.parametrize("command", ALWAYS_GO_AHEAD)
-def test_what_r8_does_not_name_runs_while_a_goal_and_a_grant_are_armed(home, command):
-    arm(home, "goal")
-    arm(home, "grant")
+def test_what_r8_does_not_name_runs_while_a_grant_is_armed(home, command):
+    arm(home)
     assert denied(hook(shell(command, home))) is None, \
         f"{command!r} was refused; a scoped stage, a commit naming paths, a read and a `git` word " \
         f"that is no command are never an act R8 names"
 
 
-def test_the_reason_names_every_state_armed_and_each_act_once(home):
-    arm(home, "goal")
-    arm(home, "grant")
+def test_the_reason_names_each_act_once(home):
+    arm(home)
     reason = denied(hook(shell("git push; git push origin main; git stash", home)))
-    assert "a goal and a grant is armed" in reason
+    assert "a grant is armed" in reason
     assert reason.count("`git push`") == 1 and "`git stash`" in reason
 
 
+@pytest.mark.parametrize("contract", ["grant-armed/1", None])
+def test_a_record_of_another_contract_arms_no_refusal(home, contract):
+    """«A record of another contract than `grant-armed/2` is no grant» (SPEC-011 R2)."""
+    record = grant_record(home, contract=contract, routes=False)
+    if contract is None:
+        del record["contract"]
+    path = goal.armed_path(home).with_name("grant.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert denied(hook(shell("git push", home))) is None
+
+
+def test_a_goal_record_left_from_before_arms_no_refusal(home):
+    """The goal record is no arming any more: only a grant's record is read."""
+    path = goal.armed_path(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"contract": "goal-armed/1", "slug": SLUG}), encoding="utf-8")
+    assert denied(hook(shell("git push", home))) is None
+
+
 def test_a_cd_into_an_armed_project_is_followed(home, tmp_path):
-    arm(home, "goal")
+    arm(home)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     assert denied(hook(shell(f"cd {home} && git push", elsewhere))) is not None
@@ -209,7 +246,7 @@ def test_a_cd_into_an_armed_project_is_followed(home, tmp_path):
 
 
 def test_a_session_below_the_toplevel_is_read_at_the_toplevel(home):
-    arm(home, "grant")
+    arm(home)
     assert denied(hook(shell("git push", home / "target"))) is not None
 
 
@@ -217,8 +254,8 @@ def test_a_project_without_siegard_json_is_never_refused(foreign):
     assert denied(hook(shell("git push --force", foreign))) is None
 
 
-def test_an_ended_goal_refuses_nothing(home):
-    record = arm(home, "goal")
+def test_an_ended_grant_refuses_nothing(home):
+    record = arm(home)
     record.unlink()
     assert denied(hook(shell("git push", home))) is None
 
@@ -239,7 +276,7 @@ def test_input_it_cannot_read_never_fails_a_session(stdin):
 
 
 def test_a_command_shlex_cannot_split_is_still_read(home):
-    arm(home, "goal")
+    arm(home)
     assert denied(hook(shell("git push 'unterminated", home))) is not None
 
 
@@ -276,8 +313,8 @@ def test_a_file_a_script_owns_is_refused_to_every_writing_tool(home, tool, relat
 
 
 @pytest.mark.parametrize("relative", sorted(OWNED))
-def test_the_write_bound_holds_whether_or_not_a_run_is_armed(home, relative):
-    arm(home, "goal")
+def test_the_write_bound_holds_whether_or_not_a_grant_is_armed(home, relative):
+    arm(home)
     assert denied(hook(write(home / relative, home))) is not None
 
 
@@ -333,5 +370,5 @@ def test_the_hook_is_declared_for_the_shell_and_for_every_writing_tool():
 def test_the_session_rules_state_the_bound_the_hook_holds():
     rules = " ".join((HOOKS / "rules.md").read_text(encoding="utf-8").split())
     assert ("a push, a branch, a stash or a rewrite only on the person's own words in this "
-            "session, never while a goal or grant is armed.") in rules
+            "session, never while a grant is armed.") in rules
     assert "never `git add -A`, a branch, a push" not in rules

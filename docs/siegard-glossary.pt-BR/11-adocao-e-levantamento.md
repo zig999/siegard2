@@ -252,19 +252,19 @@ trace.py --stage <target-root> <spec-root> <slug> <workspace> \
 ### `/adopt-scope` — a adoção de ponta a ponta
 **O que é.** A skill que leva **um contexto** de código adotado pela rota inteira — `/survey` sobre
 as áreas do pedido, `/analyse` sobre o material que ele escreveu, `/reconcile` como adoção sobre o
-ledger —, fazendo commit entre os passos. Uma invocação = um contexto adotado. É o segundo
-orquestrador, construído como o `/deliver-scope` (§7).
+ledger —, fazendo commit entre os passos. Uma invocação = um contexto adotado. Tem um log de
+orquestração próprio, como uma execução sob um grant (§7), mas nunca é rota de um grant.
 **Autorização.** Só quando a mensagem da própria pessoa pede a rota inteira para aquele contexto
 (citada literalmente). Um pedido que nomeia uma só fase recebe aquela skill, não esta. Commits
 sempre restritos a caminhos (pathspec), um por passo, com a mensagem
 `adopt-scope <slug>: survey|analyse|adopt|measure` — nunca cria branch, nunca faz push, nunca
 reescreve histórico.
-**A diferença em relação ao `/deliver-scope`.** Esta skill **invoca o `/analyse`**, porque
+**A diferença em relação a uma execução sob um grant.** Esta skill **invoca o `/analyse`** sempre, porque
 escrever a especificação a partir do código adotado é a sua rota. O que faz as vezes da revisão
 que uma pessoa daria ao diff antes do commit é a divulgação completa: o ledger (todo fato cai num
 nó ou fica de fora com motivo), o decision log ao lado de cada nó, o validador e o relatório. A
 pessoa revisa o intervalo de commits depois. Em compensação, **nunca** invoca `/plan-work`,
-`/implement-task`, `/review-change` nem `/deliver-scope`: a adoção não muda código, e um
+`/implement-task` nem `/review-change`: a adoção não muda código, e um
 comportamento errado que ela encontre é um novo pedido.
 **Entradas.** O pedido (literal), a raiz do projeto, o target, o slug do contexto e as áreas; e,
 opcionalmente, os arquivos `outside` e as certificações, sempre nas palavras do pedido. Um slug cujo

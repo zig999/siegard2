@@ -1,3 +1,0 @@
-/tmp/dsb/runs/reading-quiz--before-2/prompt.txt
-/tmp/ds-before/skills/deliver-scope/SKILL.md
-/tmp/ds-before/agents/door-decider.md

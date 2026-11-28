@@ -29,155 +29,24 @@ and not trusted.
   `/siegard:reconcile` re-reads it.
 - **A way in for code that already exists.** `/siegard:survey`, `/siegard:analyse` and
   `/siegard:reconcile` adopt source no delivery wrote, one context at a time.
-- **The decisions its stops hand back, taken by your own words.** `/siegard:siegard-grant` records what you grant for the project, until you clear it with `/siegard:siegard-grant --clear` (or `--slug` to limit it to one initiative, whose grant answers a stop over no other initiative, nor over a record naming none): which doors a stop may take (all six, `analyse` among them, unless you narrow them with `--doors` or write `--doors none`; the budget of judged ones, `--budget`, counted for each initiative, starts at zero), the commits the route owes (`--commits`), the closing of an initiative once everything in it is delivered, proven and reviewed (`--close`, your words being the reason), and — with `--routes` — the route of a request that names none, `/analyse` or `/plan-work` over a new initiative, answered the way a stop's doors are; a status that recommends a next step is answered the same way, and so is the closing report of `/analyse`, `/implement-task`, `/plan-work`, `/reconcile` or `/survey` that recommends one, which `--render` refuses as a report while a grant covers its initiative; a message of yours asking what comes next is sent to that status where you ask it. At a stop a session asks `grant.py --decide`: a door its own check leaves alone is taken, a choice of cost goes to a decider that never sees the grant, and a choice that is yours stays yours. A commit is held to the paths the route writes and never carries `siegard.json`, a standard, `CLAUDE.md`, a credential or a changed specification file; no grant takes a push, a branch or an edit outside a skill.
-- **A scope carried with nobody asked along the way.** `/siegard:siegard-goal` composes the
-  condition of a goal over an objective, an epic or a set of tasks and hands you the
-  `/siegard:siegard-goal --arm` line that arms it (the condition stays in its full report, for
-  pasting after a Claude Code `/goal` instead); invoked with `--arm` first, it arms the goal itself with `goal.py --arm` and the plugin's `Stop` hook answers each stop from `goal.py --state` (state A or B ends it, `not yet` sends the session back with the failing checks, four identical `not yet` answers pause it; `goal.py --disarm <project-root>` ends it by hand),
-  `/siegard:deliver-scope` carries the scope, and the goal ends when `goal.py --state` reads
-  `state A` (delivered, proven, reviewed, measured) or `state B` (stopped where only you move it)
-  from disk. Under the goal, a door a fact decides is taken without you; a choice of cost is
-  taken only under a grant you armed, by a decider that never sees the goal; and the
-  findings you name in advance are corrected once. A contradiction, two readings of one piece of
-  evidence and a finding's worth stay yours. Unless you write `--no-specify`, a goal over an
-  objective runs `/analyse` on it once before planning and commits that specification apart, for
-  you to review after the goal.
-
-It is meant for Claude Code projects that want delivered code to stay traceable to a decision.
-It needs Claude Code and `python3` with PyYAML and jsonschema; it builds no application of its own.
-
-## An example: a hand fix
-
-During an incident someone added a guard to `src/billing/raise.ts` so an order cannot get two
-invoices, and committed it. The behavior is correct, and no specification node says it. CI runs
-the trace:
-
-```
-$ trace.py --check backend
-backend/src/billing/raise.ts: the file changed without a rebind — 1 binding(s): rules/sales/invoice-immutable
-```
-
-You hand the file to the reconcile route:
-
-```
-/siegard:reconcile  file set: src/billing/raise.ts   project root: .   slug: hand-fix-invoicing
-```
-
-A judge that did not write the change reads the file against `rules/sales/invoice-immutable` and
-returns a finding — `contradicts`: the guard states a cap no node holds. The skill records it and
-hands back two doors without choosing: the code is right and the specification is behind
-(`/siegard:analyse` with the finding as material, so a node gains "an order carries at most one
-invoice"), or the specification is right and the code is wrong (a corrective increment of
-`/siegard:plan-work`). Until a record clears the pair, `trace.py --owed backend` keeps listing it.
-The glossary (in Portuguese) walks the same case step by step in
-[Exemplo completo 1: uma correção feita à mão](docs/siegard-glossary.pt-BR/15-exemplo-completo-1-uma-correcao-feita.md).
-
-## Where things are stated
-
-What each script and skill does is stated where it is enforced: a script's module docstring,
-printed by `--help`, and a skill's own `SKILL.md` under `src/claude/skills/`. The requirements
-the framework must meet are in `specs/`, the structure they require is in `schemas/`, and the
-[glossary](docs/siegard-glossary.pt-BR.md) (in Portuguese) explains the vocabulary in plain words; where the
-glossary and a specification, a schema or code disagree, those win.
-
-- [`CHANGELOG.md`](CHANGELOG.md) — what each version changed.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to change this repository.
-- [`SECURITY.md`](SECURITY.md) — what the plugin runs, and how to report a vulnerability.
-- [`LICENSE`](LICENSE) — MIT.
-
-## About this repository
-
-This repository authors the framework under `src/claude/` and assembles it into
-`dist/.claude/`, which ships as a Claude Code plugin. The repository is also the plugin's
-marketplace: `.claude-plugin/marketplace.json` at this root is what a consumer adds once to
-install the framework and receive its versions. The rest of this page is the operational part:
-how a consumer project installs Siegard as a plugin and stays current.
-
-## Installing Siegard in a consumer project
-
-Run these inside a Claude Code session opened at the consumer project's root.
-
-### 0. Python on the machine
-
-The skills run the plugin's scripts with `python3`. Every script states its own dependencies in
-its `--help`; across them that is PyYAML and jsonschema, and `run.py` needs nothing beyond the
-standard library. Where PyYAML was built with libyaml the scripts read YAML through it, and
-otherwise through PyYAML's own scanner: the output is the same, the speed is not. Over a project
-whose `siegard-reconcile/` holds megabytes of records, `trace.py --owed` and `--convergence` — and
-so `/siegard:siegard-status` — answer in a second or two with libyaml and wait tens of seconds
-without it. This prints whether the interpreter has it:
-
-```sh
-python3 -c "import yaml; print(yaml.__with_libyaml__)"
-```
-
-### 1. Add the marketplace (once per machine)
-
-```
-/plugin marketplace add zig999/siegard2
-```
-
-That clones over HTTPS. If the repository is private and your access is by SSH key, add it by
-its git URL instead:
-
-```
-/plugin marketplace add git@github.com:zig999/siegard2.git
-```
-
-Claude Code clones with your own git credentials; whatever lets you `git clone` this repository
-lets you add it as a marketplace.
-
-### 2. Install the plugin
-
-```
-/plugin install siegard@siegard-generator
-```
-
-When asked for a **scope**, choose **project**. That records the plugin in the consumer's
-`.claude/settings.json` under `enabledPlugins`. For anyone who opens the repository afterwards
-to be offered the same install, that file also needs the marketplace: where the install did not
-write `extraKnownMarketplaces`, add it by hand, so the file reads in this shape:
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "siegard-generator": { "source": { "source": "github", "repo": "zig999/siegard2" } }
-  },
-  "enabledPlugins": { "siegard@siegard-generator": true }
-}
-```
-
-Anyone who opens the repository afterwards is offered the same install. Choosing **user** scope
-installs it for you alone and writes nothing into the project.
-
-### 3. Turn on auto-update
-
-Auto-update is per marketplace and off by default for a marketplace that is not Anthropic's own.
-Turn it on once:
-
-`/plugin` → **Marketplaces** tab → `siegard-generator` → **Enable auto-update**.
-
-With it on, Claude Code checks for a newer version in the background shortly after a session
-starts and says when one is ready. Nothing installs silently, and a running session keeps the
-version it started with: the check finds, you apply with `/reload-plugins` (or a new session).
-Without it, `/plugin marketplace update siegard-generator` followed by `/plugin update` asks the
-same question on demand.
-
-### 4. Nothing to place: the rules arrive by hook
-
-The plugin carries the session rules every Siegard skill assumes at `hooks/rules.md`, and its
-`hooks/hooks.json` places them into every session at start and into every agent at spawn — in a
-project that declares `siegard.json` at its git toplevel, and nowhere else. A repository that
-never adopted Siegard receives nothing, even where the plugin is installed for every project you
-open, so until step 5 writes `siegard.json` a session runs without the rules. No
-`CLAUDE.md` is copied to the project root, and a project's own `CLAUDE.md` stays its own. The
-rules are short by design: they carry what binds a session when no skill is running — which
-route a change takes, and what is never hand-edited or invented — and nothing a skill or a
-script states in its own file. `/plugin` lists the skills; each script's `--help` states what it
-does.
-
-These rules, and the hooks beside them, shape how you work with a session, so expect them:
-
+- **One authority for going on: your grant.** `/siegard:siegard-grant` records what you grant
+  for the project, until you clear it with `/siegard:siegard-grant --clear` (or `--slug` to limit
+  it to one initiative). With a grant armed, the session you armed it in goes on by itself: you
+  ask for the work in your own words, and at each stop the plugin's `Stop` hook reads the next step
+  the initiative takes (`deliver.py --next`) and the grant decides it — a door its own check leaves
+  alone is taken, a choice of cost goes to a decider that reads only your `--criterion`, within
+  `--budget` judged doors per initiative, and a choice that is yours stays yours. The grant takes
+  the doors you name (all five — `analyse`, `plan-work`, `implement-task`, `review-change`,
+  `reconcile` — unless `--doors` narrows them), the route of a request that names none where
+  `analyse` or `plan-work` is among them, the commits (`--commits`; the steps between routes — the
+  log, the measure — commit under any grant with doors), the closing of an initiative once
+  everything in it is delivered, proven and reviewed (`--close`, your words being the reason), and,
+  with `--correct contradicts`, one corrective increment per contradicting finding. It stops where
+  nothing is left, where a stop is classed, where it does not hold the door, or after the same
+  answer four times running, which pauses it until your next message. A contradiction, two
+  readings of one piece of evidence, a finding's worth without a policy, a standard,
+  `siegard.json`, `CLAUDE.md`, a credential, a push and a branch stay yours. Without a grant,
+  every next step is yours to choose.
 - **A route skill commits what its own invocation wrote; a session commits anything else only
   under your own words in that session.** `/analyse`, `/plan-work`, `/implement-task`,
   `/review-change` and `/reconcile` commit, once their validator passes, the roots they held clean
@@ -227,7 +96,7 @@ say; three of its fields are worth deciding before any work starts:
   keyed by target. This repository's `src/standards/` holds worked registries that do not ship —
   read them in a clone, as with `tools/` below. Every delivery record pins the registry it was
   delivered under, and `deliver.py --outstanding` — so `/siegard:siegard-status`,
-  `/siegard:siegard-progress` and `/siegard:deliver-scope` — lists every record pinning none, or
+  `/siegard:siegard-progress` and a grant's run — lists every record pinning none, or
   another than the one `siegard.json` declares for its target. Declared late, a registry leaves
   every record delivered before it on that list for good: a fact, never a refusal.
 - **`tests`, per target.** Declare which files are a target's tests before the first survey:
@@ -242,8 +111,8 @@ say; three of its fields are worth deciding before any work starts:
 - `/siegard:siegard-status` runs with no `rules:` line — no copy of the rules sits at the root.
 - Skills are invoked as `/siegard:<name>`; the bare form (`/analyse`, `/plan-work`, …) also works
   where no other plugin claims the name.
-- Six skills are closed to the model and run only when you type them: `siegard-config`,
-  `siegard-standard`, `siegard-archive`, `clarify-request`, `siegard-goal` and `siegard-grant`.
+- Five skills are closed to the model and run only when you type them: `siegard-config`,
+  `siegard-archive`, `clarify-request`, `enrich-request` and `siegard-grant`.
   A skill that needs one of them hands you the invocation ready to paste.
 
 `/siegard:clarify-request <your request>` makes a request precise before anything acts on it. Given a
@@ -302,9 +171,8 @@ time, after steps 1–6 above:
 
 Steps 2–4 run as one under `/siegard:adopt-scope`, given an ask in your own words naming the
 context, its areas and what stays outside: it invokes the three, commits after each with a
-pathspec, and reports every decision, finding and count for you to review afterwards. A standing
-`/goal` whose condition names it and reads mechanically — `trace.py --untraced <target>` printing
-`0 unsurveyed` — carries every context in turn.
+pathspec, and reports every decision, finding and count for you to review afterwards; you invoke
+it once per context, since an adoption is never a grant's route.
 
 The adoption is complete when `--untraced` shows no `unsurveyed` file and `--convergence` no
 `unreached` node; `/siegard:siegard-status` prints both. Nothing waits for it: new work may start
@@ -332,6 +200,19 @@ consumer already has stop satisfying the contract, and the plugin refuses them r
 reading them differently. The rewrite that brings them across is a tool in this repository's
 `tools/`, which the plugin does not carry — clone this repository and run it from there, once
 per project, over the project's own files.
+
+**6.0.0 — the grant is the one authority.** A grant armed before 6.0.0 held `commits` as a
+filter; from 6.0.0 it is the authorization, and the session you arm it in goes on by itself from
+the work you ask for. A grant record of the earlier contract is not carried across: at the first
+session start the plugin ends it in the ended log as `contract`, says so in one line, and
+`/siegard:siegard-grant` arms a new one — the words it recorded were given for less. A goal armed
+through the framework is ended the same way, as `major`. `/siegard-goal` and `/deliver-scope` no
+longer exist: arm a grant and ask for the work; without a grant, every next step is yours to
+choose. `--routes` is no clause any more: a grant whose doors hold `analyse` or `plan-work` routes
+a request that names none. Orchestration logs and commits named `deliver-scope <slug>:` stay as
+history and are read as such; from 6.0.0 the steps between routes commit as `siegard <slug>:`. No
+rewrite tool is needed: re-arming is the migration. A telemetry report written from 6.0.0 is
+`siegard-telemetry/20`, and its commit authorizations count `grant` apart.
 
 **5.0.0 — one decision log beside each node.** Before 5.0.0 a specification held a single
 `decision-log.md` at its root, each entry naming the file it filled under `location`. From 5.0.0

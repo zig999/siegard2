@@ -4,7 +4,7 @@
 > `SKILL.md` de uma skill, quem vale é a fonte. Os nomes de skills, flags, campos e arquivos ficam
 > sempre em inglês, escritos exatamente como o Siegard escreve.
 >
-> Escrito para a versão 5.124.1 do plugin (a que consta em `plugin.json`), em 2026-11-17. Em caso
+> Escrito para a versão 6.0.0 do plugin (a que consta em `plugin.json`), em 2026-11-28. Em caso
 > de divergência, o `SKILL.md` de cada skill governa.
 >
 > **Para ir além:** o glossário em pt-BR (`docs/siegard-glossary.pt-BR.md`, capítulos em
@@ -46,7 +46,7 @@ Imagine que o seu projeto tem uma **caderneta de decisões**: "um pedido só pod
 ```
 
 **Como chamar uma skill:** o nome canônico vem com o prefixo do plugin: `/siegard:plan-work`,
-`/siegard:deliver-scope` e assim por diante. A forma curta (`/plan-work`) funciona enquanto nenhum
+`/siegard:siegard-grant` e assim por diante. A forma curta (`/plan-work`) funciona enquanto nenhum
 outro plugin usar o mesmo nome. Neste guia escrevo a forma curta, para ficar curto.
 
 ---
@@ -62,7 +62,8 @@ outro plugin usar o mesmo nome. Neste guia escrevo a forma curta, para ficar cur
 | **stop** | A skill parou porque falta algo que só uma pessoa decide. Ela diz o porquê. |
 | **refusal** | Um script recusou algo e disse exatamente o quê. Nunca se contorna. |
 | **door** (porta) | Uma "próxima invocação" já preenchida que o relatório te entrega para você colar. |
-| **state A / state B** | Fim de um `goal`. A = tudo entregue, provado, revisado, medido e commitado. B = a execução parou num ponto que só uma pessoa resolve (uma linha de stop no log, um commit de fora da rota, um commit que tocou o `siegard.json` ou o standard, a versão do plugin mudou desde que o goal começou, ou um critério registrado como não atendido). |
+| **grant** | O que você autoriza o Siegard a fazer sem te perguntar, armado só por você com `/siegard-grant`. Com um grant armado, a sessão em que você o armou **segue sozinha** a partir do trabalho que você pedir. Sem grant, todo próximo passo é seu. |
+| **state A / state B** | O estado de conclusão de uma iniciativa, lido do disco por um script (o grant lê para seguir e para fechar). A = tudo entregue, provado, revisado, medido e commitado. B = a execução parou num ponto que só uma pessoa resolve (uma linha de stop no log, um commit de fora da rota, um commit que tocou o `siegard.json` ou o standard, ou um critério registrado como não atendido). |
 | **drift** | Um arquivo mudou sem passar pelo fluxo, e o trace discorda. |
 
 **Três regras de ouro para um operador novo:**
@@ -72,10 +73,11 @@ outro plugin usar o mesmo nome. Neste guia escrevo a forma curta, para ficar cur
    **decidido** no planejamento e registrado no decision log do nó, para você revisar depois.
 2. **Tudo é recalculado do disco.** Pergunte "como estamos?" a `/siegard-status`, nunca à memória
    da conversa.
-3. **Skill "fechada ao modelo" só você digita.** `/siegard-goal`, `/siegard-grant`, `/siegard-config`,
-   `/siegard-standard`, `/siegard-archive` e `/clarify-request` não podem ser disparadas pelo Claude
-   por conta própria: os argumentos são as **suas** palavras. No `/siegard-goal` e no
-   `/siegard-grant`, essas palavras são a própria autorização.
+3. **Skill "fechada ao modelo" só você digita.** São cinco: `/siegard-config`, `/siegard-archive`,
+   `/clarify-request`, `/enrich-request` e `/siegard-grant`. O Claude não pode dispará-las por conta
+   própria: os argumentos são as **suas** palavras. No `/siegard-grant`, essas palavras são a
+   própria autorização. (`/siegard-standard` uma sessão pode invocar, mas só atrás das suas
+   palavras gravadas por `ask.py --record`.)
 
 ---
 
@@ -89,9 +91,7 @@ outro plugin usar o mesmo nome. Neste guia escrevo a forma curta, para ficar cur
 | Planejar | `/plan-work` | Corta um escopo em épicos e tarefas |
 | Entregar | `/implement-task` | Escreve código + testes de **uma** tarefa |
 | Revisar | `/review-change` | Julga o que foi entregue (nunca "aprova") |
-| Ponta a ponta | `/deliver-scope` | Planeja + entrega + revisa um escopo inteiro |
-| Autônomo | `/siegard-goal` | Roda o escopo todo sem perguntar nada, até acabar |
-| Autônomo | `/siegard-grant` | Autoriza o Siegard a tomar as decisões dos stops |
+| Autônomo | `/siegard-grant` | Autoriza a sessão a seguir sozinha: escolher o próximo passo, commitar, fechar, até você limpar |
 | Código por fora | `/reconcile` | Alinha código mudado "na mão" com a specification |
 | Código por fora | `/check-source` | Lê arquivos mudados sem tarefa contra o standard |
 | Código antigo | `/survey` | Lê código existente e escreve o "material" |
@@ -101,6 +101,7 @@ outro plugin usar o mesmo nome. Neste guia escrevo a forma curta, para ficar cur
 | Acompanhar | `/siegard-telemetry` | Relatório de custo e fricção de uma janela de tempo |
 | Limpar | `/siegard-archive` | Remove iniciativas fechadas da árvore (a história fica no git) |
 | Ajudar | `/clarify-request` | Reescreve seu pedido vago como uma instrução precisa |
+| Ajudar | `/enrich-request` | Reescreve seu rascunho como um prompt completo, com campos para você preencher |
 
 ---
 
@@ -154,7 +155,7 @@ o primeiro passo de qualquer projeto. Só mexe nos campos que você nomeia.
 
 ---
 
-### 4.2 `/siegard-standard` — "as regras da casa" (fechada ao modelo)
+### 4.2 `/siegard-standard` — "as regras da casa"
 
 **Para que serve:** transcreve para um registry (o **standard**) as convenções que o projeto **já
 pratica**: o que o linter, o compilador e o scanner de segredos já decidem, mais o que você disser
@@ -198,7 +199,7 @@ decision log do nó (você revisa depois no `git diff`).
   já existe, na mesma ordem.
 - **Ele mesmo commita** a raiz da specification (e o ledger, ou a remoção dele), com a mensagem
   `analyse <nome>: analyse` (o nome é o slug, se a invocação citar um, ou o nome do arquivo de
-  material; sob um goal, o passo se chama `specify`). Você revisa **depois**, no `git diff` do
+  material). Você revisa **depois**, no `git diff` do
   commit; discordar de um nó é só uma nova mudança comum.
 - **Cuidado com plano vivo:** se o `/analyse` mudar um nó que uma tarefa de um plano **vivo**
   implementa, o `plan.py --check` passa a acusar `MOVED`, e `/implement-task` e `/review-change`
@@ -265,7 +266,8 @@ por `bin/run.py` (tudo fica capturado). Grava os registros de implementação e 
 | slug | padrão se houver 1 iniciativa viva | |
 
 **Pontos importantes:**
-- **Uma invocação, uma tarefa.** Para várias, rode de novo (ou use `/deliver-scope`).
+- **Uma invocação, uma tarefa.** Para várias, rode de novo (ou arme um `/siegard-grant` e peça o
+  escopo inteiro: a sessão segue tarefa a tarefa).
 - Se o implementador encontra um fato que nenhum nó afirma, ele **para** e entrega duas portas:
   `/analyse` (você escreve o fato) ou `/plan-work` no modo *decided-fact* (o framework decide).
   **Contradição** entre escopo e specification é sempre sua.
@@ -319,134 +321,18 @@ de prova de uma tarefa oferece um teste como prova de um nó, ou quando você me
 
 ---
 
-### 4.7 `/deliver-scope` — "do plano à revisão, sem eu apertar cada botão"
+### 4.7 `/siegard-grant` — "pode seguir sem me perguntar" (fechada ao modelo)
 
-**Para que serve:** carrega **um escopo** pela rota inteira — `/plan-work` → `/implement-task` (por
-tarefa) → `/review-change` → prova do que a revisão deixou testável → medição — fazendo um
-**commit por etapa** (com pathspec: cada skill chamada commita o que escreveu, e ele commita o log
-e a medição) e um log (`orchestration.md`). Ele não julga nada: toda
-decisão é da skill chamada. Para onde só pessoa decide, **para**.
-
-| Parâmetro | Obrigatório? | Notas |
-|---|---|---|
-| **o pedido (ask)** | **obrigatório** | Suas **próprias palavras** dizendo que esse escopo deve ser levado de ponta a ponta, citadas literalmente. Não se infere de pedido menor |
-| project root | padrão: raiz git | |
-| target | padrão se houver 1 só | |
-| slug | do pedido, ou derivado e avisado | Slug de plano vivo = **retomada**. Slug com `closure.md` = stop |
-| alcance (reach) | padrão: o plano todo | `epic/<name>` ou `task/<epic>/<name>`; leva junto as dependências. Id que o plano não tem = stop. Alcance em slug sem plano vivo = stop |
-
-**Antes de qualquer coisa ele exige:** specification válida e **commitada** (`spec.py` limpo),
-árvore limpa nas raízes de trabalho/entrega/código/spec, no `siegard-trace.json` e em
-`siegard-reconcile/`. Qualquer sujeira = stop (é trabalho de alguém em andamento).
-
-**Portas que ele mesmo toma:** o seu pedido é o "siga". Durante a execução, ele toma sozinho uma
-porta *derived* para `/plan-work`, `/implement-task`, `/review-change` ou `/reconcile` que o
-`door.py --check` aceite (uma vez por tarefa), registrando uma linha `decided:` no log, com ou sem
-goal. Um silêncio da specification vai primeiro pela rota *decided-fact* do `/plan-work`, que
-decide e registra. Com um grant armado, ele consulta o `grant.py --decide` antes de parar.
-
-**O que ele NUNCA faz:** `/analyse` (exceto uma vez, antes do plano, sob um goal que pede
-"specify"), criar branch, `push`, `stash`, reescrever histórico, commitar sem pathspec, consertar
-achados (conserto é um pedido novo seu) ou tentar de novo uma tarefa cuja entrega desistiu.
-
-**Commits:** um por etapa, por pathspec (o da etapa é da skill chamada; o log, `deliver-scope
-<slug>: log`, e a medição são dele). Uma execução cujo log fecha numa linha de stop **não
-commita mais nada depois dela além da medição**, que leva a raiz de telemetria, o log com a linha
-de stop e as execuções capturadas que terminaram `passed`.
-
-**Achados não param a execução:** os findings da revisão vêm inteiros no relatório, e o valor de
-cada um é decisão sua (sob um goal com `--correct contradicts`, os `contradicts` são corrigidos uma
-vez).
-
-**Quando para:** contradição entre escopo e specification; um segundo silêncio sobre uma tarefa que
-a rota *decided-fact* já respondeu nesta execução; uma nota `BLOCKING` que fica sobre todas as
-tarefas que restam; árvore com mudança que não
-é dele; campo ausente no `siegard.json`; specification que não passa no `spec.py`; um build
-vermelho que nenhuma mudança nos arquivos da própria tarefa resolve (`outside-task`); entre
-outros. (Um vermelho que só um teste declarado resolve **não** para: o test-author o corrige.) Em
-cada stop ele entrega as portas do relatório que parou, com a recomendada quando esse relatório fez
-uma: *derived*, onde um fato do disco decide, ou *judged*, uma decisão de custo ou de leitura do
-pedido. Contradição, duas leituras da mesma evidência e o valor de um achado **não** têm
-recomendação: são suas.
-
-**Exemplo:**
-```
-/deliver-scope Leve de ponta a ponta o escopo: "permitir cupom de desconto no checkout".
-Projeto ., target backend, slug cupom.
-```
-Só um épico: `... slug cupom epic/validacao`. Só uma tarefa e suas dependências:
-`... slug cupom task/validacao/rejeitar-expirado`.
-
----
-
-### 4.8 `/siegard-goal` — "faça tudo e só me chame no fim" (fechada ao modelo)
-
-**Para que serve:** transforma **um escopo** em um **goal**: o Siegard leva o escopo até o fim,
-sem perguntar nada, e **sempre termina**, porque um script lê do disco se acabou (`goal.py
---state`): `state A` (entregue, provado, revisado, medido) ou `state B` (parou onde só você mexe).
-Antes do primeiro passo ele já confere tudo o que o `/deliver-scope` recusaria.
-
-**Forma geral:**
-```
-/siegard-goal [--arm] [<project-root>] (epic/<n> | task/<epic>/<n> ... | <objetivo em prosa> | --objective-file <caminho>) [--slug <slug>] [--target <chave>] [--correct contradicts] [--no-specify]
-```
-
-| Parâmetro | O que faz | Se ausente |
-|---|---|---|
-| `--arm` (**só como 1º argumento**) | Arma o goal agora | Só **compõe**: grava o objetivo e te dá a linha para colar |
-| `<project-root>` | Raiz do projeto | Raiz git da sessão, avisada |
-| **Escopo** (exatamente um) | Ids `epic/<n>` / `task/<epic>/<n>` de um plano vivo, **ou** objetivo em prosa, **ou** `--objective-file <caminho>` | Sem escopo = stop. Dois escopos juntos = stop |
-| `--slug` | Nome da iniciativa | Ids: o único plano vivo que contém todos; prosa: slug novo (até 5 palavras) |
-| `--target` | Chave do target | O único declarado; mais de um = stop |
-| `--correct contradicts` | Política de achados: **uma vez**, corrige achados do tipo `contradicts` | Nenhum achado é corrigido: todos são só relatados |
-| `--no-specify` | Só com objetivo em prosa ou `--objective-file`: **não** roda `/analyse` antes | O padrão é rodar `/analyse` uma vez sobre o objetivo antes do plano |
-| `--specify` | Diz em voz alta o padrão. Como o `--no-specify`, só vale com objetivo em prosa ou `--objective-file`: sobre ids, os dois são recusados (e os dois juntos também) | — |
-
-**Combinações que importam:**
-
-| Você escreve | Resultado |
-|---|---|
-| `/siegard-goal . "…prosa…"` | **Compõe** (não arma). Entrega a linha `--arm` completa para você colar |
-| `/siegard-goal --arm . "…prosa…"` | **Arma e começa já**; `/analyse` roda uma vez antes do plano |
-| `/siegard-goal --arm . "…prosa…" --no-specify` | Arma **sem** especificar; para no primeiro fato que a specification não tem |
-| `/siegard-goal --arm . epic/validacao` | Arma sobre um épico de plano vivo (slug deduzido) |
-| `/siegard-goal --arm . task/validacao/a task/validacao/b --slug cupom` | Duas tarefas e suas dependências |
-| `/siegard-goal --arm . --objective-file docs/pedido.md` | Objetivo longo vindo de arquivo |
-| `... --correct contradicts` | Achados `contradicts` da revisão são corrigidos uma vez, sem te perguntar |
-| `/siegard-goal --arm . "o texto acima"` (**citação**) | **Não arma**: compõe. Você lê o arquivo do objetivo (o texto citado, copiado literalmente) e depois arma por `--objective-file` |
-
-**Regras que pegam novato:**
-- A palavra `--arm` só vale como **1º argumento**. "Arma aí" numa mensagem seguinte **não arma**.
-- Seu objetivo é passado **literal**; ninguém resume, traduz ou "corrige".
-- Com `--no-specify`, um objetivo que muda um fato do negócio (um status, uma recusa, o que o
-  sistema diz, quem vê o quê) **para no primeiro fato que a specification não tem**; o relatório
-  avisa isso na hora de armar.
-- Edição do `siegard.json` ou do standard não cabe num goal: é sua.
-- Para **acompanhar**: `/siegard-progress <root> <slug>`. Para **abortar à mão**:
-  `! python3 -B <plugin>/bin/goal.py --disarm <root>`.
-- Só **um** goal armado por projeto.
-- Dentro do goal: uma *door* **derived** (decidida por fato) é tomada pelo próprio
-  `/deliver-scope`; uma *judged* (custo ou leitura do pedido) só se você armou um `/siegard-grant`
-  com `--budget`. Contradição, duas leituras da mesma evidência e o valor de um achado continuam
-  **seus**.
-- Quatro respostas `not yet` idênticas seguidas = o goal pausa.
-- Quem decide o fim é o script: `goal.py --state` imprime `state A`, `state B` ou `not yet` na
-  primeira linha, e o hook `Stop` do plugin age sobre essa linha (nunca sobre uma leitura do modelo).
-- Se o goal parou numa linha de stop, o resto da execução **não commita mais nada além da
-  medição** (raiz de telemetria, o log com a linha de stop e as execuções que terminaram `passed`).
-- Com `--specify` (padrão), o `/analyse` commita a specification **à parte**, para você revisar
-  depois do goal.
-
----
-
-### 4.9 `/siegard-grant` — "pode decidir por mim nos stops" (fechada ao modelo)
-
-**Para que serve:** autoriza o Siegard a tomar as decisões que os stops devolveriam. O grant vale
-**até você limpar**, até o plugin mudar de versão ou (com `--slug`) até a iniciativa ser fechada.
-Sem grant, uma decisão *judged* sempre volta para você.
+**Para que serve:** arma um **grant**: a autorização, nas suas palavras, para o Siegard seguir
+sem te perguntar — escolher a próxima rota ou porta, commitar o que a execução escreveu, fechar
+uma iniciativa — até você limpar. Com um grant armado, **a sessão em que você o armou segue
+sozinha**: você pede o trabalho com as suas palavras e, em cada parada, o hook `Stop` do plugin
+lê o próximo passo da iniciativa (`deliver.py --next`) e o grant decide. O grant vale **até você
+limpar** ou (com `--slug`) até a iniciativa ser fechada; uma troca de versão do plugin não o
+encerra. **Sem grant, todo próximo passo é seu:** cada skill para e te entrega as portas.
 
 ```
-/siegard-grant [<project-root>] [--clear | [--slug <slug>] [--target <key>] [--doors <skill>,...|none] [--budget <n>] [--commits] [--close] [--routes] [<uma frase sua>]]
+/siegard-grant [<project-root>] [--clear | [--slug <slug>] [--target <key>] [--doors <skill>,...|none] [--budget <n>] [--commits] [--close] [--correct contradicts] [--criterion <uma frase>] [<uma frase sua>]]
 ```
 
 | Parâmetro | Significado | Padrão |
@@ -454,49 +340,81 @@ Sem grant, uma decisão *judged* sempre volta para você.
 | *(nenhum argumento)* | **Não arma nada**: só mostra o grant armado | — |
 | `<project-root>` | Raiz do projeto | Raiz git da sessão (a linha `project_root:` do `project.py --here`), avisada |
 | `--clear` (sozinho, ao lado do root) | Desarma | — |
-| `--slug` | Vale só para uma iniciativa viva: uma parada sobre outra iniciativa, ou que não diz qual é, volta para você | Todas as iniciativas vivas |
+| `--slug` | Vale só para uma iniciativa viva: uma parada sobre outra iniciativa, ou que não diz qual é, volta para você | Todas as iniciativas vivas; a sessão segue sobre a que o seu pedido mais recente nomeia |
 | `--target` | Target | O primeiro declarado, avisado |
-| `--doors a,b` | Portas que podem ser tomadas: `plan-work`, `implement-task`, `review-change`, `reconcile`, `deliver-scope`, `analyse` — ou `none` | As seis |
-| `--budget <n>` | Quantas decisões **judged** por iniciativa | **0** (sem orçamento, decisão de custo para) |
-| `--commits` | Autoriza os commits do que a rota escreveu | Nenhum |
+| `--doors a,b` | Portas que podem ser tomadas: `analyse`, `plan-work`, `implement-task`, `review-change`, `reconcile` — ou `none` | As cinco |
+| `--budget <n>` | Quantas decisões **judged** por iniciativa | **0** (sem orçamento, uma decisão de custo para até você escrever uma) |
+| `--commits` | Autoriza a sessão a commitar o que precisar, fora dos caminhos que são seus (`siegard.json`, standard, `CLAUDE.md`, credenciais) | Nenhum: os passos entre as skills de rota (o log, a medição) ainda commitam sob qualquer grant com portas |
 | `--close` | Autoriza **fechar** a iniciativa quando tudo estiver entregue, provado e revisado (suas palavras são o motivo do fechamento) | Nenhum |
-| `--routes` | Deixa o Siegard escolher a **rota** de um pedido que não nomeia nenhuma: `/analyse` ou `/plan-work` numa iniciativa nova, do mesmo jeito que responde as portas de uma parada (orçamento de rotas *judged* contado à parte). Nunca com `--slug`, e só se `--doors` tiver `analyse` ou `plan-work` | Nenhum: a rota é sua |
+| `--correct contradicts` | Política de achados: cada achado `contradicts` de uma revisão da execução vira **um** incremento corretivo, entregue e revisado na mesma execução, uma vez. Exige `plan-work`, `implement-task` e `review-change` nas portas | Nenhum achado é corrigido: todos são só relatados |
+| `--criterion "<uma frase>"` | A regra de desempate que o decisor de portas (`door-decider`) lê numa decisão *judged*. Uma frase, numa linha; sozinho não arma nada | Nenhuma |
 | frase | Qualquer texto seu | Opcional: as flags já são o grant |
 
-**Só um grant armado por projeto:** para mudar orçamento ou portas, arme de novo. O arming
-substitui o grant em pé, que fica registrado como `replaced` (a linha `ended:` diz o que ele
-cobria); não precisa de `--clear` antes.
+**O fluxo, na prática:**
 
-**O grant nunca toma:** escolha que só você faz, `push`, branch, edição fora de skill,
-`siegard.json`, standard, `CLAUDE.md`, nem nada fora do projeto. Com `--routes`, continuam suas a
-rota de um achado, uma rota de ponta a ponta (`/deliver-scope`, `/adopt-scope`) e o incremento
-corretivo. Se `--budget` for dado,
-`--doors` não pode ser vazio.
+1. **Arme** na sessão em que vai trabalhar. O relatório diz o que o grant toma, o que ele nunca
+   toma e traz, num bloco à parte, a linha que o encerra.
+2. **Peça o trabalho** nessa mesma sessão, com as suas palavras (elas são gravadas literalmente
+   por `ask.py --record`). Um pedido que não nomeia rota é roteado para `/analyse` ou
+   `/plan-work` quando as portas têm um dos dois; um pedido que afirma um fato que a specification
+   não tem começa por `/analyse` sobre o pedido gravado (você revisa a specification **depois**,
+   no commit). Um pedido que nomeia uma iniciativa viva — o slug, ou um `epic/<n>` ou
+   `task/<epic>/<n>` dela — segue sobre ela, levando junto as dependências.
+3. **A sessão segue.** Em cada parada, o próximo passo vem do disco: o plano, a entrega de cada
+   tarefa entregável (a primeira na ordem de id), a revisão, a re-delivery só da prova que a
+   revisão deixou testável, a reconciliação e o fechamento no fim do escopo, e a medição. Uma porta
+   *derived* (um fato decide) é tomada; uma *judged* (custo ou leitura do pedido) vai ao
+   `door-decider`, dentro do `--budget`, lendo só o seu `--criterion`. Cada porta tomada é uma
+   linha `decided:` no `orchestration.md` da iniciativa. Os passos que não são porta — o log, o
+   commit `siegard <slug>: <passo>`, a medição — entram como comando pronto e não gastam orçamento.
+4. **Acompanhe** com `/siegard-progress <root> <slug>` (ou `/siegard-status`).
+
+**Quando a sessão para e te devolve a palavra:**
+- não sobrou nada a tomar (fim do escopo);
+- o log da iniciativa termina numa linha de stop com classe (`stop: <class> — <fato>`: por
+  exemplo `contradiction`, `blocking`, `pending-change`, `outside-task`), registrada por
+  `deliver.py --log`;
+- a porta é uma que o grant não tem, uma *judged* encontra o orçamento gasto, ou a mesma porta
+  sobre a mesma tarefa, no mesmo modo, já foi tomada nesta execução;
+- a mesma resposta vem pela **4ª vez seguida** sem nada mudado: a continuação **pausa** até a sua
+  próxima mensagem;
+- a escolha é das que só você faz (abaixo);
+- o grant não nomeia iniciativa e o seu pedido não nomeia nenhuma (ou nomeia duas): a parada diz
+  para armar com `/siegard-grant --slug`.
+
+Um turno aberto por uma mensagem sua, em que nenhuma skill rodou, também para normalmente. Outra
+sessão no mesmo projeto segue **como se não houvesse grant** (ao abrir, ela recebe uma linha
+dizendo a qual sessão o grant está preso).
+
+**Limpar:** `/siegard-grant . --clear`. O projeto volta a se comportar como sem grant: todo
+próximo passo é seu. **Só um grant armado por projeto:** para mudar orçamento, portas ou
+critério, arme de novo. O arming substitui o grant em pé, que fica registrado como `replaced` (a
+linha `ended:` diz o que ele cobria); não precisa de `--clear` antes. Armar em outra sessão move o
+grant para ela.
+
+**O grant nunca toma:** escolha que só você faz (contradição entre o pedido e a specification,
+duas leituras da mesma evidência, o valor de um achado sem uma política `--correct`), `push`,
+branch, edição de uma sessão fora de skill, `siegard.json`, standard, `CLAUDE.md`, nem nada fora
+do projeto. A rota de um achado e o `/adopt-scope` nunca são rota de um grant. Se `--budget` for
+dado, `--doors` não pode ser vazio.
 
 **Exemplos:**
 ```
-/siegard-grant . --budget 5 --commits --close "pode seguir, eu reviso depois"
+/siegard-grant . --budget 5 --commits --close --criterion "escolha a opção mais alinhada à documentação do TM Forum"
 /siegard-grant . --slug cupom --doors implement-task,review-change --commits
-/siegard-grant . --routes --budget 3 --commits
+/siegard-grant . --budget 3 --commits --close --correct contradicts "pode seguir, eu reviso depois"
 /siegard-grant . --clear
 /siegard-grant
 ```
 (o último só mostra o que está armado.)
 
-**Combinando com goal:** o `/deliver-scope` (com ou sem goal) toma sozinho as *doors* **derived**.
-O grant também toma as derived da lista `--doors`, em qualquer sessão que receba o stop, e só o
-`--budget N` dele libera as **judged**. Goal e grant são independentes. O grant é consultado **no
-momento de cada stop**, então precisa estar armado antes de o goal chegar nele; armá-lo antes do
-goal é a ordem mais simples.
-
-Com um grant armado que cobre a iniciativa, o relatório final de um `/analyse`, `/implement-task`,
-`/plan-work`, `/reconcile` ou `/survey` que sugere o próximo passo sai como decisão, e o grant a
-responde como numa parada: o `--render` recusa esse relatório como `report`. Escolha que só você
-faz continua voltando para você.
+Na sessão do grant, o relatório final de um `/analyse`, `/implement-task`, `/plan-work`,
+`/reconcile` ou `/survey` que sugere o próximo passo sai como decisão, e o grant a responde como
+numa parada. Escolha que só você faz continua voltando para você.
 
 ---
 
-### 4.10 `/reconcile` — "alguém mexeu no código por fora"
+### 4.8 `/reconcile` — "alguém mexeu no código por fora"
 
 **Para que serve:** quando um arquivo mudou **sem** passar por uma tarefa (hotfix, merge resolvido
 na mão, reescrita que atropelou outro binding), o trace fica **desatualizado**. O `/reconcile`
@@ -543,7 +461,7 @@ reconciliações anteriores acharam e nenhum bind fechou, e os nós que um teste
 
 ---
 
-### 4.11 `/check-source` — "ler o que ninguém entregou, contra o standard"
+### 4.9 `/check-source` — "ler o que ninguém entregou, contra o standard"
 
 **Para que serve:** arquivos mudados **sem tarefa** não aparecem em nenhuma revisão. O
 `/check-source` lê um conjunto de arquivos contra as regras do standard **que dependem de leitura**
@@ -564,7 +482,7 @@ estar limpa antes (as edições no código são justamente o que ela lê). Slug 
 
 ---
 
-### 4.12 `/survey` — "ler código que já existe"
+### 4.10 `/survey` — "ler código que já existe"
 
 **Para que serve:** ao **adotar** o Siegard num código que já existia, lê as áreas e escreve o
 **material** (fatos de domínio, recusas, vocabulários fechados, o que vem de fora), um arquivo por
@@ -589,17 +507,17 @@ material é seu (ou do `/adopt-scope`, quando ele conduz a rota).
 
 ---
 
-### 4.13 `/adopt-scope` — "adotar um contexto, de ponta a ponta"
+### 4.11 `/adopt-scope` — "adotar um contexto, de ponta a ponta"
 
 **Para que serve:** executa a rota de adoção inteira para **um contexto** de código existente:
 `/survey` → `/analyse` (sobre o material) → `/reconcile` em modo adoção → medição, commitando entre
 as etapas (`adopt-scope <slug>: <etapa>`) e registrando um log
 (`siegard-survey/<slug>/orchestration.md`). Ele **não altera código**, não cria branch (commita
-onde o `HEAD` aponta) e não chama o `/deliver-scope`.
+onde o `HEAD` aponta) e nunca é rota de um grant.
 
 | Parâmetro | Obrigatório? | Notas |
 |---|---|---|
-| **o pedido** | **obrigatório** | Suas palavras dizendo que esse contexto deve ser adotado de ponta a ponta, citadas literalmente (ou uma condição de goal que nomeie a skill) |
+| **o pedido** | **obrigatório** | Suas palavras dizendo que esse contexto deve ser adotado de ponta a ponta, citadas literalmente (ou uma condição do `/goal` do Claude Code que nomeie a skill) |
 | project root / target | padrões | |
 | slug | do pedido, ou derivado | Nomeia também o registro em `siegard-reconcile/`. Já existe `orchestration.md` = **retomada** (continua da etapa cujo commit o log não tem) |
 | areas | **obrigatório** | Passadas ao `/survey` sem alterar |
@@ -613,14 +531,14 @@ onde o `HEAD` aponta) e não chama o `/deliver-scope`.
 
 ---
 
-### 4.14 `/siegard-status` — "como estamos?"
+### 4.12 `/siegard-status` — "como estamos?"
 
 **Para que serve:** responde, **do disco** e a cada vez, onde o projeto está: se a specification
 está sã, que iniciativas estão vivas, o que falta entregar e o que cada tarefa espera, notas
 `BLOCKING`, drift do trace por classe, decisões tomadas em seu nome e o que está sem commit. Onde
-há algo a reconciliar, já traz a invocação do `/reconcile` pronta. Só lê. Com um grant armado,
-o próximo passo que ele recomenda vira uma decisão que o grant responde como numa parada: segue
-sozinho dentro das portas e do orçamento que você armou.
+há algo a reconciliar, já traz a invocação do `/reconcile` pronta. Só lê. Na sessão de um grant
+armado, o próximo passo que ele recomenda vira uma decisão que o grant responde como numa parada:
+segue sozinho dentro das portas e do orçamento que você armou.
 
 | Parâmetro | Notas |
 |---|---|
@@ -631,7 +549,7 @@ Use **sempre** em vez de perguntar ao Claude "em que pé estamos?". Se faltar ca
 
 ---
 
-### 4.15 `/siegard-progress` — "a tabela de uma iniciativa"
+### 4.13 `/siegard-progress` — "a tabela de uma iniciativa"
 
 **Para que serve:** uma linha por tarefa (status + detalhe do porquê) de **uma** iniciativa viva.
 Barato e repetível: perfeito dentro de `/loop`.
@@ -650,7 +568,7 @@ Se o plano está inválido ou `STALE`, essa é a resposta (citada literalmente) 
 
 ---
 
-### 4.16 `/siegard-telemetry` — "como o trabalho aconteceu" (custo e fricção)
+### 4.14 `/siegard-telemetry` — "como o trabalho aconteceu" (custo e fricção)
 
 **Para que serve:** relatório de uma **janela de tempo**: quais agentes rodaram e a que custo
 (tokens e tempo), quais comandos do framework recusaram, o que parou para uma pessoa, o que foi
@@ -676,7 +594,7 @@ revisão.
 
 ---
 
-### 4.17 `/siegard-archive` — "enxugar a árvore" (fechada ao modelo)
+### 4.15 `/siegard-archive` — "enxugar a árvore" (fechada ao modelo)
 
 **Para que serve:** remove da árvore de trabalho as iniciativas **fechadas** cujos arquivos estejam
 todos **commitados** e cujo histórico ainda **valide** (plano + entregas, juntos e inteiros). Uma
@@ -700,7 +618,7 @@ pathspec, prontos. **Os atos de git são seus**.
 
 ---
 
-### 4.18 `/clarify-request` — "traduza meu pedido vago" (fechada ao modelo)
+### 4.16 `/clarify-request` — "traduza meu pedido vago" (fechada ao modelo)
 
 **Para que serve:** reescreve um pedido solto ("arruma isso aí", "faz o que a gente combinou") como
 **uma instrução precisa**. Resolve por leitura o que a conversa e o projeto já respondem, só te
@@ -763,7 +681,7 @@ Use quando quiser **revisar entre as etapas**.
      a specification estiver errada ou omissa).
 6. **Encerre:** `/plan-work . slug cupom — closing: <motivo>`.
 
-> Atalho: depois do passo 1, os passos 2 a 4 inteiros são o `/deliver-scope` (Cenário 4).
+> Atalho: arme um `/siegard-grant` e peça o escopo; a sessão faz os passos 1 a 4 sozinha (Cenário 4).
 
 ---
 
@@ -829,82 +747,71 @@ ler esses mesmos arquivos contra o standard.
 
 ---
 
-### Cenário 4 — Usar o `/deliver-scope` (entrega de ponta a ponta, com você por perto)
+### Cenário 4 — Armar um grant e pedir o escopo (a sessão segue sozinha)
 
-Use quando a specification **já está commitada e sã** e você quer que o Siegard faça plano →
-entrega → revisão → medição, **commitando a cada etapa**, parando só no que é seu.
+Use quando você quer que o Siegard leve um escopo de ponta a ponta — especificar, se faltar fato,
+plano → entrega por tarefa → revisão → prova do que a revisão deixou testável → medição →
+fechamento — **commitando a cada etapa** e parando só no que é seu. Você pode ficar por perto ou
+sair andando: a diferença é só o que você armou.
 
-**Preparação (o Siegard recusa se faltar):**
+**Preparação (o Siegard para se faltar):**
 - `spec.py` limpo e specification **commitada**;
 - árvore limpa nas raízes de trabalho/entrega/código/spec, no `siegard-trace.json` e em
   `siegard-reconcile/`;
-- você está no branch onde quer os commits (ele **não** cria branch nem faz push).
-
-**Invocação:**
-```
-/deliver-scope Leve de ponta a ponta: "permitir cupom de desconto no checkout". Projeto ., target backend, slug cupom.
-```
-- Para um pedaço de um plano vivo: acrescente `epic/validacao` ou `task/validacao/rejeitar-expirado`.
-- Para **retomar** depois de uma pausa: o mesmo slug (plano vivo = retomada).
-
-**O que você vê no fim:** um relatório com o que foi feito (um commit por etapa, log em
-`orchestration.md`), as portas *derived* que ele mesmo tomou (linhas `decided:`), os findings da
-revisão (que **não** param a execução: o valor de cada um é seu) e, se parou, as portas do stop,
-com a recomendada quando houver uma (e a razão + o fato que a reverteria). Exemplos de stop:
-contradição entre escopo e specification, um silêncio que a rota *decided-fact* já respondeu nesta
-execução, árvore com mudança que não é dele.
-
-**Se parar:** leia a recomendação. Se for *derived* (um fato do disco decide), você pode dizer
-"siga", e o Siegard toma. Se for *judged* e você não armou um grant, a decisão é sua.
-
----
-
-### Cenário 5 — Usar o `/siegard-goal` (autônomo: apontar e voltar depois)
-
-Use quando você quer **sair andando**. O goal só termina quando um script lê `state A` ou
-`state B` do disco, então **sempre termina**.
+- você está no branch onde quer os commits (com um grant armado, o hook do plugin **recusa**
+  branch, push e reescrita de histórico).
 
 **Receita padrão (a que eu recomendo ao novato):**
 
-1. **Opcional, mas é o que deixa o goal tomar decisões de custo:**
+1. **Arme o grant**, na sessão em que vai trabalhar:
    ```
-   /siegard-grant . --budget 5 --commits --close "pode seguir, eu reviso depois"
+   /siegard-grant . --budget 5 --commits --close --criterion "escolha a opção que se desfaz mais fácil"
    ```
-2. **Componha primeiro, para ver o que vai acontecer** (não arma):
+   Acrescente `--correct contradicts` se quiser que os achados `contradicts` da revisão sejam
+   corrigidos uma vez sem te chamar; `--slug cupom` para prender o grant a uma iniciativa viva.
+2. **Peça o trabalho**, na mesma sessão, com as suas palavras:
    ```
-   /siegard-goal . "Permitir cupom de desconto no checkout: percentual de 1 a 50%, expira em 30 dias, no máximo um por pedido."
+   Permitir cupom de desconto no checkout: percentual de 1 a 50%, expira em 30 dias, no máximo um por pedido. Target backend, slug cupom.
    ```
-   Ele confere tudo o que o `/deliver-scope` recusaria e te devolve a linha pronta com `--arm`.
-3. **Arme** colando essa linha (ela começa com `/siegard:siegard-goal --arm ...`).
-   Ou direto, se já tem certeza:
-   ```
-   /siegard-goal --arm . "Permitir cupom de desconto no checkout: ..." --target backend --slug cupom --correct contradicts
-   ```
-4. **Acompanhe:** `/siegard-progress . cupom` (ou `/loop 5m /siegard-progress . cupom`).
-5. **Se precisar abortar:** `! python3 -B <plugin>/bin/goal.py --disarm .`
-6. **Quando acabar (state A ou B):** leia o relatório e **revise a specification** que o
-   `/analyse` escreveu no começo (ela foi commitada à parte, para você revisar depois).
+   O pedido é gravado literalmente. Como ele afirma fatos que a specification ainda não tem, a
+   sessão começa por `/analyse` sobre ele e segue para o `/plan-work`. Para um pedaço de um plano
+   vivo, nomeie `epic/validacao` ou `task/validacao/rejeitar-expirado` (as dependências vão junto).
+3. **Acompanhe:** `/siegard-progress . cupom` (ou `/loop 5m /siegard-progress . cupom`, de outra
+   sessão).
+4. **Para interromper:** `/siegard-grant . --clear`. A partir daí, todo próximo passo volta a ser
+   seu.
+5. **Quando parar:** leia o relatório e **revise a specification** que o `/analyse` escreveu (ela
+   foi commitada à parte, para você revisar depois).
+
+**O que você vê no fim:** um relatório com o que foi feito (um commit por etapa, log em
+`orchestration.md`), as portas que o grant tomou (linhas `decided:`), os findings da revisão (que
+**não** param a execução: o valor de cada um é seu, salvo a política `--correct contradicts`) e,
+se parou, por quê: o fim do escopo, uma linha de stop com classe (`contradiction`, `pending-change`,
+`outside-task`…), uma porta que o grant não tem, o orçamento gasto, ou a mesma resposta pela 4ª
+vez (pausa até a sua próxima mensagem).
 
 **Escolhas do dia a dia:**
 
-| Situação | Como invocar |
+| Situação | Como armar |
 |---|---|
-| Objetivo novo, specification ainda não tem os fatos | `--arm` com prosa (o padrão **especifica antes**) |
-| Specification **já** tem os fatos e você só quer a entrega | `--arm` com prosa **e** `--no-specify` (ou use `epic/...` de um plano vivo) |
-| Plano vivo, só um pedaço | `--arm . epic/<name>` ou `task/<epic>/<name> ...` |
-| Pedido longo | `--objective-file docs/pedido.md` |
-| Quer que achados `contradicts` sejam corrigidos sem te chamar | `--correct contradicts` |
-| Quer ler o objetivo antes de armar | omita o `--arm` (compõe) |
-| Seu "objetivo" é "as partes 2 e 3 acima" | Citação: o Siegard compõe, grava o texto citado num arquivo e **você lê antes** de armar |
+| Quero que siga sozinho, inclusive nas decisões de custo | `--budget <n>` (e um `--criterion` para o desempate) |
+| Quero estar por perto: só as portas que um fato decide | sem `--budget` (orçamento 0: decisão de custo para e volta para você) |
+| Só entrega e revisão, sem especificar nem planejar | `--doors implement-task,review-change` (sem `analyse`/`plan-work`, o grant também não roteia pedidos) |
+| Quero que achados `contradicts` sejam corrigidos sem me chamar | `--correct contradicts` |
+| Quero que ele feche a iniciativa no fim | `--close` |
+| Uma iniciativa só | `--slug <slug>` |
 
-**O que o goal nunca faz:** push, branch ou reescrita de histórico (o hook do plugin recusa),
+**Sem grant:** peça a mesma coisa e cada skill para no fim e te entrega as portas, com a
+recomendada. Se ela for *derived* (um fato do disco decide), você pode dizer "siga", e o Siegard
+toma. Se for *judged*, a decisão é sua.
+
+**O que o grant nunca faz:** push, branch ou reescrita de histórico (o hook do plugin recusa),
 editar `siegard.json` ou o standard (um commit que os toque vira `state B`), nem decidir uma
-contradição. Quando bate em algo que só você decide, o goal termina em `state B` e o relatório diz
-onde parou e por quê.
+contradição. Quando bate em algo que só você decide, a sessão para e o relatório diz onde e por quê.
 
 ---
 
-### Cenário 6 — Adotar um projeto que **já tinha código**
+### Cenário 5 — Adotar um projeto que **já tinha código**
 
 **Versão manual (um contexto por vez):**
 1. `/siegard-config` (declare os targets e `tests`), commite.
@@ -922,7 +829,7 @@ onde parou e por quê.
 
 ---
 
-### Cenário 7 — Alguém editou o código por fora (incidente, merge manual)
+### Cenário 6 — Alguém editou o código por fora (incidente, merge manual)
 
 1. `/siegard-status` (ou `trace.py --check <raiz-do-target> --reconcile-set`) — lista o drift e já
    entrega o `/reconcile` pronto. Os arquivos precisam estar **commitados** (e o
@@ -936,21 +843,22 @@ onde parou e por quê.
 
 ---
 
-### Cenário 8 — Retomar depois de uma pausa, uma compactação ou um stop
+### Cenário 7 — Retomar depois de uma pausa, uma compactação ou um stop
 
-- **Plano vivo + mesmo slug = retomada.** `/deliver-scope` continua do conjunto entregável como
-  está no disco; o relatório diz que é uma retomada. `/adopt-scope` retoma da etapa cujo commit o
-  `orchestration.md` ainda não tem.
+- **Plano vivo + mesmo slug = retomada.** Com um grant armado, peça de novo o trabalho nomeando o
+  slug: o próximo passo é lido do disco (`deliver.py --next`), do conjunto entregável como está.
+  Se a sessão pausou (a mesma resposta 4 vezes), sua próxima mensagem a retoma. `/adopt-scope`
+  retoma da etapa cujo commit o `orchestration.md` ainda não tem.
 - Depois de uma **compactação** da conversa, o pedido que autorizou a rota é lido de novo do
   registro (`ask.py --read`, pelo caminho e digest que o `ask.py --record` imprimiu), nunca de um
-  resumo. Sob um goal armado, a própria condição (que vale também depois de cada compactação) é a
-  autorização, e o hook `Stop` a repete sempre que bloqueia uma parada com `not yet`.
+  resumo. Com um grant armado, a autorização é o próprio grant, lido do disco a cada parada,
+  também depois de cada compactação.
 - **Plano fechado** (`closure.md`) não se retoma: um novo escopo usa um slug novo.
 - Antes de retomar, `/siegard-status` mostra o que ficou pendente.
 
 ---
 
-### Cenário 9 — Rotina de acompanhamento e limpeza
+### Cenário 8 — Rotina de acompanhamento e limpeza
 
 | Quando | O quê |
 |---|---|
@@ -967,11 +875,12 @@ onde parou e por quê.
 | Quem | Commita? | Detalhe |
 |---|---|---|
 | `/analyse`, `/plan-work`, `/implement-task`, `/review-change`, `/reconcile` | **Sim, o que a própria invocação escreveu** | Um commit por invocação, por pathspec, com mensagem que cita a skill e o slug (ex.: `plan-work cupom: plan`). Nunca um arquivo que a skill encontrou pendente. Se uma raiz que ela vai commitar já tinha mudança que não era dela, **para** |
-| `/deliver-scope`, `/adopt-scope` | **Sim** | No `/deliver-scope`, cada skill chamada commita o que escreveu, com o próprio nome, e ele commita o log (`deliver-scope <slug>: log`), a medição e as execuções de uma entrega parada. O `/adopt-scope` commita cada etapa ele mesmo (`adopt-scope <slug>: <etapa>`). Sempre por pathspec. Linha de stop no log = nada mais é commitado além da medição (raiz de telemetria, o log com a linha de stop e as execuções capturadas que terminaram `passed`) |
+| `/adopt-scope` | **Sim** | Commita cada etapa ele mesmo (`adopt-scope <slug>: <etapa>`), sempre por pathspec |
+| Os passos entre as skills de rota, sob um grant com portas | **Sim** | O log, a medição e as execuções de uma entrega parada commitam como `siegard <slug>: <passo>`, por pathspec. Linha de stop no log = nada mais é commitado além da medição (raiz de telemetria, o log com a linha de stop e as execuções capturadas que terminaram `passed`) |
 | `/siegard-config`, `/siegard-standard`, `/siegard-archive`, `/survey`, `/check-source`, `/siegard-telemetry` | **Não** | O `git diff` é a sua revisão e o commit é seu (no `/adopt-scope`, o commit do survey é dele, por etapa). O `/siegard-archive` entrega os comandos `git` prontos, na ordem |
-| `/siegard-goal`, `/siegard-grant` | Não | Só gravam o arquivo do objetivo/das palavras (sob a raiz de telemetria, que a medição commita) e o registro de arme (dentro de `.git`, nunca commitado) |
-| Uma sessão fora de skill | Só com palavras suas | Uma palavra de commit, um "siga" que nomeia o próximo passo, um pedido seu que declare a rota inteira de ponta a ponta (depois de uma compactação, relido por `ask.py --read`, ou a condição de um goal que nomeie a rota), ou um grant com `--commits` quando o `grant.py --commit` aceita. Sempre por pathspec |
-| `push`, branch, reescrita de histórico | **Nunca** de skill, goal ou grant | Onde um goal ou grant está armado, o hook do plugin recusa; fora deles só com palavras suas na sessão |
+| `/siegard-grant` | Não | Só grava o arquivo das palavras e do critério (sob a raiz de telemetria, que a medição commita) e o registro de arme (dentro de `.git`, nunca commitado) |
+| Uma sessão fora de skill | Só com palavras suas | Uma palavra de commit, um "siga" que nomeia o próximo passo, um pedido seu gravado por `ask.py` (depois de uma compactação, relido por `ask.py --read`), ou um grant com `--commits` quando o `grant.py --commit` aceita. Sempre por pathspec |
+| `push`, branch, reescrita de histórico | **Nunca** de skill ou grant | Onde um grant está armado, o hook do plugin recusa; sem grant, só com palavras suas na sessão |
 | Arquivos que nenhum grant leva num commit | — | `siegard.json`, um standard, `CLAUDE.md`, credencial, arquivo de specification que o `HEAD` já tem e o commit modifica (fora do decision log e do que um registro nomeia), `closure.md` sem `--close`, e qualquer caminho fora do projeto ou que a rota não escreve |
 
 **Por que importa:** o commit **é** a revisão. Em vez de pedir aprovação antes, o Siegard divulga
@@ -987,9 +896,8 @@ Quero planejar uma feature ................................... /plan-work
 Quero escrever UMA tarefa do plano ........................... /implement-task
 Quero conferir o que foi entregue ............................ /review-change
 Finding da revisão sobre a tarefa recém-entregue ............. /implement-task (mesma tarefa)
-Quero tudo isso de uma vez, commitando, eu por perto ......... /deliver-scope
-Quero tudo isso sem ser perguntado (volto depois) ............ /siegard-goal --arm
-Quero que o Siegard decida nos stops por mim ................. /siegard-grant
+Quero tudo isso de uma vez, sem apertar cada botão ........... /siegard-grant, depois peça o escopo
+Quero parar a sessão que segue sozinha ....................... /siegard-grant --clear
 Um bug em código já entregue, que nenhum critério cobria ..... /plan-work (corrective)
 Um arquivo foi mexido na mão ................................. /siegard-status → /reconcile pronto
 Só um label/cor/espaçamento num target edits_freely .......... edite direto (sem skill)
@@ -1015,7 +923,7 @@ Campo faltando no siegard.json ............................... /siegard-config
 - **Campo ausente no `siegard.json`:** o relatório traz o `/siegard-config` pronto para colar.
 - **Três perguntas são sempre suas** (nenhum modo automático decide por você): uma **contradição**
   entre escopo e specification, **duas leituras** da mesma evidência e o **valor de um achado**
-  (a menos que, no goal, você tenha declarado antes a política `--correct contradicts`). Nessas
+  (a menos que você tenha armado o grant com a política `--correct contradicts`). Nessas
   três, o relatório não recomenda porta: diz o que decide cada lado.
 - **Recomendação** vem sempre com a razão e o fato que a reverteria, e diz se é *derived* ou
   *judged*.
@@ -1028,6 +936,6 @@ Campo faltando no siegard.json ............................... /siegard-config
   (o standard que o `siegard.json` declara para o target). Aprovar um pacote ou step é esse
   registry ganhar a entrada: você edita o arquivo, ou pede com palavras que nomeiam o pacote/step,
   e a sessão grava essas palavras (via `ask.py`), escreve a entrada e commita só esse arquivo.
-- Push, branch e reescrita de histórico **nunca** são de uma skill, de um goal ou de um grant.
+- Push, branch e reescrita de histórico **nunca** são de uma skill ou de um grant.
 - Commits das skills são **por pathspec**, um por invocação, e nunca levam um arquivo que a skill
   encontrou pendente.

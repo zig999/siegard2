@@ -57,7 +57,6 @@
 | `--check` (`plan.py`, `deliver.py`) | 6, 7 |
 | `--check` (`trace.py`) | 9 |
 | `/check-source`, `siegard-check/`, `--check-record` | 4, 8, 12 |
-| citação (objetivo de goal, `--objective-file`) | 12 |
 | `/clarify-request`, `clarify.py`, `clarified-request.json` | 12, 17 |
 | classe de equivalência e fronteira | 8 |
 | classes (as cinco) | 5 |
@@ -86,6 +85,7 @@
 | `constrains` | 5 |
 | contagens de acúmulo (`--encodes --rank`) | 9 |
 | `contested` | 7, 8 |
+| continuação (a sessão do grant segue sozinha) | 3, 4, 7, 12, 17 |
 | contract (classe) | 5 |
 | `--contract` (fatias de contrato) | 6, 7, 12 |
 | contradição entre escopo e especificação | 2, 5, 6, 12 |
@@ -93,6 +93,7 @@
 | `--convergence`, os cinco estados de nó (`current`, `stale`, `planned-unbound`, `declared-uncovered`, `unreached`) | 9, 11 |
 | corpus | 10, 14 |
 | `--correct contradicts`, política de findings | 2, 7, 12 |
+| `--criterion` (critério de desempate do grant) | 12, 13 |
 | coverage (pass) | 8 |
 | `coverage-auditor` | 8, 10, 13 |
 | `covered` / `partial` / `uncovered` / `unauditable` | 8, 10 |
@@ -110,8 +111,8 @@
 | decision log (`<slug>.log.md`): entradas decidida, lida (`found`) e aposentada (`retired`) | 2, 3, 5 |
 | `--declared-tests` (`project.py`) | 4, 7, 12 |
 | `deferred` | 7 |
-| `/deliver-scope` | 3, 7 |
 | `deliver.py` | 7 |
+| `deliver.py --next` / `--log` | 3, 7, 12 |
 | `deliver.py --recurring` | 4, 7 |
 | `deliver.py --red-guard` (`hold` / `check` / `restore`) | 7 |
 | `deliver.py --review` | 7, 8 |
@@ -146,6 +147,7 @@
 | emitted-text findings (informal) | 14 |
 | `encoded_at` | 5, 7, 10 |
 | `--encodes` | 6, 9 |
+| `/enrich-request`, `enrich.py` | 1, 12 |
 | entity / value-object / enumeration / domain-service | 5 |
 | entrega | 2, 7 |
 | épico | 6 |
@@ -169,8 +171,7 @@
 | `free slug:` | 4, 9, 12, 15 |
 | frontmatter, YAML | 1 |
 | `given` / `when` / `then` | 5 |
-| goal, `/siegard-goal`, `goal.py` | 2, 3, 12, 17 |
-| `goal_stop.py` (hook `Stop`) | 4, 12 |
+| `goal.py` (estado de conclusão) | 1, 12 |
 | grant, `/siegard-grant`, `grant.py` | 2, 3, 12, 17 |
 | `grant.py --decide` (`stop:` / `take:` / `judge:`) | 7, 12, 13 |
 | handoff (mensagem final de uma skill) | 12 |
@@ -326,7 +327,6 @@
 | `/siegard-archive`, `archive.py` | 3, 12 |
 | `siegard-check/` | 4, 8 |
 | `/siegard-config` | 3, 4, 12 |
-| `/siegard-goal` | 3, 12, 17 |
 | `/siegard-grant` | 3, 12, 17 |
 | `/siegard-progress` | 1, 3, 4, 12, 17 |
 | `siegard-reconcile/`, `siegard-reconcile/11` | 10 |
@@ -352,6 +352,7 @@
 | `stands` | 6, 7 |
 | `state A` / `state B` / `not yet` | 3, 12, 17 |
 | `statement` | 4, 5 |
+| `stop.py` (hook `Stop`) | 4, 12 |
 | `stop:` (linha de parada) | 7, 12, 14 |
 | `strategic` (`core` / `supporting` / `generic`) | 5 |
 | `subject` | 5 |

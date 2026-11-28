@@ -339,65 +339,10 @@ def test_review_change_refuses_an_undeclared_standard(project):
     refuses(door(project, "review-change", "--task", RECORDED), "declares no standard")
 
 
-# ---------------------------------------------------------------- deliver-scope
-
-
-def test_deliver_scope_accepts_a_resume_a_new_slug_and_a_reach(project):
+def test_deliver_scope_is_no_door_this_checks(project):
     result = door(project, "deliver-scope", "--slug", SLUG)
-    accepts(result)
-    assert "a resume from the deliverable set" in result.stdout
-    accepts(door(project, "deliver-scope", "--slug", "refunds"))
-    accepts(door(project, "deliver-scope", "--slug", SLUG, "--scope", "epic/checkout"))
-
-
-def test_deliver_scope_refuses_an_absent_specification_root(project):
-    shutil.rmtree(project / "specification")
-    commit(project)
-    refuses(door(project, "deliver-scope", "--slug", "refunds"), "does not exist")
-
-
-def test_deliver_scope_refuses_an_unsound_specification(project):
-    break_specification(project)
-    refuses(door(project, "deliver-scope", "--slug", SLUG), "spec.py")
-
-
-def test_deliver_scope_refuses_a_pending_change_under_a_root(project):
-    (project / "plans" / SLUG / "draft.md").write_text("draft\n", encoding="utf-8")
-    refuses(door(project, "deliver-scope", "--slug", SLUG), "git status --porcelain")
-
-
-def test_deliver_scope_refuses_a_pending_trace(project):
-    (project / "siegard-trace.json").write_text("{}\n", encoding="utf-8")
-    out = refuses(door(project, "deliver-scope", "--slug", SLUG), "git status --porcelain")
-    assert "siegard-trace.json" in out
-
-
-def test_deliver_scope_refuses_a_closed_plan(project):
-    (project / "plans" / SLUG / "closure.md").write_text("Closed.\n", encoding="utf-8")
-    commit(project)
-    refuses(door(project, "deliver-scope", "--slug", SLUG), "closure.md exists")
-
-
-def test_deliver_scope_refuses_a_reach_the_plan_does_not_hold(project):
-    refuses(door(project, "deliver-scope", "--slug", SLUG, "--scope", "epic/refunds"),
-            "the scope does not name the live plan")
-
-
-def test_deliver_scope_refuses_a_reach_over_no_plan(project):
-    refuses(door(project, "deliver-scope", "--slug", "refunds", "--scope", "epic/checkout"),
-            "holds no plan")
-
-
-def test_deliver_scope_refuses_an_undeclared_telemetry_root(project):
-    declare(project, telemetry_root=...)
-    commit(project)
-    refuses(door(project, "deliver-scope", "--slug", SLUG), "declares no telemetry_root")
-
-
-def test_deliver_scope_refuses_an_undeclared_standard(project):
-    declare(project, standard=...)
-    commit(project)
-    refuses(door(project, "deliver-scope", "--slug", SLUG), "declares no standard")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "deliver-scope is no door this checks" in result.stderr
 
 
 # ---------------------------------------------------------------- reconcile

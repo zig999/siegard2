@@ -349,15 +349,16 @@ acrescentou, é ato da pessoa.
 - Um contexto criado (um agente) faz o que lhe foi entregue e nada além: nunca faz commit, nunca
   invoca outra skill e nunca relata um passo que não executou.
 - **Uma skill de rota commita o que a própria invocação escreveu; uma sessão só commita outra coisa
-  sob as palavras da própria pessoa, nesta sessão.** A autorização é uma palavra de commit, um
-  "pode seguir" que nomeia o próximo passo, ou um pedido que descreve a rota inteira. O resumo de
-  um contexto anterior não é autorização: uma rota retomada depois de uma compactação é autorizada
-  de novo pela pessoa, por uma condição de goal que nomeia a rota, ou pelo pedido gravado que
-  `ask.py --read` imprime (as palavras da pessoa são gravadas com `ask.py --record`). Cada commit é
-  restrito por pathspec, um por invocação, com uma mensagem que nomeia a skill e o slug; antes de
+  sob um grant armado ou sob as palavras da própria pessoa, nesta sessão.** A autorização é um
+  grant cujo `grant.py --commit` aceita os caminhos, uma palavra de commit, um "pode seguir" que
+  nomeia o próximo passo, ou um pedido gravado pelo `ask.py`. O resumo de um contexto anterior não
+  é autorização: uma rota retomada depois de uma compactação lê a autorização do grant armado ou do
+  pedido gravado que `ask.py --read` imprime (as palavras da pessoa são gravadas com `ask.py
+  --record`). Cada commit é restrito por pathspec, um por invocação, com uma mensagem que nomeia a
+  skill e o slug, ou `siegard <slug>: <passo>` para um passo entre skills de rota; antes de
   commitar o que uma entrega escreveu roda-se `door.py --check commit`. Nunca `git add -A`; push,
   branch, stash ou reescrita de histórico só com as palavras da pessoa nesta sessão, e nunca com um
-  goal ou um grant armado (§12).
+  grant armado (§12).
 - **Escrever no standard só a entrada que as palavras da pessoa nomeiam** (ver "Standard", acima).
 - **Escrever para a pessoa no idioma das mensagens dela**, inclusive depois de cada compactação.
 - **Um relatório abre com o que precisa da pessoa e recomenda o que um fato em disco decide**; uma
@@ -365,8 +366,9 @@ acrescentou, é ato da pessoa.
   nada** — uma parada só existe onde o arquivo da skill a nomeia. E o handoff que entrega uma
   decisão é **renderizado** por `handoff.py --render`, nunca composto como texto livre (ver "O
   handoff", §12).
-- Sob um **grant** armado, as portas de uma parada passam primeiro pelo `grant.py --decide`; sob um
-  **goal** armado, um `not yet` do hook de parada é respondido com o próximo passo da rota (§12).
+- Na sessão em que um **grant** foi armado, o hook `Stop` do plugin responde a parada: lê o
+  próximo passo (`deliver.py --next`), o grant decide, e a sessão segue sozinha (§12). Só a pessoa
+  arma ou encerra um grant, e só pelo `/siegard-grant`.
 - Texto para a sessão de outro projeto é repassado por `relay.py`, nunca colado (§12).
 - **Uma pergunta sobre a situação do projeto é respondida a partir do disco, nunca da conversa.**
   Quais iniciativas estão vivas, o que foi entregue, o que falta, o que está bloqueado, o que teve
@@ -377,18 +379,21 @@ acrescentou, é ato da pessoa.
 **Os outros hooks do plugin.** O mesmo `hooks/hooks.json` declara mais quatro hooks, todos só
 ativos num projeto com `siegard.json`: `drift.py` (no início da sessão, a contagem do drift e do
 que o trace deve, por classe, sem listar nada); `bounds.py` (antes de um comando ou de uma escrita,
-recusa push, branch, reescrita de histórico e stash enquanto um goal ou um grant está armado, e
+recusa push, branch, reescrita de histórico e stash enquanto um grant está armado, e
 recusa sempre a escrita à mão de `siegard-trace.json`, de um `plan.json`, de um `delivery.json` ou
 de uma execução capturada); `commit_check.py` (recusa um commit que acrescente ao log de
 orquestração uma linha `decided:` ou `recommended:` fora da forma devida, ou uma linha de parada
-acompanhada de mais do que o log e a telemetria); e `goal_stop.py` (a cada parada da sessão,
-responde pelo estado do goal armado; sem goal, confere a mensagem final com `handoff.py --check`).
+acompanhada de mais do que o log e a telemetria); e `stop.py` (a cada parada da sessão: na sessão
+de um grant armado, a continuação — o próximo passo que o grant decide; fora dela, confere a
+mensagem final com `handoff.py --check`).
 Detalhes na §12.
 
 ### Rotas
 **O que é.** As seis maneiras pelas quais uma mudança pode entrar num projeto. Cada rota é uma
 sequência de skills.
-**Regra fundamental.** A rota é escolhida por uma pessoa e **nunca inferida**. E a mudança deve
+**Regra fundamental.** A rota é escolhida por uma pessoa — ou por um grant que ela armou, cujas
+portas têm `analyse` ou `plan-work`, com a recomendação e a razão dela — e **nunca inferida** em
+silêncio. E a mudança deve
 ser feita **invocando a skill da rota**, nunca reproduzindo o trabalho dela de forma improvisada.
 
 | O que mudou | Rota |

@@ -21,7 +21,7 @@ produtores podem escrever arquivos**; todos os outros devolvem texto, e quem os 
 | `standard-conformance-reviewer` | `/review-change`, `/check-source` | Lê arquivos contra as regras do standard que uma leitura decide | `sonnet` · `high` | Não |
 | `domain-surveyor` | `/survey` | Lê uma área de código não entregue e devolve material de levantamento | `opus` · `high` | Não |
 | `test-intent-reader` | `/survey` (forma de testes) | Lê uma área de testes declarados e devolve material de intenção | `opus` · `high` | Não |
-| `door-decider` | `/deliver-scope`, e a sessão sob um grant | Escolhe uma porta entre as que uma parada entregou, onde nenhum fato no disco decide | `opus` · `high` | Não |
+| `door-decider` | a sessão sob um grant | Escolhe uma porta entre as que uma parada entregou, onde nenhum fato no disco decide | `opus` · `high` | Não |
 
 Todos os agentes leem com `Read`, `Grep` e `Glob`. Os dois produtores têm, além disso, `Write` e
 `Edit`. Modelo e esforço vêm do frontmatter de cada arquivo de agente.
@@ -32,16 +32,18 @@ nenhum fato no disco decide entre elas: a escolha que sobra é de custo ou de le
 Devolve a porta, o degrau da escada que a separou, o fato que decide e o fato que inverteria a
 escolha, ou diz que nada as separa.
 **Por que existe.** Uma recomendação *judged* (julgada, ver §12, "O handoff") só é tomada sem a
-pessoa sob um grant que ela armou. Quem toma essa escolha precisa estar às cegas quanto ao fim do
-goal e quanto à história da execução: uma escolha feita onde o fim do goal é visível é feita pela
+pessoa sob um grant que ela armou. Quem toma essa escolha precisa estar às cegas quanto ao fim da
+execução e quanto à história dela: uma escolha feita onde o fim da execução é visível é feita pela
 linha de chegada, e não pelo trabalho.
 **Quando aparece.** Quando o `grant.py --decide` responde `judge:` sobre o relatório de uma
-parada. O `/deliver-scope` o dispara (`references/doors.md`), e as regras de sessão mandam
-dispará-lo sobre as portas que essa linha listou, e nada mais.
-**Como funciona.** Recebe quatro coisas: as portas (cada uma com o que faz, o que deixa como está e
+parada (ou sobre as rotas de um pedido que não nomeia nenhuma). A sessão sob o grant o dispara
+sobre as portas que essa linha listou, e nada mais.
+**Como funciona.** Recebe cinco coisas: as portas (cada uma com o que faz, o que deixa como está e
 a invocação), os fatos em que cada uma se apoia (caminhos e linhas citadas, que ele mesmo lê), o
-escopo do pedido citado literalmente e o orçamento que resta. Nunca recebe a conversa, a condição
-do goal nem o grant. Uma porta que a própria entrada recusaria, ou que quebra uma regra, é
+escopo do pedido citado literalmente, o orçamento que resta e, se o grant tiver um, o critério da
+pessoa (`--criterion`), literal. Do grant, lê só o critério; nunca recebe a conversa. O critério é
+dado: orienta o degrau de leitura do pedido e nunca passa por cima de um fato que exclui uma porta
+nem de uma das três escolhas da pessoa. Uma porta que a própria entrada recusaria, ou que quebra uma regra, é
 excluída, não escolhida. As três escolhas que são da pessoa (contradição entre escopo e
 especificação, duas leituras da mesma evidência, o valor de um finding) ele devolve como
 `reserved`. No resto, sobe a escada de SPEC-006 e para no primeiro degrau que separa as portas:

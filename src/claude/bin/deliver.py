@@ -15,9 +15,9 @@ express: the task exists, a proof sits beside an implementation, every criterion
 answered exactly once and nothing else is, every specification node the task implements is
 answered, the plan pin matches the plan as it stands, and no task is delivered before the tasks
 it declares it builds on. `run/` under the delivery root holds what the commands printed: kept
-for a review to point at, never validated as a node. `orchestration.md` at the delivery root is
-`/deliver-scope`'s log of its own run — a marker, never a node, kept the way plan.py keeps
-`closure.md`.
+for a review to point at, never validated as a node. `orchestration.md` under the delivery root is
+a run's log — a marker, never a node, kept the way plan.py keeps `closure.md`; `--log` writes its
+lines and `--next` reads them.
 
 **The plan is read through plan.py's own pipeline, and its plan.json for the one fact no node
 file holds.** The nodes are collected and checked afresh, never taken from the index; what the
@@ -211,6 +211,26 @@ Usage:  deliver.py <delivery-root> <work-root> <target-source-root> [<specificat
                                                         tasks carries with it every task of the
                                                         same plan it depends on that holds no
                                                         record, transitively» (SPEC-008 R5)
+        deliver.py --next <project-root> --slug <slug> [--target <key>] [--ask <file>] [--since <commit>]
+                                                        print, as JSON, the one step the
+                                                        initiative takes next — a door, a step
+                                                        that is no door as its command, the stop
+                                                        its log ends on, or the end — from disk
+                                                        and git alone; write nothing. --since is
+                                                        the grant's arming, from which a run's
+                                                        `run:` line is read. Of several
+                                                        deliverable tasks it names the first in
+                                                        the plan's id order
+        deliver.py --log <project-root> --slug <slug> --line <text> [--target <key>]
+                                                        append one line to the initiative's
+                                                        orchestration.md; refuse a door line the
+                                                        commit check would refuse and a stop line
+                                                        whose class is none of blocking, silence,
+                                                        rebind, producers, gave-up,
+                                                        infrastructure, project-file,
+                                                        pending-change, specification,
+                                                        contradiction, stands, analyse,
+                                                        outside-task, already-met, unclassified
         deliver.py --node <file> <delivery-root>
                                                         validate one file (cross-node checks,
                                                         plan checks and standard checks do not
@@ -402,6 +422,7 @@ import project
 import spec
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+BIN = PLUGIN_ROOT / "bin"
 DELIVERY_CONTRACT = PLUGIN_ROOT / "schemas" / "delivery-node.json"
 DELIVERY_GRAPH_CONTRACT = PLUGIN_ROOT / "schemas" / "delivery.json"
 STANDARD_CONTRACT = PLUGIN_ROOT / "schemas" / "standard.json"
@@ -2167,8 +2188,7 @@ def check_single(root: Path, named: str, validator, names: list[str]) -> int:
               f"printed and is never validated as a node")
         return 0
     if relative.as_posix() == ORCHESTRATION_FILE:
-        print(f"{relative.as_posix()}: the orchestration log — what a /deliver-scope run did, "
-              f"and never a node")
+        print(f"{relative.as_posix()}: the orchestration log — what a run did, and never a node")
         return 0
     nid = id_of(relative)
     if nid is None:
@@ -4157,6 +4177,347 @@ def print_reach(named: str, for_paths: list[str]) -> int:
     return 0
 
 
+NEXT_REPLY = "1"
+WIP = re.compile(r"^\S+ ([a-z-]+) (\S+): wip (task/\S+|\S+)")
+
+
+def door_of(name: str, project: Path, args: dict, invocation: str, what: str) -> dict:
+    """One door a `--next` record hands: its entry, its invocation ready to paste, and the answer
+    `door.py --check` gives over the inputs the invocation names, as the tree stands."""
+    import door
+    given = {"target": None, "slug": None, "task": [], "name": None, "scope": [], "file": [],
+             "standard": None, "wip": False, **args}
+    answer = door.check(name, project, given)
+    check = {"answer": "refuses" if answer.refused else "accepts",
+             "refused": [fact for fact, _ in answer.refused]}
+    return {"reply_word": NEXT_REPLY, "entry": f"/{name}", "what_it_does": what,
+            "invocation": invocation, "check": check}
+
+
+def decision_record(slug: str, door: dict, mode: str) -> dict:
+    return {"kind": "decision", "slug": slug, "mode": mode,
+            "state_from": {"script": "deliver.py --next", "slug": slug},
+            "decisions": [{"ask": door["what_it_does"], "recommended": door, "others": [],
+                           "invocation": door["invocation"]}]}
+
+
+def step_record(slug: str, command: str, why: str) -> dict:
+    return {"kind": "step", "slug": slug, "mode": "step",
+            "state_from": {"script": "deliver.py --next", "slug": slug},
+            "step": {"command": command, "why": why}}
+
+
+def log_lines(path: Path) -> list[str]:
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] \
+        if path.is_file() else []
+
+
+def added_since(fields: dict, path: Path, since: str | None) -> list[str]:
+    """The lines the log holds on disk that it did not hold at `since`."""
+    import goal
+    now = log_lines(path)
+    if since is None:
+        return now
+    before = subprocess.run(["git", "-C", str(fields["home"]), "show",
+                             f"{since}:{goal.relative(fields, path)}"],
+                            capture_output=True, text=True).stdout.splitlines()
+    earlier = [line.strip() for line in before if line.strip()]
+    added = []
+    for line in now:
+        if line.strip() in earlier:
+            earlier.remove(line.strip())
+        else:
+            added.append(line)
+    return added
+
+
+def log_command(project: Path, slug: str, line: str, home: Path, path: Path) -> str:
+    """The command that writes one log line and commits the log alone, as the steps between route
+    skills commit: under `siegard <slug>: <step>`, one commit per step."""
+    at = shlex.quote(str(path))
+    return (f"python3 -B {shlex.quote(str(BIN / 'deliver.py'))} --log {shlex.quote(str(project))} "
+            f"--slug {shlex.quote(slug)} --line {shlex.quote(line)} && git -C "
+            f"{shlex.quote(str(home))} add -- {at} && git -C {shlex.quote(str(home))} commit -q -m "
+            f"{shlex.quote(f'siegard {slug}: log')} -- {at}")
+
+
+def next_record(project: Path, slug: str, target: str | None = None, ask: str | None = None,
+                since: str | None = None, untouched: list[str] | None = None) -> dict:
+    """The one step an initiative takes next, from disk and git alone: «`bin/deliver.py --next
+    <project-root> --slug <slug>` answers, from disk and git alone, the one step an initiative
+    takes next, as a record `bin/grant.py --decide` reads» (SPEC-011 R17). It writes nothing."""
+    import goal
+    import handoff
+    fields = goal.resolve(project, target)
+    target = fields["target"]
+    delivery, work, source, specification = goal.roots(fields, slug)
+    log = delivery / "orchestration.md"
+    home = fields["home"]
+    added = added_since(fields, log, since)
+    held_lines = log_lines(log)
+    closing = goal.STOP_LINE.match(goal.log_line(held_lines[-1])) if held_lines else None
+    unanswered = bool(closing and closing.group(1) in goal.STOP_CLASSES
+                      and not stop_answered(fields, slug, log))
+    if since is not None and not unanswered and \
+            not any(goal.RUN_LINE.match(goal.log_line(line)) for line in added):
+        opened = f"run: {ask or 'over the initiative the grant reaches'}"
+        return step_record(slug, log_command(project, slug, opened, home, log),
+                           "a run opens its log with a `run:` line, committed alone")
+    lines = log_lines(log)
+    last = goal.log_line(lines[-1]) if lines else ""
+    stopped = goal.STOP_LINE.match(last)
+    window = goal.window_since(fields, slug, since) if since else None
+    if stopped and stopped.group(1) in goal.STOP_CLASSES and not stop_answered(fields, slug, log):
+        if window is not None:
+            found, _ = goal.checks(fields, slug, window, [], list(untouched or []))
+            if not found["measure"][0]:
+                return measure_step(project, fields, slug, window)
+        return {"kind": "stop", "slug": slug, "mode": "stop", "stop": last,
+                "state_from": {"script": "deliver.py --next", "slug": slug}}
+    if not (work / "plan.json").is_file():
+        scope = ask or "<the recorded ask>"
+        door = door_of("plan-work", project, {"target": target, "slug": slug},
+                       f"/siegard:plan-work {project} target {target} slug {slug} — {scope}",
+                       "plan the initiative from the recorded ask")
+        return decision_record(slug, door, "deliver")
+    closed = (work / "closure.md").is_file()
+    import tempfile
+    with tempfile.TemporaryDirectory() as empty:
+        read = delivery if delivery.is_dir() else Path(empty)
+        code, out = script_out("--outstanding", str(read), str(work), str(source),
+                               *([] if closed else [str(specification)]))
+    if code != 0 and "Re-run /plan-work over this slug" in out:
+        door = door_of("plan-work", project, {"target": target, "slug": slug},
+                       f"/siegard:plan-work {project} target {target} slug {slug} — re-bind the "
+                       f"tasks whose nodes moved", "re-bind the tasks whose nodes moved since "
+                       f"the plan was derived")
+        return decision_record(slug, door, "rebind")
+    if code != 0:
+        return {"kind": "stop", "slug": slug, "mode": "stop",
+                "stop": f"stop: specification — deliver.py --outstanding refused: "
+                        f"{out.splitlines()[0] if out else 'no output'}",
+                "state_from": {"script": "deliver.py --next", "slug": slug}}
+    ready_line = next((line for line in out.splitlines() if line.startswith("deliverable now: ")), None)
+    ready = sorted(re.findall(r"task/[\w./-]+", ready_line.split(" — ")[0])) if ready_line else []
+    if any("waits on a re-bind" in line for line in out.splitlines()) and not ready:
+        door = door_of("plan-work", project, {"target": target, "slug": slug},
+                       f"/siegard:plan-work {project} target {target} slug {slug} — re-bind the "
+                       f"tasks waiting on a moved node", "re-bind the tasks whose nodes moved")
+        return decision_record(slug, door, "deliver")
+    if ready:
+        task = ready[0]
+        stopped_task = wip_after(fields, slug, task, delivery, window)
+        if stopped_task:
+            return {"kind": "stop", "slug": slug, "mode": "stop",
+                    "stop": f"stop: unclassified — the delivery of {task} stopped and committed its "
+                            f"work in progress ({stopped_task}); the next delivery is the person's",
+                    "state_from": {"script": "deliver.py --next", "slug": slug}}
+        door = door_of("implement-task", project, {"target": target, "slug": slug, "task": [task]},
+                       f"/siegard:implement-task {task} — project {project}, target {target}, "
+                       f"slug {slug}", f"deliver {task}, the first deliverable task in id order")
+        return decision_record(slug, door, "deliver")
+    if ready_line is not None:
+        return {"kind": "stop", "slug": slug, "mode": "stop",
+                "stop": "stop: blocking — every task without a record waits on something "
+                        "deliver.py --outstanding names",
+                "state_from": {"script": "deliver.py --next", "slug": slug}}
+    window = window or goal.git(home, "rev-list", "--max-parents=0", "HEAD").splitlines()[0]
+    found, _ = goal.checks(fields, slug, window, [], list(untouched or []))
+    if not found["review"][0]:
+        named = re.findall(r"task/[\w./-]+", found["review"][1])
+        name = review_name(fields, delivery, slug)
+        files = sorted(handoff.initiative_files(project, slug, target, named))
+        invocation = " ".join([f"/siegard:review-change {project} --target {target} --slug {slug} "
+                               f"--name {name}", *[f"--task {t}" for t in named],
+                               *[f"--file {f}" for f in files]])
+        door = door_of("review-change", project, {"target": target, "slug": slug, "task": named,
+                                                  "name": name, "file": files},
+                       invocation, f"review the tasks delivered in this run, as {name}")
+        return decision_record(slug, door, "deliver")
+    if not found["prove"][0]:
+        owed = re.findall(r"of (task/[\w./-]+)", found["prove"][1])
+        if owed:
+            task = owed[0]
+            door = door_of("implement-task", project, {"target": target, "slug": slug,
+                                                       "task": [task]},
+                           f"/siegard:implement-task proof-only {task} — project {project}, "
+                           f"target {target}, slug {slug}",
+                           f"re-deliver the proof of {task}, which the review left testable")
+            return decision_record(slug, door, "proof-only")
+    stale = handoff.scope_end_check(project, slug, target)
+    if stale["answer"] == "accepts":
+        files = list(stale.get("files") or [])
+        door = {"reply_word": NEXT_REPLY, "entry": "/reconcile",
+                "what_it_does": "reconcile the initiative's own stale files at the scope's end",
+                "invocation": " ".join([f"/siegard:reconcile {project} --target {target}",
+                                        *[f"--file {f}" for f in files]]),
+                "check": stale}
+        return decision_record(slug, door, "deliver") | {"scope_end": True}
+    if not found["measure"][0]:
+        return measure_step(project, fields, slug, window)
+    closing = handoff.closing_check(project, slug)
+    if closing is not None and closing.get("answer") == "accepts":
+        door = {"reply_word": NEXT_REPLY, "entry": "/plan-work",
+                "what_it_does": "close the initiative, its scope delivered, proven and reviewed",
+                "invocation": f"/siegard:plan-work {project} target {target} slug {slug} — "
+                              f"closing", "check": closing}
+        return decision_record(slug, door, "deliver") | {"scope_end": True}
+    return {"kind": "end", "slug": slug, "mode": "end",
+            "stop": f"{slug}: nothing is left to take — delivered, reviewed and measured",
+            "state_from": {"script": "deliver.py --next", "slug": slug}}
+
+
+def stop_answered(fields: dict, slug: str, log: Path) -> bool:
+    """Whether the stop line the log ends on was answered: a commit after the one that wrote it
+    names a route skill and the slug and touches the initiative's roots beyond its log — the
+    person took the stop's door. «A run that resumes an initiative whose log closes on a stop line
+    appends its lines after it and never removes it» (SPEC-008 R4); until such a commit lands, the
+    stop stands, a grant armed after it notwithstanding."""
+    import goal
+    at = goal.relative(fields, log)
+    code, wrote = goal.command(["git", "-C", str(fields["home"]), "log", "-1", "--format=%H",
+                                "--", at])
+    if code != 0 or not wrote.strip():
+        return False
+    delivery, work, source, specification = goal.roots(fields, slug)
+    skills = {p.name for p in goal.SKILLS.iterdir() if p.is_dir()}
+    code, out = goal.command(["git", "-C", str(fields["home"]), "log", "--format=%s",
+                              f"{wrote.strip()}..HEAD", "--",
+                              *[goal.relative(fields, p) for p in (work, source, specification)],
+                              f":(exclude){at}"])
+    for subject in out.splitlines() if code == 0 else []:
+        named = re.match(rf"^([a-z-]+) {re.escape(slug)}(?=[:\s]|$)", subject)
+        if named and named.group(1) in skills:
+            return True
+    return False
+
+
+def script_out(*args: str) -> tuple[int, str]:
+    done = subprocess.run([sys.executable, "-B", str(BIN / "deliver.py"), *args],
+                          capture_output=True, text=True)
+    return done.returncode, (done.stdout + done.stderr).rstrip("\n")
+
+
+def measure_step(project: Path, fields: dict, slug: str, window: str | None) -> dict:
+    """The measure, as a command: telemetry over the run's window, then the telemetry root
+    committed alone under `siegard <slug>: measure`."""
+    import goal
+    home = fields["home"]
+    stamp = goal.git(home, "show", "-s", "--format=%cI", window) if window else None
+    telemetry = shlex.quote(str(fields["telemetry_root"]))
+    command = (f"python3 -B {shlex.quote(str(BIN / 'telemetry.py'))} --since "
+               f"{shlex.quote(stamp or 'last')} {shlex.quote(str(project))} && git -C "
+               f"{shlex.quote(str(home))} add -- {telemetry} && git -C {shlex.quote(str(home))} "
+               f"commit -q -m {shlex.quote(f'siegard {slug}: measure')} -- {telemetry}")
+    return step_record(slug, command, "a run ends on its measure, committed alone")
+
+
+def review_name(fields: dict, delivery: Path, slug: str) -> str:
+    """The name a review takes: «the slug where `review/<slug>.md` and `run/<slug>` under the
+    delivery root and `siegard-reconcile/<slug>.md` and `siegard-reconcile/<slug>.returns/` at the
+    target's toplevel are all free, else `<slug>-<N>` for the least `N` from 2 that frees all
+    four» (SPEC-011 R17)."""
+    top = Path(subprocess.run(["git", "-C", str(fields["targets"][fields["target"]]), "rev-parse",
+                               "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+               or fields["home"])
+    def free(name: str) -> bool:
+        return not any(path.exists() for path in (
+            delivery / "review" / f"{name}.md", delivery / "run" / name,
+            top / "siegard-reconcile" / f"{name}.md", top / "siegard-reconcile" / f"{name}.returns"))
+    if free(slug):
+        return slug
+    number = 2
+    while not free(f"{slug}-{number}"):
+        number += 1
+    return f"{slug}-{number}"
+
+
+def wip_after(fields: dict, slug: str, task: str, delivery: Path, window: str | None) -> str | None:
+    """A `<skill> <slug>: wip <task>` commit in the window, which is that task's stop: «`--next`
+    answers its stop line, never the delivery again» (SPEC-011 R17)."""
+    import goal
+    if window is None:
+        return None
+    log = goal.git(fields["home"], "log", "--format=%h %s", f"{window}..HEAD")
+    for line in log.splitlines():
+        found = WIP.match(line)
+        if found and found.group(2) == slug and found.group(3).removeprefix("task/") == \
+                task.removeprefix("task/"):
+            return line.split()[0]
+    return None
+
+
+def write_log_line(project: Path, slug: str, line: str, target: str | None = None) -> tuple[int, str]:
+    """Append one line to the initiative's log: «and refuses a line whose form the commit check
+    would refuse, and a `stop:` line whose class is not one of the classes SPEC-008 R21 holds»
+    (SPEC-011 R19)."""
+    import goal
+    text = " ".join(line.split())
+    read = goal.log_line(text)
+    if read.startswith(goal.DOOR_VERBS) and not goal.DOOR_LINE.match(read):
+        return 1, (f"refused: {text} opens like a door line and is not one — "
+                   f"`<verb>: <door> — <criterion> — <fact>`, the criterion one of "
+                   f"{', '.join(goal.CRITERIA)}")
+    if read.startswith("stop:"):
+        stopped = goal.STOP_LINE.match(read)
+        if not stopped or stopped.group(1) not in goal.STOP_CLASSES:
+            return 1, (f"refused: {text} is no stop line of a class the stop list holds — "
+                       f"`stop: <class> — <fact>`, the class one of {', '.join(goal.STOP_CLASSES)}")
+    try:
+        fields = goal.resolve(project, target)
+    except goal.Refused as refusal:
+        return 2, f"cannot run: {refusal}"
+    path = fields["delivery_root"] / slug / "orchestration.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as held:
+        held.write(f"- {text}\n")
+    return 0, f"wrote: {path}"
+
+
+def next_main(args: list[str]) -> int:
+    """`--next <project-root> --slug <slug> [--target <key>] [--ask <file>] [--since <commit>]`."""
+    import goal
+    def value(flag: str) -> str | None:
+        if flag not in args:
+            return None
+        at = args.index(flag)
+        if at + 1 >= len(args):
+            raise goal.Refused(f"{flag} takes a value")
+        found = args[at + 1]
+        del args[at:at + 2]
+        return found
+    try:
+        slug, target, ask, since = value("--slug"), value("--target"), value("--ask"), value("--since")
+        if len(args) != 1 or not slug:
+            raise goal.Refused("--next takes <project-root> and --slug <slug>")
+        record = next_record(Path(args[0]).resolve(), slug, target, ask, since)
+    except goal.Refused as refusal:
+        print(f"cannot run: {refusal}", file=sys.stderr)
+        return CANNOT_RUN
+    print(json.dumps(record, indent=2, ensure_ascii=False))
+    return 0
+
+
+def log_main(args: list[str]) -> int:
+    """`--log <project-root> --slug <slug> --line <text> [--target <key>]`."""
+    def value(flag: str) -> str | None:
+        if flag not in args:
+            return None
+        at = args.index(flag)
+        found = args[at + 1] if at + 1 < len(args) else None
+        del args[at:at + 2]
+        return found
+    slug, line, target = value("--slug"), value("--line"), value("--target")
+    if len(args) != 1 or not slug or not line:
+        print("cannot run: --log takes <project-root>, --slug <slug> and --line <text>; a stop "
+              f"line's class is one of {', '.join(__import__('goal').STOP_CLASSES)}", file=sys.stderr)
+        return CANNOT_RUN
+    code, out = write_log_line(Path(args[0]).resolve(), slug, line, target)
+    print(out, file=sys.stderr if code else sys.stdout)
+    return code
+
+
+
 def main() -> int:
     args = sys.argv[1:]
     if "--help" in args:
@@ -4166,6 +4527,10 @@ def main() -> int:
         return 0
     if "--implementer-return" in args:
         return implementer_return([a for a in args if a != "--implementer-return"])
+    if "--next" in args:
+        return next_main([a for a in args if a != "--next"])
+    if "--log" in args:
+        return log_main([a for a in args if a != "--log"])
     for mode, kind in WRITE_MODES.items():
         if mode in args:
             # The writer's options are its own, and parsed as one invocation: a flag another

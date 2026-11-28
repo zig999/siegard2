@@ -3,8 +3,8 @@
 «A `git commit` a session runs in a project that declares `siegard.json` is refused by the
 plugin's `PreToolUse` hook where a line it adds to an orchestration log opens with `decided:` or
 `recommended:` and is not of the form R5 and R7 state with a criterion R2 names, or opens with
-`decided:` over a judged criterion while no goal armed through the framework names that log's
-initiative.» (SPEC-006 R12) These tests are Validation item 8 of SPEC-006, over fixture
+`decided:` over a judged criterion while no grant armed through the framework names that log's
+initiative or names none.» (SPEC-006 R12) These tests are Validation item 8 of SPEC-006, over fixture
 repositories: what refuses, what goes ahead, what is never read, and that the hook never fails a
 session.
 """
@@ -58,16 +58,31 @@ def append(home: Path, line: str, log: str = LOG) -> None:
         out.write(line + "\n")
 
 
-def arm(home: Path, slug: str) -> None:
-    (home / ".git" / "siegard").mkdir(exist_ok=True)
-    (home / ".git" / "siegard" / "goal.json").write_text(json.dumps({"slug": slug}),
-                                                          encoding="utf-8")
+def grant_record(slug: str | None, **changed) -> dict:
+    """A record of the contract `grant.py` reads, every field the schema requires present."""
+    record = {"contract": "grant-armed/2", "project_root": ".", "slug": slug, "target": "app",
+              "doors": ["analyse", "plan-work", "implement-task", "review-change", "reconcile"],
+              "budget": 3, "commits": False, "close": False, "correct": None, "criterion": None,
+              "words": {"path": "telemetry/asks/grant.md", "sha256": "0123456789abcdef"},
+              "version": "6.0.0", "since": "0000000", "armed_at": "2026-11-28T00:00:00Z",
+              "mark": "fedcba9876543210", "untouched": [], "session_id": "s-one", "blocks": 0,
+              "last_answer": None, "paused": None, "person_turn": False,
+              "reach": {"ask": None, "initiative": None}}
+    record.update(changed)
+    return record
 
 
-def grant(home: Path, slug: str) -> None:
+def grant(home: Path, slug: str | None, **changed) -> None:
     (home / ".git" / "siegard").mkdir(exist_ok=True)
-    (home / ".git" / "siegard" / "grant.json").write_text(json.dumps({"slug": slug}),
-                                                           encoding="utf-8")
+    (home / ".git" / "siegard" / "grant.json").write_text(
+        json.dumps(grant_record(slug, **changed)), encoding="utf-8")
+
+
+def test_the_fixture_grant_is_a_record_the_schema_admits():
+    from jsonschema import Draft202012Validator
+    schema = json.loads((REPO / "src/claude/schemas/grant.json").read_text(encoding="utf-8"))
+    errors = list(Draft202012Validator(schema).iter_errors(grant_record(SLUG)))
+    assert not errors, [error.message for error in errors]
 
 
 def hook(home: Path, command: str, **changed) -> subprocess.CompletedProcess:
@@ -99,7 +114,7 @@ def test_the_hook_is_declared_for_bash_and_is_executable():
 
 @pytest.mark.parametrize("command", [f"git add {LOG} && git commit -m x",
                                      f"git commit -m x -- deliveries/{SLUG}",
-                                     "git commit -am 'deliver-scope run-one: x'",
+                                     "git commit -am 'siegard run-one: x'",
                                      "git add -A && git commit -m x",
                                      f"cd sub && git -C .. commit -m x -- {LOG}"])
 def test_a_line_out_of_form_is_refused_with_the_line_named(home, command):
@@ -113,7 +128,7 @@ def test_a_line_out_of_form_is_refused_with_the_line_named(home, command):
 def test_a_line_already_staged_is_read_without_a_path_named(home):
     append(home, MALFORMED)
     git(home, "add", LOG)
-    assert "delegated decision" in refused(hook(home, "git commit -m 'deliver-scope run-one: x'"))
+    assert "delegated decision" in refused(hook(home, "git commit -m 'siegard run-one: x'"))
 
 
 def test_a_recommendation_out_of_form_is_refused(home):
@@ -121,15 +136,19 @@ def test_a_recommendation_out_of_form_is_refused(home):
     assert "recommended: rerun the suite" in refused(hook(home, "git commit -am x"))
 
 
-def test_a_judged_door_with_no_goal_and_no_grant_armed_is_refused(home):
+def test_a_judged_door_with_no_grant_armed_is_refused(home):
     append(home, JUDGED)
     reason = refused(hook(home, "git commit -am x"))
     assert "a judged door, and no grant is armed" in reason
-    assert "/siegard-grant" in reason and "/siegard-goal --arm" not in reason
+    assert "/siegard-grant" in reason
 
 
-def test_a_judged_door_under_a_goal_armed_for_another_initiative_is_refused(home):
-    arm(home, "another-run")
+@pytest.mark.parametrize("record", [{"contract": "grant-armed/1", "slug": SLUG, "routes": True},
+                                    {"slug": SLUG}])
+def test_a_judged_door_under_a_record_of_another_contract_is_refused(home, record):
+    """«A record of another contract than `grant-armed/2` is no grant» (SPEC-011 R2)."""
+    (home / ".git" / "siegard").mkdir(exist_ok=True)
+    (home / ".git" / "siegard" / "grant.json").write_text(json.dumps(record), encoding="utf-8")
     append(home, JUDGED)
     assert "a judged door, and no grant is armed" in refused(hook(home, "git commit -am x"))
 
@@ -147,21 +166,6 @@ def test_a_judged_door_under_a_grant_armed_for_another_initiative_is_refused(hom
     append(home, JUDGED)
     assert "the armed grant names another-run, not run-one" in refused(
         hook(home, "git commit -am x"))
-
-
-def test_a_judged_door_under_the_goal_armed_for_its_initiative_and_no_grant_is_refused(home):
-    """«refused where none is armed, an armed goal notwithstanding» (SPEC-011 R6): a goal arms no
-    judged door."""
-    arm(home, SLUG)
-    append(home, JUDGED)
-    assert "an armed goal notwithstanding" in refused(hook(home, "git commit -am x"))
-
-
-def test_a_judged_door_under_a_goal_and_a_grant_for_its_initiative_goes_ahead(home):
-    arm(home, SLUG)
-    grant(home, SLUG)
-    append(home, JUDGED)
-    allowed(hook(home, "git commit -am x"))
 
 
 @pytest.mark.parametrize("line", [DERIVED, RECOMMENDED, "- deliver task/a: implemented and proved",
@@ -239,9 +243,7 @@ def test_a_project_file_that_does_not_resolve_is_allowed(home):
 
 def test_a_judged_door_under_a_grant_that_names_no_initiative_goes_ahead(home):
     """«names the log's initiative, or names none» (SPEC-011 R6)"""
-    (home / ".git" / "siegard").mkdir(exist_ok=True)
-    (home / ".git" / "siegard" / "grant.json").write_text(json.dumps({"slug": None}),
-                                                           encoding="utf-8")
+    grant(home, None)
     append(home, JUDGED)
     allowed(hook(home, "git commit -am x"))
 
@@ -349,31 +351,32 @@ ROOT_LOG = "deliveries/orchestration.md"
 JUDGED_ROUTE = "- decided: /plan-work — keeps the route — the request plans a capability"
 
 
-def granted(home: Path, **held) -> None:
-    (home / ".git" / "siegard").mkdir(exist_ok=True)
-    (home / ".git" / "siegard" / "grant.json").write_text(json.dumps({"slug": None, **held}),
-                                                           encoding="utf-8")
+def test_a_judged_route_in_the_root_log_with_no_grant_is_refused(home):
+    append(home, JUDGED_ROUTE, ROOT_LOG)
+    assert "no grant is armed" in refused(hook(home, f"git add {ROOT_LOG} && git commit -m x"))
 
 
-@pytest.mark.parametrize("held", [None, {}, {"routes": False}])
-def test_a_judged_route_in_the_root_log_without_routes_is_refused(home, held):
-    """«the commit check refuses a judged line in that log under a grant without it»
-    (SPEC-011 R14): a grant naming no initiative no longer lets a root-log judged line through
-    unless it holds `routes`."""
-    if held is not None:
-        granted(home, **held)
+@pytest.mark.parametrize("doors", [[], ["implement-task", "review-change", "reconcile"]])
+def test_a_judged_route_in_the_root_log_under_a_grant_routing_nothing_is_refused(home, doors):
+    """«a grant whose `doors` holds neither `analyse` nor `plan-work` answers every decision
+    `stop: the grant routes no request`» (SPEC-011 R14): its commit check refuses the line."""
+    grant(home, None, doors=doors, commits=True)
     append(home, JUDGED_ROUTE, ROOT_LOG)
     reason = refused(hook(home, f"git add {ROOT_LOG} && git commit -m x"))
-    assert ("holds no `routes`" in reason) or ("no grant is armed" in reason)
+    assert "a judged route in the delivery root's own log" in reason
+    assert "hold neither /analyse nor /plan-work" in reason
 
 
-def test_a_judged_route_in_the_root_log_under_routes_goes_ahead(home):
-    granted(home, routes=True)
+@pytest.mark.parametrize("doors", [["analyse"], ["plan-work"], ["analyse", "plan-work"]])
+def test_a_judged_route_in_the_root_log_under_a_grant_holding_a_route_door_goes_ahead(home, doors):
+    """«one that holds either answers as R4 does over those two doors alone» (SPEC-011 R14)."""
+    grant(home, None, doors=doors)
     append(home, JUDGED_ROUTE, ROOT_LOG)
     allowed(hook(home, f"git add {ROOT_LOG} && git commit -m x"))
 
 
-def test_a_judged_door_in_an_initiative_log_is_read_as_before_under_routes(home):
-    granted(home, routes=True)
+def test_a_judged_door_in_an_initiative_log_needs_no_route_door(home):
+    """An initiative's own log is read by R6 alone: the initiative, not the route doors."""
+    grant(home, SLUG, doors=["implement-task", "review-change"])
     append(home, JUDGED)
     allowed(hook(home, f"git add {LOG} && git commit -m x"))

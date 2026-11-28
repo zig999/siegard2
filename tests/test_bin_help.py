@@ -69,7 +69,7 @@ def test_help_answers_before_the_arguments_are_judged(name):
 
 
 @pytest.mark.parametrize("name,args", [
-    ("goal.py", ("--compose", ".", "--slug", "a", "--slug", "b")),
+    ("goal.py", ("--state", ".", "--slug", "a", "--slug", "b")),
     ("handoff.py", ("--prepare", "--slug", "a", "--slug", "b")),
     ("door.py", ("--check", "commit", "--project", ".", "--slug", "a", "--slug", "b")),
     ("ask.py", ("--read", ".", "--path", "a", "--path", "b")),

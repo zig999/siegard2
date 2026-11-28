@@ -65,7 +65,7 @@ Quase toda regra do Siegard que parece estranha à primeira vista decorre de um 
 4. **Evidência, nunca veredito.** Nenhuma skill do Siegard "aprova" nada. Uma revisão produz
    achados (findings) com evidência citada e o custo de cada um; quem decide o que eles significam
    é uma pessoa. Um achado não para nada: ele é relatado, e o valor dele é da pessoa — ou de uma
-   política de achados que ela mesma fixou antes, ao armar um goal (§12).
+   política de achados que ela mesma fixou antes, ao armar um grant com `--correct contradicts` (§12).
 
 5. **O que a pessoa diz não é inferido; o que ninguém disse é decidido e divulgado.** O conjunto de
    arquivos de uma reconciliação, o escopo de um plano, a tarefa a entregar, a rota de uma mudança,
@@ -82,7 +82,7 @@ Quase toda regra do Siegard que parece estranha à primeira vista decorre de um 
      dizendo o contrário do que o escopo pede — nunca é decidida: só a pessoa a resolve.
 
 6. **O que é mecânico é feito por script.** Validar, comparar digests, dobrar retornos num
-   registro, contar pendências, dizer se uma porta seria recusada, dizer se um goal terminou: tudo
+   registro, contar pendências, dizer se uma porta seria recusada, dizer qual é o próximo passo de uma iniciativa: tudo
    isso é feito por scripts, sempre da mesma forma. Um modelo poderia esquecer uma regra no meio de
    uma lista longa; um script, não.
 
@@ -99,8 +99,8 @@ Quase toda regra do Siegard que parece estranha à primeira vista decorre de um 
    Três perguntas nunca recebem recomendação, porque são da pessoa: uma contradição entre escopo e
    especificação, duas leituras de uma mesma evidência, e quanto vale um achado. Uma porta
    recomendada só é **tomada** sem perguntar onde a pessoa já autorizou: uma derived, quando a
-   mensagem da pessoa manda seguir (ou numa rota de ponta a ponta que ela pediu) e o `door.py
-   --check` aceita a porta; uma judged, só sob um **grant** que a pessoa armou (§12). Cada porta
+   mensagem da pessoa manda seguir (ou sob um **grant** que ela armou) e o `door.py --check` aceita
+   a porta; uma judged, só sob um grant, dentro do orçamento dele (§12). Cada porta
    tomada vira uma linha `decided:` no log da execução.
 
 8. **Evidência não é sobrescrita.** Uma execução capturada, o retorno de um juiz, um registro de
@@ -112,7 +112,7 @@ Quase toda regra do Siegard que parece estranha à primeira vista decorre de um 
    `/plan-work`, `/implement-task`, `/review-change`, `/reconcile`) termina com um commit restrito
    por pathspec às pastas que ela mesma escreveu, com uma mensagem que nomeia a skill e o slug. Ela
    nunca leva junto uma mudança que não fez, e nunca faz `push`, cria branch ou reescreve histórico:
-   isso é só da pessoa, e, com um goal ou um grant armado, um hook o recusa. A pessoa revisa depois,
+   isso é só da pessoa, e, com um grant armado, um hook o recusa. A pessoa revisa depois,
    lendo o commit.
 
 10. **O framework executa o que o projeto autoriza, e nada que ele mesmo componha.** Instalar,

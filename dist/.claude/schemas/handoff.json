@@ -44,10 +44,9 @@
       "properties": {
         "script": {
           "enum": [
-            "goal.py",
             "progress.py"
           ],
-          "description": "`goal.py`: the first line of `goal.py --state` over the goal armed through the framework. `progress.py`: the segment it prints for `slug`, else its whole line, else `x-labels`' `quiet` for a project with nothing live."
+          "description": "`progress.py`: the segment it prints for `slug`, else its whole line, else `x-labels`' `quiet` for a project with nothing live."
         },
         "project": {
           "type": "string",
@@ -57,7 +56,7 @@
         "slug": {
           "type": "string",
           "minLength": 1,
-          "description": "The initiative the invocation named: for `progress.py` the one whose segment is the state; for `goal.py` the record's initiative, read before the armed goal's."
+          "description": "The initiative the invocation named: the one whose segment is the state."
         },
         "ledger": {
           "type": "string",
@@ -493,7 +492,7 @@
       "if_none": "If none is taken",
       "report": "Full report",
       "quiet": "No initiative is in progress in this project.",
-    "open_lines": "{n} line(s) of the material still open",
+      "open_lines": "{n} line(s) of the material still open",
       "one_of": "Pick one",
       "in_order": "All of these, in this order",
       "independent": "Each on its own",
@@ -507,7 +506,7 @@
       "if_none": "Se nenhuma for tomada",
       "report": "Relatório completo",
       "quiet": "Nenhuma iniciativa em andamento neste projeto.",
-    "open_lines": "{n} linha(s) do material ainda em aberto",
+      "open_lines": "{n} linha(s) do material ainda em aberto",
       "one_of": "Escolha uma",
       "in_order": "Todas, nesta ordem",
       "independent": "Cada uma vale sozinha",
@@ -537,7 +536,7 @@
             "reply_word": "a"
           },
           "relation": "one-of",
-        "others": [
+          "others": [
             {
               "reply_word": "b",
               "what_it_does": "Accept it, and leave the rule to be changed first",

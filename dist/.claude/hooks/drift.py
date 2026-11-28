@@ -32,25 +32,20 @@ with no count reads as a session starting with no drift. It is said once, in one
 channels — to the person as a `systemMessage`, to the session as context — and only where the
 project is declared, because the plugin's scripts are no other project's to run.
 
-The same start says one more thing the session would otherwise learn only at its first stop: «At
-a session's start in a project that declares `siegard.json` and holds an armed goal, the plugin's
-`SessionStart` hook prints one line, to the person and to the session, when the plugin version
-loaded differs from the armed goal's `version`, and nothing when they are equal or either cannot
-be read; it never blocks.» (SPEC-008 R16) The goal's state reads a changed version as state B on
-its own, so a session that starts under another version starts on a goal that ends at its next
-stop, and is told before it works toward it. «It also prints one line when the armed goal is
-bound to a session other than the one starting» (SPEC-008 R16): a goal whose session is gone
-answers nobody's stops, and the person learns it at the start rather than never. The armed goal
-is the one record of the version an
-initiative runs under; it is read with the standard library alone, before and apart from the
-validators.
+The same start ends, in one line said to the person and to the session, a record this version
+does not read: «At a session's start the plugin ends a record of another contract — a
+`grant-armed/1` grant as `contract`, a goal armed through the framework as `major` — in its ended
+log, and says so in one line naming `/siegard-grant`» (SPEC-011 R3). And where the grant is bound
+to another session it says so: «a stop of another session is answered as without a grant, and its
+start carries one line naming the bound session» (SPEC-011 R16).
 
-A grant armed with `commits` is the other record a start reads: the gate a commit the grant covers
-asks, `grant.py --commit`, is placed in the session's context alone, at every start and after
-every compaction, so the session rules need not carry it into contexts no grant reaches; and a
-grant armed with `routes` places the line that says a request naming no route is routed by
-`handoff.py --prepare --route`: «A plugin `SessionStart` line says, while a grant holding `routes`
-stands, that a request naming no route is routed so.» (SPEC-011 R14)
+A grant armed with `commits` is the other record a start reads: the gate a commit asks,
+`grant.py --commit`, is placed in the session's context alone, at every start and after every
+compaction, so the session rules need not carry it into contexts no grant reaches; and a grant
+whose doors hold `analyse` or `plan-work` places the line that says a request naming no route is
+routed by `handoff.py --prepare --route`: «A plugin `SessionStart` line says, while a grant whose
+`doors` holds `analyse` or `plan-work` stands, that a request naming no route is routed so.»
+(SPEC-011 R14)
 """
 from __future__ import annotations
 
@@ -67,7 +62,7 @@ EVENT = "SessionStart"
 GIT_TIMEOUT_SECONDS = 10
 VALIDATORS = {"yaml": "PyYAML", "jsonschema": "jsonschema"}
 GRANT_FILE = "grant.json"
-GRANT_CONTRACT = "grant-armed/1"
+GRANT_CONTRACT = "grant-armed/2"
 
 
 def declares_a_project(root: Path) -> bool:
@@ -100,9 +95,10 @@ def unchecked(missing: list[str]) -> str:
             f"{lacks}, which the `python3` its hooks run lacks (pip install {install}).")
 
 
-def version_line(root: Path) -> str:
-    """One line where the plugin loaded is not the version the armed goal began under; empty
-    where no goal is armed, where the two agree, or where either cannot be read."""
+def migration_line(root: Path) -> str:
+    """One line where a record this version does not read was ended at this start: a goal armed
+    through the framework, as `major`, and a grant of another contract, as `contract`; empty where
+    neither is in place or anything fails."""
     try:
         sys.path.insert(0, str(PLUGIN_ROOT / "bin"))
         from project import toplevel_of
@@ -110,25 +106,32 @@ def version_line(root: Path) -> str:
             import goal
         home = toplevel_of(root, timeout=GIT_TIMEOUT_SECONDS)
         path = goal.armed_path(home)
-        if not path.is_file():
-            return ""
-        armed = goal.read_armed(path) or {}
-        began, loaded = armed.get("version"), goal.plugin_version()
+        ended = []
+        if path.is_file():
+            armed = goal.read_armed(path) or {}
+            goal.end_armed(path, armed, "major",
+                           "a goal armed through the framework, which 6.0.0 no longer reads; "
+                           "/siegard-grant arms a grant")
+            ended.append(f"the goal armed over {armed.get('slug') or 'an unreadable record'}")
     except (Exception, SystemExit):
         return ""
-    if not isinstance(began, str) or not began or not isinstance(loaded, str) or not loaded \
-            or began == loaded:
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            import grant
+        other = grant.end_other_contract(path.with_name(GRANT_FILE))
+        if other is not None:
+            ended.append(f"a {other} grant")
+    except (Exception, SystemExit):
+        pass
+    if not ended:
         return ""
-    return (f"Siegard {loaded} is loaded, and the armed goal {armed.get('slug', '')} began under "
-            f"{began}: its state answers state B at the next stop, because the rules it ran under "
-            f"are no longer the ones that answer; `goal.py --disarm` ends it and "
-            f"`/siegard:siegard-goal --arm` over the same scope arms it again under {loaded}.")
+    return (f"Siegard ended {' and '.join(ended)}, which this version does not read; "
+            f"`/siegard-grant` arms a grant again under its words.")
 
 
 def bound_line(root: Path, session: object) -> str:
-    """One line where the armed goal answers the stops of a session other than the one
-    starting; empty where none is armed, where it is bound to this session or to none yet, or
-    where the record cannot be read."""
+    """One line where the grant is bound to a session other than the one starting; empty where
+    none is armed, where it is bound to this session or to none, or where it cannot be read."""
     if not isinstance(session, str) or not session:
         return ""
     try:
@@ -137,24 +140,25 @@ def bound_line(root: Path, session: object) -> str:
         with contextlib.redirect_stderr(io.StringIO()):
             import goal
         home = toplevel_of(root, timeout=GIT_TIMEOUT_SECONDS)
-        path = goal.armed_path(home)
+        path = goal.armed_path(home).with_name(GRANT_FILE)
         if not path.is_file():
             return ""
-        armed = goal.read_armed(path) or {}
+        held = goal.read_armed(path) or {}
     except (Exception, SystemExit):
         return ""
-    bound = armed.get("session_id")
-    if not isinstance(bound, str) or not bound or bound == session:
+    bound = held.get("session_id")
+    if held.get("contract") != GRANT_CONTRACT or not isinstance(bound, str) or not bound \
+            or bound == session:
         return ""
-    return (f"Siegard: the armed goal {armed.get('slug', '')}, armed at "
-            f"{armed.get('armed_at', 'an unrecorded time')}, answers the stops of another session "
-            f"({bound}), not this one's; where that session is gone, `goal.py --disarm` ends it.")
+    return (f"Siegard: the grant armed at {held.get('armed_at', 'an unrecorded time')} is bound to "
+            f"another session ({bound}), whose stops it continues; this session's are answered as "
+            f"without a grant, and `/siegard-grant` armed here moves the binding.")
 
 
 def grant_line(root: Path) -> str:
-    """The commit gate of a grant armed with `commits`, and the routing line of one armed with
-    `routes`, for the session alone; empty where no grant is armed, where it holds neither, or
-    where the record cannot be read."""
+    """The commit gate of a grant armed with `commits`, and the routing line of one whose doors
+    hold `analyse` or `plan-work`, for the session alone; empty where no grant is armed, where it
+    holds neither, or where the record cannot be read."""
     try:
         sys.path.insert(0, str(PLUGIN_ROOT / "bin"))
         from project import toplevel_of
@@ -169,9 +173,10 @@ def grant_line(root: Path) -> str:
         return ""
     if held.get("contract") != GRANT_CONTRACT:
         return ""
-    return "\n".join(line for line, holds in ((goal.GRANT_COMMITS_LINE, held.get("commits")),
-                                               (goal.GRANT_ROUTES_LINE, held.get("routes")))
-                     if holds is True)
+    routes = any(door in (held.get("doors") or []) for door in ("analyse", "plan-work"))
+    return "\n".join(line for line, holds in ((goal.GRANT_COMMITS_LINE, held.get("commits") is True),
+                                               (goal.GRANT_ROUTES_LINE, routes))
+                     if holds)
 
 
 def targets_of(root: Path) -> list[Path]:
@@ -273,7 +278,7 @@ def main() -> int:
     try:
         if not root.is_dir() or not declares_a_project(root):
             return 0
-        for line in (version_line(root), bound_line(root, record.get("session_id"))):
+        for line in (migration_line(root), bound_line(root, record.get("session_id"))):
             if line:
                 told.append(line)
                 context.append(line)

@@ -1,0 +1,425 @@
+"""`deliver.py --next` answers the one step an initiative takes next, and `deliver.py --log` writes
+the orchestration log's lines (SPEC-011 R17, R19).
+
+Each test builds the consumer repository `tests/test_goal.py` builds — the fixture specification,
+plan and delivery under the roots a `siegard.json` declares, committed as a grant's run commits
+them — and asks `--next` over it, by its function and as a consumer runs it. Every answer is read
+with the tree held: «It writes nothing.» (SPEC-011 R17)
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from conftest import derive_plan
+from test_goal import (REVIEW, SLUG, TASK, commit, deliver, git, log, measure, project,  # noqa: F401
+                       review)
+
+REPO = Path(__file__).resolve().parent.parent
+BIN = REPO / "src/claude/bin"
+sys.path.insert(0, str(BIN))
+
+import deliver as deliver_script  # noqa: E402
+import goal  # noqa: E402
+
+
+def tree(home: Path) -> str:
+    return git(home, "status", "--porcelain", "--untracked-files=all", "--ignored")
+
+
+def nxt(project: dict, since: str | None = None, slug: str = SLUG, ask: str | None = None) -> dict:
+    """`next_record` over the project, the tree and HEAD held across the call."""
+    home = project["home"]
+    before, head = tree(home), git(home, "rev-parse", "HEAD")
+    record = deliver_script.next_record(home, slug, None, ask, since)
+    assert tree(home) == before, "--next wrote to the tree"
+    assert git(home, "rev-parse", "HEAD") == head, "--next committed"
+    return record
+
+
+def entry(record: dict) -> str:
+    assert record["kind"] == "decision", json.dumps(record)
+    return record["decisions"][0]["recommended"]["entry"]
+
+
+def invocation(record: dict) -> str:
+    return record["decisions"][0]["invocation"]
+
+
+def cli(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-B", str(BIN / "deliver.py"), *args],
+                          capture_output=True, text=True)
+
+
+def one_task(project: dict) -> None:
+    """The plan cut to its one task, before the grant armed, so a delivered record-order leaves
+    nothing deliverable."""
+    home = project["home"]
+    work = home / "plans" / SLUG
+    (work / "task" / "checkout" / "bill-order.md").unlink()
+    epic = work / "epic" / "checkout.md"
+    _, front, body = epic.read_text(encoding="utf-8").split("---\n", 2)
+    data = yaml.safe_load(front)
+    data["covers"] = ["domain/sales/order"]
+    epic.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body,
+                    encoding="utf-8")
+    derive_plan(work, home / "specification")
+    project["since"] = commit(home, "the plan cut to one task, before the grant armed")
+
+
+def run_line(project: dict) -> str:
+    log(project, "- run: over the initiative the grant reaches")
+    return commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+
+
+def remainder(project: dict, name: str = "first") -> None:
+    home = project["home"]
+    (home / "siegard-reconcile").mkdir(exist_ok=True)
+    front = {"nodes": [{"node": "domain/sales/order", "remainder": "testable",
+                        "remainder_why": "no test reads the order number back",
+                        "read_at": {"proof": [{"file": "tests/place.spec.ts"}]}}]}
+    (home / "siegard-reconcile" / f"{name}.md").write_text(
+        "---\n" + yaml.safe_dump(front, sort_keys=False) + "---\n", encoding="utf-8")
+
+
+# ------------------------------------------------------------------------------ the doors (R17)
+
+
+def test_an_initiative_with_no_plan_takes_plan_work(project):
+    record = nxt(project, slug="fresh", ask="Orders are billed once.")
+    assert entry(record) == "/plan-work"
+    assert record["mode"] == "deliver" and record["slug"] == "fresh"
+    assert "slug fresh" in invocation(record)
+    assert record["state_from"] == {"script": "deliver.py --next", "slug": "fresh"}
+
+
+def delivery_root(project: dict) -> None:
+    """The initiative's delivery root opened by its first log line, as a run's `run:` line opens
+    it, with no record in it yet."""
+    log(project, "- run: over the initiative the grant reaches")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+
+
+def test_a_deliverable_task_takes_implement_task_over_it(project):
+    delivery_root(project)
+    record = nxt(project)
+    assert entry(record) == "/implement-task"
+    assert record["mode"] == "deliver"
+    assert invocation(record).startswith(f"/siegard:implement-task {TASK} ")
+
+
+def test_a_fresh_initiative_with_no_delivery_root_yet_takes_its_first_task(project):
+    """«a deliverable task's delivery» (SPEC-011 R17): an initiative planned and not yet
+    delivered holds no delivery root, and its first task is deliverable all the same."""
+    assert not (project["home"] / "deliveries" / SLUG).exists()
+    record = nxt(project)
+    assert entry(record) == "/implement-task"
+    assert invocation(record).startswith(f"/siegard:implement-task {TASK} ")
+
+
+def test_of_several_deliverable_tasks_the_first_in_id_order_is_taken(project):
+    """«a deliverable task's delivery — the first in the plan's id order where several are
+    deliverable» (SPEC-011 R17): bill-order, freed of its dependency, sorts before record-order."""
+    home = project["home"]
+    task = home / "plans" / SLUG / "task" / "checkout" / "bill-order.md"
+    _, front, body = task.read_text(encoding="utf-8").split("---\n", 2)
+    data = yaml.safe_load(front)
+    data.pop("depends_on")
+    task.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body,
+                    encoding="utf-8")
+    derive_plan(home / "plans" / SLUG, home / "specification")
+    project["since"] = commit(home, "two independent tasks, before the grant armed")
+    delivery_root(project)
+    record = nxt(project)
+    assert invocation(record).startswith("/siegard:implement-task task/checkout/bill-order ")
+
+
+def test_every_task_delivered_and_unreviewed_takes_review_change_under_the_slug(project):
+    one_task(project)
+    deliver(project)
+    record = nxt(project)
+    assert entry(record) == "/review-change"
+    assert f"--name {SLUG} " in invocation(record)
+    assert f"--task {TASK}" in invocation(record)
+
+
+@pytest.mark.parametrize("taken", [
+    "deliveries/s/review/s.md",
+    "deliveries/s/run/s",
+    "siegard-reconcile/s.md",
+    "siegard-reconcile/s.returns",
+])
+def test_a_review_name_one_of_the_four_paths_holds_takes_the_next_number(project, taken):
+    """«The review is named the slug where `review/<slug>.md` and `run/<slug>` under the delivery
+    root and `siegard-reconcile/<slug>.md` and `siegard-reconcile/<slug>.returns/` at the target's
+    toplevel are all free, else `<slug>-<N>` for the least `N` from 2 that frees all four»
+    (SPEC-011 R17)."""
+    one_task(project)
+    home = project["home"]
+    path = home / taken
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if taken.endswith(".md") and taken.startswith("deliveries/"):
+        path.write_text("---\n" + yaml.safe_dump(REVIEW, sort_keys=False)
+                        + "---\n## What it is\nAn earlier review.\n\n## Notes\nNone.\n", encoding="utf-8")
+    elif taken.endswith(".md"):
+        path.write_text("held\n", encoding="utf-8")
+    else:
+        path.mkdir()
+        (path / "held").write_text("held\n", encoding="utf-8")
+    commit(home, f"siegard {SLUG}: hold {taken}", taken)
+    deliver(project)
+    record = nxt(project)
+    assert entry(record) == "/review-change"
+    assert f"--name {SLUG}-2 " in invocation(record)
+
+
+def test_the_least_number_that_frees_all_four_is_taken(project):
+    one_task(project)
+    deliver(project)
+    home = project["home"]
+    (home / "siegard-reconcile").mkdir()
+    (home / "siegard-reconcile" / f"{SLUG}.md").write_text("held\n", encoding="utf-8")
+    (home / "deliveries" / SLUG / "run" / f"{SLUG}-2").mkdir(parents=True)
+    (home / "deliveries" / SLUG / "run" / f"{SLUG}-2" / "held").write_text("held\n")
+    commit(home, f"siegard {SLUG}: hold the names")
+    assert f"--name {SLUG}-3 " in invocation(nxt(project))
+
+
+def test_a_reviews_testable_remainder_is_owed_one_proof_only_re_delivery(project):
+    """«the proof-only re-delivery a review's testable remainder owes once» (SPEC-011 R17)."""
+    one_task(project)
+    deliver(project)
+    remainder(project)
+    review(project)
+    commit(project["home"], f"review-change {SLUG}: reconciliation", "siegard-reconcile")
+    record = nxt(project)
+    assert entry(record) == "/implement-task"
+    assert record["mode"] == "proof-only"
+    assert invocation(record).startswith(f"/siegard:implement-task proof-only {TASK} ")
+    proof = project["home"] / "deliveries" / SLUG / "proof" / "checkout" / "record-order.md"
+    proof.write_text(proof.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    commit(project["home"], f"siegard {SLUG}: prove {TASK}", "deliveries")
+    again = nxt(project)
+    assert again["mode"] == "deliver", again
+    assert entry(again) == "/review-change", "the re-delivered proof is reviewed, never proven again"
+
+
+def test_a_scope_delivered_and_reviewed_and_unmeasured_takes_the_measure_as_a_command(project):
+    """«A step that is no entry point — the `run:` and `stop:` lines, the pathspec commit
+    `siegard <slug>: <step>`, the probe and the measure — is printed as its command ready to
+    run» (SPEC-011 R17)."""
+    one_task(project)
+    deliver(project)
+    review(project)
+    record = nxt(project)
+    assert record["kind"] == "step" and record["mode"] == "step", record
+    command = record["step"]["command"]
+    assert "telemetry.py" in command
+    assert f"commit -q -m {shlex.quote(f'siegard {SLUG}: measure')}" in command
+
+
+def test_a_scope_delivered_reviewed_and_measured_takes_no_delivery_again(project):
+    one_task(project)
+    deliver(project)
+    review(project)
+    measure(project)
+    record = nxt(project)
+    assert record["kind"] == "end", record
+    assert record["stop"] == f"{SLUG}: nothing is left to take — delivered, reviewed and measured"
+
+
+# --------------------------------------------------------------------- the run's own steps (R17)
+
+
+def test_a_run_with_no_run_line_since_the_arming_is_handed_the_command_that_writes_it(project):
+    since = project["since"]
+    record = nxt(project, since=since, ask="telemetry/ask-1.md")
+    assert record["kind"] == "step", record
+    command = record["step"]["command"]
+    assert "deliver.py" in command and " --log " in command
+    assert shlex.quote("run: telemetry/ask-1.md") in command
+    assert f"commit -q -m {shlex.quote(f'siegard {SLUG}: log')}" in command
+    done = subprocess.run(command, shell=True, capture_output=True, text=True,
+                          env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
+    assert done.returncode == 0, done.stdout + done.stderr
+    home = project["home"]
+    assert git(home, "log", "-1", "--format=%s") == f"siegard {SLUG}: log"
+    assert (home / "deliveries" / SLUG / "orchestration.md").read_text(encoding="utf-8") \
+        == "- run: telemetry/ask-1.md\n"
+    assert tree(home) == ""
+    after = nxt(project, since=since)
+    assert entry(after) == "/implement-task"
+
+
+def test_a_log_ending_on_a_classed_stop_line_answers_the_stop(project):
+    log(project, "- stop: gave-up — the build stayed red after three attempts")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+    record = nxt(project)
+    assert record["kind"] == "stop" and record["mode"] == "stop"
+    assert record["stop"] == "stop: gave-up — the build stayed red after three attempts"
+
+
+def test_a_stop_line_in_a_run_not_yet_measured_is_handed_the_measure_first(project):
+    run_line(project)
+    log(project, "- stop: gave-up — the build stayed red after three attempts")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+    record = nxt(project, since=project["since"])
+    assert record["kind"] == "step" and f"siegard {SLUG}: measure" in record["step"]["command"]
+    measure(project)
+    record = nxt(project, since=project["since"])
+    assert record["kind"] == "stop"
+    assert record["stop"].startswith("stop: gave-up — ")
+
+
+def test_a_stop_line_of_no_class_of_the_list_is_no_stop(project):
+    log(project, "- stop: tired — nothing left to say")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+    assert entry(nxt(project)) == "/implement-task"
+
+
+def test_a_wip_commit_is_the_tasks_stop_and_never_its_delivery_again(project):
+    """«A `<skill> <slug>: wip <task>` commit after a task's last records is that task's stop:
+    `--next` answers its stop line, never the delivery again» (SPEC-011 R17)."""
+    home = project["home"]
+    run_line(project)
+    (home / "target" / "src").mkdir(exist_ok=True)
+    (home / "target" / "src" / "half.ts").write_text("export {}\n", encoding="utf-8")
+    wip = commit(home, f"implement-task {SLUG}: wip {TASK}", "target/src/half.ts")
+    record = nxt(project, since=project["since"])
+    assert record["kind"] == "stop", record
+    assert record["stop"].startswith("stop: ")
+    stopped = goal.STOP_LINE.match(record["stop"])
+    assert stopped and stopped.group(1) in goal.STOP_CLASSES
+    assert TASK in record["stop"] and wip[:7] in record["stop"]
+
+
+def test_a_wip_commit_of_another_slug_is_not_this_tasks_stop(project):
+    home = project["home"]
+    run_line(project)
+    (home / "target" / "half.ts").write_text("export {}\n", encoding="utf-8")
+    commit(home, f"implement-task {SLUG}-other: wip {TASK}", "target/half.ts")
+    assert entry(nxt(project, since=project["since"])) == "/implement-task"
+
+
+def test_the_command_prints_the_record_as_json_and_writes_nothing(project):
+    home = project["home"]
+    delivery_root(project)
+    before = tree(home)
+    done = cli("--next", str(home), "--slug", SLUG)
+    assert done.returncode == 0, done.stderr
+    record = json.loads(done.stdout)
+    assert entry(record) == "/implement-task"
+    assert tree(home) == before
+    refused = cli("--next", str(home))
+    assert refused.returncode == 2 and "--slug" in refused.stderr
+
+
+# ------------------------------------------------------------------------------- the log (R19)
+
+
+def logged(project: dict) -> str:
+    path = project["home"] / "deliveries" / SLUG / "orchestration.md"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+@pytest.mark.parametrize("line", [
+    "run: over the initiative the grant reaches",
+    "/implement-task over task/checkout/record-order: delivered.",
+    "decided: /plan-work — precondition unmet — the plan holds no task",
+    "recommended: /review-change — keeps the route — the scope is delivered",
+    "stop: outside-task — the build is red over a tree the delivery left unchanged",
+])
+def test_the_log_appends_one_line_opened_by_a_dash(project, line):
+    code, out = deliver_script.write_log_line(project["home"], SLUG, line)
+    assert code == 0, out
+    assert logged(project) == f"- {line}\n"
+    done = cli("--log", str(project["home"]), "--slug", SLUG, "--line", line)
+    assert done.returncode == 0, done.stderr
+    assert logged(project) == f"- {line}\n- {line}\n"
+
+
+@pytest.mark.parametrize("line", [
+    "decided: /plan-work — because I said so — the plan holds no task",
+    "decided: /plan-work",
+    "recommended: /review-change — the scope is delivered",
+])
+def test_a_door_line_the_commit_check_would_refuse_is_refused(project, line):
+    """«refuses a line whose form the commit check would refuse» (SPEC-011 R19)."""
+    assert not goal.DOOR_LINE.match(line)
+    done = cli("--log", str(project["home"]), "--slug", SLUG, "--line", line)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stderr.startswith("refused: ")
+    assert all(criterion in done.stderr for criterion in goal.CRITERIA)
+    assert logged(project) == ""
+
+
+@pytest.mark.parametrize("line", [
+    "stop: tired — nothing left to say",
+    "stop: gave-up",
+    "stop: no-fact — the material states nothing",
+])
+def test_a_stop_line_of_no_class_of_the_list_is_refused_naming_every_class(project, line):
+    """«and a `stop:` line whose class is not one of the classes SPEC-008 R21 holds; its help and
+    its refusal print those classes» (SPEC-011 R19)."""
+    done = cli("--log", str(project["home"]), "--slug", SLUG, "--line", line)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert ", ".join(goal.STOP_CLASSES) in done.stderr
+    assert logged(project) == ""
+
+
+@pytest.mark.parametrize("cls", goal.STOP_CLASSES)
+def test_every_class_of_the_list_is_written(project, cls):
+    code, out = deliver_script.write_log_line(project["home"], SLUG, f"stop: {cls} — a fact")
+    assert code == 0, out
+    assert logged(project) == f"- stop: {cls} — a fact\n"
+
+
+def test_the_usage_error_and_the_help_name_the_classes(project):
+    usage = cli("--log", str(project["home"]), "--slug", SLUG)
+    assert usage.returncode == 2
+    assert ", ".join(goal.STOP_CLASSES) in usage.stderr
+    help_text = cli("--help").stdout
+    section = " ".join(help_text.split("deliver.py --log", 1)[1].split("deliver.py --node", 1)[0]
+                       .split())
+    assert "whose class is none of " + ", ".join(goal.STOP_CLASSES) in section
+
+
+def test_an_outstanding_report_refused_for_a_moved_node_is_a_re_bind_door(project, monkeypatch):
+    """«a task waiting on a re-bind by planning over its slug» (SPEC-008 R8): `--outstanding`
+    refusing a record over a node that moved names `/plan-work` over the slug, which `--next`
+    hands as its door rather than a stop."""
+    real = deliver_script.script_out
+
+    def refused(*args):
+        if args and args[0] == "--outstanding":
+            return 1, ("refused: … whose text moved since the plan was derived; a record over it "
+                       "answers the node as the binder never read it. Re-run /plan-work over this "
+                       "slug — the binder reads the node as it stands")
+        return real(*args)
+    monkeypatch.setattr(deliver_script, "script_out", refused)
+    record = nxt(project)
+    assert record["kind"] == "decision" and record["mode"] == "rebind"
+    assert entry(record) == "/plan-work"
+
+
+def test_a_stop_line_stands_until_a_route_skill_commits_after_it(project):
+    """«A run that resumes an initiative whose log closes on a stop line appends its lines after
+    it» (SPEC-008 R4): a grant armed after the stop does not open a run past it; a route skill's
+    commit over the initiative after the stop answers it."""
+    log(project, "- stop: outside-task — a red no change to the task's own files answers")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+    since = git(project["home"], "rev-parse", "HEAD").strip()
+    record = nxt(project, since=since)
+    assert not record.get("decisions"), record
+    assert record["kind"] == "stop" or "measure" in record["step"]["command"], record
+    assert "run:" not in str(record.get("step")), "no run opens past an unanswered stop"

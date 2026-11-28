@@ -10,8 +10,9 @@ arquivo que declara onde ficam a especificação, os planos, os registros de ent
 quais são as bases de código (os **targets**), onde ficam os testes de cada uma e quais targets ela
 edita livremente. Opcionalmente, roda `/siegard-standard`, que transcreve para o **standard** (um
 registro do próprio projeto) as regras que as ferramentas do projeto já aplicam ou que a pessoa
-declara, e os passos — instalar, compilar, testar — com que o projeto é construído. Os dois são
-fechados ao modelo: só a pessoa os invoca.
+declara, e os passos — instalar, compilar, testar — com que o projeto é construído. O primeiro é
+fechado ao modelo: só a pessoa o invoca; o segundo, uma sessão só invoca atrás das palavras da
+pessoa gravadas pelo `ask.py`.
 
 **Etapa 2 — Especificação.** A pessoa entrega à skill `/analyse` um **material** (um documento, uma
 transcrição de reunião, um ticket). A skill transforma esse material em **nós** da especificação —
@@ -43,21 +44,20 @@ teste alega provar um nó, uma **certificação** julga se ele de fato o prova. 
 **registro de revisão** com **findings**, que a skill commita. Nenhum finding para a rota: o valor
 de cada um é decisão da pessoa.
 
-*(As etapas 3 a 5 podem ser executadas de ponta a ponta por `/deliver-scope`, quando a mensagem da
-pessoa pede isso com todas as letras. Ele invoca cada skill inteira, prova o que a revisão deixou
-testável, mede a execução no fim, registra cada passo num log de orquestração
-(`orchestration.md`) e toma sozinho as portas que um fato em disco decide, anotando cada uma numa
-linha `decided:`. Onde só a pessoa decide, ele para.)*
-
-**Caminho autônomo — goal e grant.** Quem quer apontar um escopo e voltar só no fim roda
-`/siegard-goal --arm`. O goal leva o escopo pela rota do `/deliver-scope` sem perguntar nada e
-sempre termina, porque quem diz se acabou é um script (`goal.py --state`), não o modelo: em
-**state A** (entregue, provado, revisado e medido) ou em **state B** (parado onde só a
-pessoa resolve). Por padrão, um objetivo escrito em prosa passa antes por um `/analyse`. Já o
-`/siegard-grant` autoriza o framework a tomar as decisões que uma parada devolveria — uma porta
-(as julgadas, só dentro de um orçamento), o commit do que a rota escreveu, o fechamento da
-iniciativa — até a pessoa limpá-lo. Os dois são fechados ao modelo, e com qualquer um armado um
-hook recusa `push`, branch e reescrita de histórico. Para acompanhar: `/siegard-progress` sobre a iniciativa, ou
+**Caminho autônomo — o grant.** Quem quer que as etapas 2 a 5 andem sozinhas arma um grant com
+`/siegard-grant` (fechada ao modelo) e, na mesma sessão, pede o trabalho com as próprias palavras.
+A sessão em que o grant foi armado **segue sozinha**: a cada parada, o hook `Stop` do plugin lê do
+disco o próximo passo da iniciativa (`deliver.py --next`) — o plano, a entrega de cada tarefa, a
+revisão, a prova do que a revisão deixou testável, a reconciliação e o fechamento no fim do
+escopo, a medição — e o grant decide: uma porta que um fato decide é tomada; uma julgada, só
+dentro do orçamento (`--budget`), por um agente que lê apenas o critério da pessoa
+(`--criterion`). Cada passo fica num log de orquestração (`orchestration.md`), cada porta tomada
+numa linha `decided:`. Um pedido que afirma um fato que a especificação não tem começa por um
+`/analyse`. A sessão para quando não sobra nada a tomar, numa linha de stop com classe, numa porta
+que o grant não tem, com o orçamento gasto, ou na mesma resposta pela quarta vez seguida (pausa
+até a próxima mensagem da pessoa). O grant vale até a pessoa limpá-lo (`/siegard-grant --clear`),
+e enquanto está armado um hook recusa `push`, branch e reescrita de histórico. Sem grant, todo
+próximo passo é da pessoa. Para acompanhar: `/siegard-progress` sobre a iniciativa, ou
 `/siegard-status` sobre o projeto. Ver §12.
 
 **Etapa 6 — Semanas depois: uma edição fora do fluxo.** Durante um incidente, alguém corrige um
@@ -72,13 +72,14 @@ nós que os juízes liberaram e commita o trace e o registro. Para os demais, en
 — corrigir a especificação (`/analyse`) ou corrigir o código (incremento corretivo do
 `/plan-work`) — sem recomendar nenhuma: duas leituras de uma mesma evidência são da pessoa.
 
-**Outras rotas.** Nem toda mudança percorre as etapas 2 a 5. As regras de sessão listam seis rotas,
-e qual delas uma mudança toma é a pessoa que diz: um fato do negócio começa no `/analyse`; uma
+**Outras rotas.** Nem toda mudança percorre as etapas 2 a 5. As regras de sessão listam cinco rotas,
+e qual delas uma mudança toma é a pessoa que diz (ou um grant que ela armou, cujas portas têm
+`analyse` ou `plan-work`): um fato do negócio começa no `/analyse`; uma
 superfície que a especificação já contém começa no `/plan-work`; um comportamento errado em código
 já entregue vai pelo incremento corretivo do `/plan-work`; um comentário que não deveria estar no
 código é removido à mão e seguido de `/reconcile`; um ajuste puramente visual vai direto ao código,
-num target que o `siegard.json` declara `edits_freely`; e código anterior ao Siegard vai pela
-adoção, abaixo. Ver §4.
+num target que o `siegard.json` declara `edits_freely`. Fora delas, código anterior ao Siegard vai
+pela adoção, abaixo. Ver §4.
 
 **Caminho alternativo — adoção.** Se o projeto já tinha código antes do Siegard, o percurso começa
 por `/survey` (levantamento do código existente), segue para `/analyse` (que escreve a

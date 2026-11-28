@@ -1,15 +1,19 @@
 """The grant is the person's words decided in advance, and a script answers what they let a stop do
 (SPEC-011).
 
-Each test builds a consumer repository under git, as `test_goal.py` does, arms a grant the way
-`/siegard-grant` does, and asks `grant.py` as a session would. One test per bound the requirements
-name, so a gate that stopped being held leaves its test red rather than every test green.
+Each test builds a consumer repository under git, arms a grant the way `/siegard-grant` does, and
+asks `grant.py` as a session would. One test per bound the requirements name, so a gate that
+stopped being held leaves its test red rather than every test green.
+
+The session a command runs in is the harness's `CLAUDE_CODE_SESSION_ID`; every test runs under
+`BOUND`, so the grant it arms is bound to the session that asks it, unless the test names another.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,17 +27,122 @@ import yaml
 import goal
 import grant as grant_script
 from conftest import derive_plan
-from test_goal import (SLUG, VERSION, commit, deliver, git, measure, project,  # noqa: F401
-                       review)
 
 REPO = Path(__file__).resolve().parent.parent
 BIN = REPO / "src/claude/bin"
+SLUG = "s"
+TASK = "task/checkout/record-order"
+VERSION = json.loads((REPO / "src/claude/.claude-plugin/plugin.json").read_text())["version"]
 WORDS = "autorizo as portas do plano e os commits da rota; feche a iniciativa quando tudo estiver entregue."
+BOUND = "bound-session"
+SESSION = grant_script.SESSION_VARIABLE
+FIVE = ["analyse", "plan-work", "implement-task", "review-change", "reconcile"]
 
 
-def grant(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+@pytest.fixture(autouse=True)
+def bound_session(monkeypatch):
+    """Every command a test runs is run by the bound session, as the harness names it."""
+    monkeypatch.setenv(SESSION, BOUND)
+    monkeypatch.delenv(grant_script.GATE_VARIABLE, raising=False)
+
+
+# ----------------------------------------------------------------- the consumer repository
+
+
+def git(home: Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(home), "-c", "user.name=t", "-c", "user.email=t@t",
+                           *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def commit(home: Path, message: str, *paths: str) -> str:
+    git(home, "add", "--", *(paths or ["."]))
+    git(home, "commit", "-q", "-m", message)
+    return git(home, "rev-parse", "HEAD")
+
+
+def derive_delivery(home: Path) -> None:
+    done = subprocess.run([sys.executable, "-B", str(BIN / "deliver.py"),
+                           str(home / "deliveries" / SLUG), str(home / "plans" / SLUG),
+                           str(home / "target"), str(home / "specification")],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+REVIEW = {
+    "target": "app",
+    "title": "Checkout, first review",
+    "summary": "What the passes found.",
+    "reviewed": ["src/orders/place.ts", "tests/place.spec.ts"],
+    "tasks": [TASK],
+    "passes": [
+        {"pass": "coverage"},
+        {"pass": "conformance"},
+        {"pass": "standard", "missing": "this project has authored no standard"},
+        {"pass": "failures", "missing": "no run was captured"},
+    ],
+    "coverage": [{"criterion": "Submitting a valid order returns its order_number.",
+                  "state": "covered",
+                  "tests": [{"file": "tests/place.spec.ts",
+                             "name": "returns the order_number for a valid submission"}]}],
+    "unpaired": [],
+}
+
+
+@pytest.fixture
+def project(tmp_path, root, work, delivery, target, sound_delivery):
+    """The fixture roots under one git repository, with the plan committed before the grant was
+    armed and the delivery held back, so each test commits it as the run would."""
+    home = tmp_path
+    (home / "plans").mkdir()
+    shutil.move(str(work), str(home / "plans" / SLUG))
+    held = home.parent / f"{home.name}-held-delivery"
+    shutil.move(str(delivery), str(held))
+    (target / "siegard.json").unlink()
+    (home / "siegard.json").write_text(json.dumps({
+        "specification_root": "specification", "targets": {"app": "target"},
+        "work_root": "plans", "delivery_root": "deliveries", "telemetry_root": "telemetry",
+    }), encoding="utf-8")
+    derive_plan(home / "plans" / SLUG, root)
+    git(home, "init", "-q")
+    since = commit(home, "the project before the grant")
+    return {"home": home, "since": since, "held": held}
+
+
+def deliver(project: dict) -> None:
+    home = project["home"]
+    (home / "deliveries").mkdir(exist_ok=True)
+    shutil.move(str(project["held"]), str(home / "deliveries" / SLUG))
+    derive_delivery(home)
+    commit(home, f"siegard {SLUG}: deliver record-order", "deliveries")
+
+
+def review(project: dict) -> None:
+    home = project["home"]
+    path = home / "deliveries" / SLUG / "review" / "first.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("---\n" + yaml.safe_dump(REVIEW, sort_keys=False)
+                    + "---\n## What it is\nProse for a reader.\n\n## Notes\nNone.\n",
+                    encoding="utf-8")
+    derive_delivery(home)
+    commit(home, f"siegard {SLUG}: review", "deliveries")
+
+
+def measure(project: dict) -> None:
+    home = project["home"]
+    (home / "telemetry").mkdir(exist_ok=True)
+    (home / "telemetry" / "report.json").write_text("{}\n", encoding="utf-8")
+    commit(home, f"siegard {SLUG}: measure", "telemetry",
+           *(["deliveries"] if (home / "deliveries").is_dir() else []))
+
+
+def grant(*args: str, stdin: str | None = None,
+          session: str | None = BOUND) -> subprocess.CompletedProcess:
+    env = {key: value for key, value in os.environ.items() if key != SESSION}
+    if session is not None:
+        env[SESSION] = session
     return subprocess.run([sys.executable, "-B", str(BIN / "grant.py"), *args],
-                          input=stdin, capture_output=True, text=True)
+                          input=stdin, capture_output=True, text=True, env=env)
 
 
 def next_free_second(home: Path) -> None:
@@ -49,10 +158,12 @@ def next_free_second(home: Path) -> None:
         time.sleep(0.05)
 
 
-def arm(project: dict, *flags: str, words: str = WORDS, slug: str | None = SLUG):
+def arm(project: dict, *flags: str, words: str = WORDS, slug: str | None = SLUG,
+        session: str | None = BOUND):
     named = ["--slug", slug] if slug else []
     next_free_second(project["home"])
-    return grant("--arm", str(project["home"]), *named, *flags, "--words-file", "-", stdin=words)
+    return grant("--arm", str(project["home"]), *named, *flags, "--words-file", "-", stdin=words,
+                 session=session)
 
 
 def armed(project: dict) -> Path:
@@ -76,11 +187,12 @@ def door(word: str, entry: str, answer: str, refused: list[str] | None = None) -
 
 
 def decide(project: dict, record: dict, tmp_path: Path,
-           slug: str | None = None) -> subprocess.CompletedProcess:
+           slug: str | None = None, session: str | None = BOUND) -> subprocess.CompletedProcess:
     path = tmp_path / "record.json"
     path.write_text(json.dumps(record), encoding="utf-8")
     named = ["--slug", slug] if slug else []
-    return grant("--decide", str(project["home"]), "--record", str(path), *named)
+    return grant("--decide", str(project["home"]), "--record", str(path), *named,
+                 session=session)
 
 
 def with_recommended(entry: str, answer: str, *others: dict) -> dict:
@@ -97,13 +209,18 @@ def test_arming_records_the_words_verbatim_under_their_digest(project):
     result = arm(project, "--doors", "plan-work,implement-task", "--budget", "2", "--commits")
     assert result.returncode == 0, result.stdout + result.stderr
     held = record_of(project)
-    assert held["contract"] == "grant-armed/1" and held["slug"] == SLUG
+    assert held["contract"] == "grant-armed/2" and held["slug"] == SLUG
     assert held["doors"] == ["plan-work", "implement-task"] and held["budget"] == 2
     assert held["commits"] is True and held["close"] is False
+    assert held["correct"] is None and held["criterion"] is None
     assert held["version"] == VERSION and held["since"] == project["since"]
     words = project["home"] / held["words"]["path"]
     assert words.read_text(encoding="utf-8") == WORDS
     assert held["words"]["sha256"] == hashlib.sha256(WORDS.encode()).hexdigest()[:16]
+    assert held["session_id"] == BOUND and held["blocks"] == 0 and held["paused"] is None
+    assert held["last_answer"] is None and held["person_turn"] is False
+    assert held["reach"] == {"ask": None, "initiative": None}
+    assert f"bound session: {BOUND}" in result.stdout.splitlines()
 
 
 def ended_grants(project: dict) -> list[dict]:
@@ -243,7 +360,7 @@ def test_an_invocation_that_names_nothing_arms_nothing_and_records_nothing(proje
     result = arm(project, words="")
     assert result.returncode == 1
     assert "the invocation names nothing" in result.stdout
-    assert "at least one of --doors, --budget, --commits, --close or --routes" in result.stdout
+    assert "at least one of --doors, --budget, --commits or --close" in result.stdout
     assert not armed(project).exists() and ask_files(project) == before
 
 
@@ -278,12 +395,12 @@ def test_the_budget_counts_only_the_lines_its_own_mark_ends(project, tmp_path):
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(f"decided: /plan-work — keeps the route — the prescribed step (grant sha256 "
                    f"{held['words']['sha256']})\n", encoding="utf-8")
-    commit(project["home"], f"deliver-scope {SLUG}: log", "deliveries")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
     decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
     assert "budget left 1" in decide(project, handoff(decision), tmp_path).stdout
     log.write_text(log.read_text(encoding="utf-8") + f"decided: /plan-work — keeps the route — "
                    f"the prescribed step (grant sha256 {held['mark']})\n", encoding="utf-8")
-    commit(project["home"], f"deliver-scope {SLUG}: log", "deliveries")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
     assert f"budget of judged doors for {SLUG} is spent" in decide(
         project, handoff(decision), tmp_path).stdout
 
@@ -338,6 +455,180 @@ def test_disarming_ends_the_grant_and_reading_says_so(project):
     assert "disarmed" in grant("--disarm", str(project["home"])).stdout
     assert not armed(project).exists()
     assert "no grant is armed" in grant("--read", str(project["home"])).stdout
+
+
+# ----------------------------------- correct, criterion, the bound session, untouched (R2, R16)
+
+CRITERION = "choose the option most aligned with the TM Forum documentation"
+
+
+def test_a_criterion_is_recorded_verbatim_under_its_digest_beside_the_words(project):
+    """«A grant may carry a `criterion`, one sentence of the person's own, holding no line break,
+    recorded verbatim under its digest» (SPEC-011 R2)."""
+    before = ask_files(project)
+    result = arm(project, "--doors", "plan-work", "--criterion", CRITERION)
+    assert result.returncode == 0, result.stdout + result.stderr
+    kept = record_of(project)["criterion"]
+    text = (project["home"] / kept["path"]).read_text(encoding="utf-8")
+    assert text == CRITERION + "\n"
+    assert kept["sha256"] == hashlib.sha256(text.encode()).hexdigest()[:16]
+    assert len(ask_files(project)) == len(before) + 1, "the words alone are a recorded ask"
+    assert Path(kept["path"]).name.startswith("criterion-")
+    assert f"criterion: {kept['path']} (sha256 {kept['sha256']})" in result.stdout.splitlines()
+
+
+@pytest.mark.parametrize("flags,expected", [
+    (("--doors", "none", "--criterion", CRITERION), "a criterion alone is no clause"),
+    (("--doors", "plan-work", "--criterion", "one sentence\nand another"),
+     "the criterion is one sentence of the person's own, on one line"),
+    (("--doors", "plan-work", "--criterion", "   "),
+     "the criterion is one sentence of the person's own, on one line"),
+    (("--correct", "contradicts", "--doors", "plan-work,implement-task"),
+     "`correct` needs plan-work, implement-task, review-change in `doors`"),
+    (("--correct", "missing"), "--correct names missing; no route corrects it"),
+])
+def test_arming_refuses_a_criterion_alone_or_broken_and_correct_without_its_doors(
+        project, flags, expected):
+    result = arm(project, *flags)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert expected in result.stdout
+    assert not armed(project).exists()
+
+
+def test_correct_contradicts_is_recorded_beside_the_doors_it_needs(project):
+    """«`correct`, a findings policy naming the one kind a route corrects, `contradicts`, which
+    needs `plan-work`, `implement-task` and `review-change` in `doors`» (SPEC-011 R2)."""
+    result = arm(project, "--correct", "contradicts")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert record_of(project)["correct"] == "contradicts"
+    assert "correct: contradicts" in result.stdout.splitlines()
+    narrowed = arm(project, "--correct", "contradicts", "--doors",
+                   "plan-work,implement-task,review-change")
+    assert narrowed.returncode == 0, narrowed.stdout
+
+
+def test_the_grant_binds_to_the_session_the_environment_names_and_a_later_arming_moves_it(project):
+    """«`grant.py --arm` records the session id the harness sets in the command's environment,
+    `CLAUDE_CODE_SESSION_ID`, and arming again in another session moves the binding, its
+    ended-log line naming the session it left.» (SPEC-011 R16)"""
+    assert arm(project, "--commits", session="first").returncode == 0
+    assert record_of(project)["session_id"] == "first"
+    assert arm(project, "--commits", session="second").returncode == 0
+    assert record_of(project)["session_id"] == "second"
+    [gone] = ended_grants(project)
+    assert gone["session_id"] == "first" and "the binding moves from session first" in gone["reason"]
+
+
+def test_a_grant_armed_where_the_harness_names_no_session_is_bound_to_none(project):
+    result = arm(project, "--commits", session=None)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert record_of(project)["session_id"] is None
+    assert "bound session: none named by the harness" in result.stdout.splitlines()
+
+
+def test_the_paths_pending_at_arming_are_recorded_outside_the_telemetry_root(project):
+    (project["home"] / "notes.txt").write_text("the person's\n", encoding="utf-8")
+    assert arm(project, "--commits").returncode == 0
+    held = record_of(project)
+    assert held["untouched"] == ["notes.txt"]
+    assert not any(path.startswith("telemetry/") for path in held["untouched"])
+
+
+def v1_grant(project: dict) -> dict:
+    record = {"contract": "grant-armed/1", "project_root": str(project["home"]), "slug": SLUG,
+              "target": "app", "doors": ["plan-work"], "budget": 0, "commits": True,
+              "close": False, "words": {"path": "telemetry/ask.md", "sha256": "0" * 16},
+              "version": "5.162.0", "since": project["since"], "armed_at": "2026-11-27T00:00:00Z",
+              "mark": "1" * 16, "untouched": [], "routes": False}
+    armed(project).parent.mkdir(parents=True, exist_ok=True)
+    armed(project).write_text(json.dumps(record), encoding="utf-8")
+    return record
+
+
+def test_a_grant_armed_1_record_is_no_grant_to_any_reader(project, tmp_path):
+    """«A record of another contract than `grant-armed/2` is no grant.» (SPEC-011 R2)"""
+    v1_grant(project)
+    assert "no grant is armed" in grant("--read", str(project["home"])).stdout
+    decided = decide(project, handoff(with_recommended("/plan-work", "accepts")), tmp_path)
+    assert decided.returncode == 2 and "no grant is armed" in decided.stderr
+    gate = commit_check(project, "telemetry/x.json")
+    assert gate.returncode == 2 and "no grant is armed" in gate.stderr
+    assert grant_script.live_grant(gate_dir(project)) is None
+    assert grant_script.read_grant(armed(project)) is None
+    assert armed(project).exists()
+
+
+def test_arming_over_a_grant_armed_1_record_ends_it_as_contract(project):
+    old = v1_grant(project)
+    result = arm(project, "--commits")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ended: a grant-armed/1 record, which this version does not read, as `contract`" \
+        in result.stdout
+    assert record_of(project)["contract"] == "grant-armed/2"
+    [gone] = ended_grants(project)
+    assert gone["ended"] == "contract" and gone["mark"] == old["mark"]
+
+
+def test_decide_outside_the_bound_session_stops_every_decision(project, tmp_path):
+    """«Where the grant is bound to another session, `--decide` answers every decision `stop: the
+    grant is bound to another session`, and no obligation is recorded.» (SPEC-011 R9)"""
+    assert arm(project, "--doors", "plan-work,reconcile", "--budget", "2").returncode == 0
+    record = handoff(with_recommended("/plan-work", "accepts"),
+                     with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts")))
+    out = decide(project, record, tmp_path, session="another").stdout
+    assert "decision 1: stop: the grant is bound to another session" in out
+    assert "decision 2: stop: the grant is bound to another session" in out
+    assert "take:" not in out and "judge:" not in out
+    assert grant_script.obligations_from(out) == []
+    assert "decision 1: take:" in decide(project, record, tmp_path).stdout
+
+
+def test_decide_prints_a_step_record_as_its_command(project, tmp_path):
+    """«A step that is no entry point ... is printed as its command ready to run» (SPEC-011 R17),
+    and `--decide` hands it as `step: <command>`, drawing on no budget."""
+    assert arm(project, "--doors", "none", "--commits").returncode == 0
+    record = {"kind": "step", "slug": SLUG, "mode": "step",
+              "state_from": {"script": "deliver.py --next", "slug": SLUG},
+              "step": {"command": "git -C /p commit -q -m 'siegard s: log' -- x",
+                       "why": "a run opens its log"}}
+    lines = decide(project, record, tmp_path).stdout.splitlines()
+    assert "step: git -C /p commit -q -m 'siegard s: log' -- x" in lines
+    assert "  why: a run opens its log" in lines
+    assert grant_script.answer_kind(lines) == "step"
+
+
+def test_the_judge_carries_the_criterion_verbatim_and_no_other_clause(project, tmp_path):
+    """«`judge` is answered by the door decider, reading the grant's `criterion` and no other
+    clause of it» (SPEC-011 R5)."""
+    assert arm(project, "--doors", "plan-work,reconcile", "--budget", "2", "--commits", "--close",
+               "--criterion", CRITERION).returncode == 0
+    decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
+    lines = decide(project, handoff(decision), tmp_path).stdout.splitlines()
+    at = next(i for i, line in enumerate(lines) if line.startswith("decision 1: judge:"))
+    after = [line for line in lines[at + 1:] if line.startswith("  ")]
+    assert after[-1] == f"  criterion: {CRITERION}"
+    assert all(line.startswith(("  door ", "  criterion: ")) for line in after), after
+    joined = "\n".join(lines)
+    assert WORDS not in joined and "commits" not in joined.split("carry:")[0]
+
+
+def test_a_judge_with_no_criterion_prints_no_criterion_line(project, tmp_path):
+    assert arm(project, "--doors", "plan-work,reconcile", "--budget", "2").returncode == 0
+    decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
+    assert "criterion:" not in decide(project, handoff(decision), tmp_path).stdout
+
+
+def test_a_judged_line_written_and_not_committed_spends_the_budget(project, tmp_path):
+    """«the judged `decided:` lines carrying its mark that the stopped initiative's log holds on
+    disk beyond what it held when the grant armed» (SPEC-011 R5): a line not yet committed counts."""
+    assert arm(project, "--doors", "plan-work,reconcile", "--budget", "1").returncode == 0
+    log = project["home"] / "deliveries" / SLUG / "orchestration.md"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(f"decided: /plan-work — keeps the route — the prescribed step (grant sha256 "
+                   f"{record_of(project)['mark']})\n", encoding="utf-8")
+    decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
+    assert f"budget of judged doors for {SLUG} is spent" in decide(
+        project, handoff(decision), tmp_path).stdout
 
 
 # ------------------------------------------------------------------- decisions (R4, R5)
@@ -447,7 +738,7 @@ def test_a_judged_choice_met_with_the_budget_spent_is_a_stop(project, tmp_path):
     digest = record_of(project)["mark"]
     log.write_text(f"decided: /plan-work — keeps the route — the step the framework prescribes "
                    f"(grant sha256 {digest})\n", encoding="utf-8")
-    commit(project["home"], f"deliver-scope {SLUG}: log", "deliveries")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
     decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
     out = decide(project, handoff(decision), tmp_path).stdout
     assert f"stop: the grant's budget of judged doors for {SLUG} is spent" in out
@@ -537,10 +828,54 @@ def test_a_grant_without_a_slug_accepts_the_same_paths(project):
 def test_a_commit_without_the_commits_clause_or_a_path_is_refused(project):
     deliver(project)
     assert arm(project, "--doors", "plan-work").returncode == 0
-    result = commit_check(project, "telemetry/report.json")
+    result = commit_check(project, "target/src/orders/place.ts")
+    assert result.stdout.splitlines()[0] == "refuses"
     assert "the grant holds no `commits` clause" in result.stdout
+    mixed = commit_check(project, f"deliveries/{SLUG}/orchestration.md", "target/src/orders/place.ts")
+    assert mixed.stdout.splitlines()[0] == "refuses", mixed.stdout
     assert arm(project, "--commits").returncode == 0
     assert "no path is named" in commit_check(project).stdout
+
+
+def passed_run(project: dict, name: str, outcome: str = "passed") -> str:
+    run = project["home"] / "deliveries" / SLUG / "run" / name
+    run.mkdir(parents=True)
+    (run / "run.json").write_text(json.dumps({"outcome": outcome, "failed_step": None}),
+                                  encoding="utf-8")
+    return f"deliveries/{SLUG}/run/{name}/run.json"
+
+
+def test_the_steps_between_route_skills_commit_under_a_grant_of_doors_without_commits(project):
+    """«Under any grant whose `doors` is not empty, it accepts a commit whose paths are only the
+    initiative's `orchestration.md`, the telemetry root and captured runs of the initiative that
+    ended `passed`.» (SPEC-011 R7)"""
+    deliver(project)
+    assert arm(project, "--doors", "implement-task").returncode == 0
+    ran = passed_run(project, "t-1")
+    result = commit_check(project, f"deliveries/{SLUG}/orchestration.md", "telemetry/report.json",
+                          ran)
+    assert result.stdout.splitlines()[0] == "accepts", result.stdout
+    assert "the steps between route skills, under its doors" in result.stdout
+    red = passed_run(project, "t-2", "failed")
+    assert commit_check(project, red).stdout.splitlines()[0] == "refuses"
+    assert arm(project, "--doors", "none", "--close").returncode == 0
+    none = commit_check(project, f"deliveries/{SLUG}/orchestration.md")
+    assert none.stdout.splitlines()[0] == "refuses", none.stdout
+
+
+def test_a_commit_naming_a_declared_standard_is_refused(project):
+    """«a path of `siegard.json`, a declared standard» (SPEC-011 R7) is refused under `commits`."""
+    home = project["home"]
+    (home / "standards").mkdir()
+    (home / "standards" / "house.yaml").write_text("rules: []\n", encoding="utf-8")
+    declared = json.loads((home / "siegard.json").read_text(encoding="utf-8"))
+    (home / "siegard.json").write_text(json.dumps({**declared, "standard": "standards/house.yaml"}),
+                                       encoding="utf-8")
+    commit(home, "declare a standard")
+    assert arm(project, "--commits").returncode == 0
+    result = commit_check(project, "standards/house.yaml")
+    assert result.stdout.splitlines()[0] == "refuses", result.stdout
+    assert "the project file or a standard it declares" in result.stdout
 
 
 # ---------------------------------------------------------------------- close gate (R7)
@@ -662,7 +997,7 @@ def test_the_grant_reaches_the_session_where_it_acts_and_the_rules_keep_arming_t
     `carry:` line and the commit gate reach the session where it acts — the answer it carries
     out, the arming, every start while the grant holds `commits`."""
     rules = " ".join((REPO / "src/claude/hooks/rules.md").read_text(encoding="utf-8").split())
-    assert "Never run `grant.py --arm` outside `/siegard-grant`" in rules
+    assert "Never run `grant.py --arm` or `--disarm` outside `/siegard-grant`" in rules
     assert "`grant.py --commit <project-root> --file <path>...`" in goal.GRANT_COMMITS_LINE
     assert ("a first line `refuses` stops it unless the person's own words in this session name "
             "that commit") in goal.GRANT_COMMITS_LINE
@@ -702,11 +1037,11 @@ def test_a_grant_without_a_slug_covers_every_live_initiative(project):
     assert record_of(project)["slug"] is None
 
 
-def test_a_grant_that_names_no_door_holds_all_six_and_none_holds_none(project):
-    """«which is all six where the person names none» (SPEC-011 R2)"""
+def test_a_grant_that_names_no_door_holds_all_five_and_none_holds_none(project):
+    """«`doors`, a list from `analyse`, `plan-work`, `implement-task`, `review-change` and
+    `reconcile`, which is all five where the person names none» (SPEC-011 R2)"""
     assert arm(project, "--commits", slug=None).returncode == 0
-    assert record_of(project)["doors"] == ["plan-work", "implement-task", "review-change",
-                                           "reconcile", "deliver-scope", "analyse"]
+    assert record_of(project)["doors"] == FIVE
     assert record_of(project)["budget"] == 0
     grant("--disarm", str(project["home"]))
     assert arm(project, "--commits", "--doors", "none", slug=None).returncode == 0
@@ -728,7 +1063,7 @@ def test_arming_prints_what_it_recorded_for_the_report_to_quote(project):
     out = arm(project, "--budget", "2", "--commits").stdout.splitlines()
     assert out[0].startswith("armed: ") and out[1].startswith("words: ")
     assert f"covers: {SLUG}" in out
-    assert "doors: plan-work, implement-task, review-change, reconcile, deliver-scope, analyse" in out
+    assert "doors: analyse, plan-work, implement-task, review-change, reconcile" in out
     assert "budget of judged doors for each initiative: 2" in out
     assert "commits: yes" in out and "close: no" in out
     assert any(line.startswith("plugin: ") for line in out)
@@ -805,7 +1140,7 @@ def test_the_budget_of_a_project_grant_counts_each_initiative_apart(project, tmp
     digest = record_of(project)["mark"]
     log.write_text(f"decided: /plan-work — keeps the route — the prescribed step (grant sha256 "
                    f"{digest})\n", encoding="utf-8")
-    commit(project["home"], f"deliver-scope {SLUG}: log", "deliveries")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
     decision = handoff(with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts")))
     assert f"budget of judged doors for {SLUG} is spent" in decide(
         project, decision, tmp_path, SLUG).stdout
@@ -821,7 +1156,8 @@ def test_the_budget_of_a_project_grant_counts_each_initiative_apart(project, tmp
 def test_the_skill_states_the_defaults_the_script_applies_and_clears_through_the_script():
     text = " ".join((REPO / "src/claude/skills/siegard-grant/SKILL.md").read_text(
         encoding="utf-8").split())
-    assert "all six, `analyse` among them" in text
+    assert ("| **Doors** | `--doors`, a comma list from `analyse`, `plan-work`, `implement-task`, "
+            "`review-change`, `reconcile`; or `none` | all five |") in text
     assert "zero: a choice between open doors stops until the person writes one" in text
     assert "Run `python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/grant.py --disarm <project-root>`" in text
     assert "With no grant armed it says so, and that is the report" in text
@@ -830,19 +1166,6 @@ def test_the_skill_states_the_defaults_the_script_applies_and_clears_through_the
     assert "A sentence is optional; the flags alone are a grant." in text
     assert "pick another where `WORDS` is one of their lines" in text
     assert "the script takes the first key `siegard.json` declares and says so" in text
-
-
-def test_a_deliver_scope_handoff_record_is_read_by_decide_under_a_project_grant(project, tmp_path):
-    deliver(project)
-    assert arm(project, "--doors", "deliver-scope,plan-work,implement-task,review-change",
-               "--budget", "2", slug=None).returncode == 0
-    prepared = subprocess.run(
-        [sys.executable, "-B", str(BIN / "handoff.py"), "--prepare", "--skill", "deliver-scope",
-         "--project", str(project["home"]), "--slug", SLUG, "--target", "app", "--language", "en"],
-        capture_output=True, text=True)
-    assert prepared.returncode == 0, prepared.stdout + prepared.stderr
-    out = decide(project, json.loads(prepared.stdout), tmp_path)
-    assert out.returncode == 0 and out.stdout.splitlines()[0].startswith("grant: every live")
 
 
 # --------------------------------------------------- where a run meets it (R9, R10)
@@ -854,7 +1177,7 @@ def test_a_judged_line_without_the_grants_mark_does_not_spend_its_budget(project
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("decided: /plan-work — keeps the route — a goal's door, no grant's\n",
                    encoding="utf-8")
-    commit(project["home"], f"deliver-scope {SLUG}: log", "deliveries")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
     decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
     assert "budget left 1" in decide(project, handoff(decision), tmp_path).stdout
 
@@ -930,22 +1253,6 @@ def test_a_stop_a_grant_cannot_answer_stays_the_stop_it_was_under_a_goal_too(pro
     unchecked = with_recommended("/plan-work", "not checked", door("b", "/reconcile", "refuses"))
     out = decide(project, handoff(reserved, outside, unchecked), tmp_path).stdout
     assert out.count("stop:") == 3 and "take:" not in out and "judge:" not in out
-
-
-def test_deliver_scope_asks_the_grant_where_it_answers_a_stop_and_binds_the_same_task_rule():
-    """«The same door over the same task is taken once in a run.» (SPEC-011 R10) The judged door
-    is the grant's alone, and the goal's reference arms none."""
-    doors = " ".join((REPO / "src/claude/skills/deliver-scope/references/doors.md").read_text(
-        encoding="utf-8").split())
-    goal_ref = " ".join((REPO / "src/claude/skills/deliver-scope/references/goal.md").read_text(
-        encoding="utf-8").split())
-    assert ("With a grant armed, run `bin/grant.py --decide <project-root> --latest <the "
-            "stopping skill> --after <the log commit before it ran> --slug <slug>` first: `take:` "
-            "prints a derived door's `decided:` line, `judge:` a judged door (below), `stop:` or no "
-            "answer leaves the stop; the same-task rule binds them.") in doors
-    assert "no `decided:` line of this run took over the same task" in doors
-    assert "## A judged door, under a grant" in doors and "ending `(grant sha256 <mark>)`" in doors
-    assert "A goal arms no judged door" in goal_ref and "## A judged choice" not in goal_ref
 
 
 # ------------------------------------------------- the answer at the render of a stop (R9)
@@ -1107,7 +1414,7 @@ def stop_hook(project: dict, message: str = "Done.", session: str = "s1",
               env: dict | None = None) -> subprocess.CompletedProcess:
     event = {"hook_event_name": "Stop", "session_id": session, "cwd": str(project["home"]),
              "stop_hook_active": False, "last_assistant_message": message}
-    return subprocess.run([sys.executable, "-B", str(HOOKS / "goal_stop.py")],
+    return subprocess.run([sys.executable, "-B", str(HOOKS / "stop.py")],
                           input=json.dumps(event), capture_output=True, text=True,
                           env={**os.environ, **(env or {})})
 
@@ -1250,7 +1557,7 @@ def test_a_stop_awaiting_background_work_is_not_read(project, tmp_path):
     rendered(project, answer_printed(project, TAKE_RECORD, tmp_path))
     event = {"hook_event_name": "Stop", "session_id": "s1", "cwd": str(project["home"]),
              "last_assistant_message": "waiting", "background_tasks": [{"id": "b"}]}
-    done = subprocess.run([sys.executable, "-B", str(HOOKS / "goal_stop.py")],
+    done = subprocess.run([sys.executable, "-B", str(HOOKS / "stop.py")],
                           input=json.dumps(event), capture_output=True, text=True)
     assert "block" not in done.stdout
     assert "block" in stop_hook(project).stdout
@@ -1267,7 +1574,7 @@ def test_the_post_tool_hook_never_fails_and_prints_nothing(stdin):
     assert done.returncode == 0 and done.stdout == "" and done.stderr == ""
 
 
-# ------------------------------------------------------------------- routes (R15, R14)
+# --------------------------------------------------------------------------- routes (R14)
 
 
 def routing(*decisions: dict) -> dict:
@@ -1282,47 +1589,39 @@ def judged_route_line(mark: str) -> str:
     return f"- decided: /plan-work — keeps the route — the request plans a capability (grant sha256 {mark})\n"
 
 
-def test_routes_is_held_only_where_the_person_names_it(project):
-    """«A grant armed without it holds none, and a record that lacks the key holds none.»
-    (SPEC-011 R15) The default every grant armed before the clause existed reads the same."""
-    assert arm(project, "--commits", "--budget", "2", slug=None).returncode == 0
-    assert record_of(project)["routes"] is False
+def test_routes_is_no_clause_and_arming_with_it_is_refused(project):
+    """«R15 — Removed in 6.0.0: a request's route is a grant's wherever its `doors` holds
+    `analyse` or `plan-work` (R14), and no clause of its own arms it.» (SPEC-011)"""
     out = arm(project, "--routes", "--budget", "2", slug=None)
-    assert out.returncode == 0, out.stdout + out.stderr
-    assert record_of(project)["routes"] is True
-    assert "routes: yes" in out.stdout and goal.GRANT_ROUTES_LINE in out.stdout
-
-
-@pytest.mark.parametrize("flags,slug,why", [
-    (("--routes",), SLUG, "`routes` never covers one initiative"),
-    (("--routes", "--doors", "implement-task,review-change"), None,
-     "`routes` needs `doors` to hold analyse or plan-work"),
-    (("--routes", "--doors", "none", "--commits"), None,
-     "`routes` needs `doors` to hold analyse or plan-work"),
-])
-def test_routes_is_refused_beside_a_slug_or_without_a_route_door(project, flags, slug, why):
-    out = arm(project, *flags, slug=slug)
-    assert out.returncode != 0 and why in out.stdout, out.stdout + out.stderr
+    assert out.returncode == 2, out.stdout + out.stderr
+    assert "--routes is no clause from 6.0.0" in out.stderr
     assert not armed(project).exists()
 
 
-def test_a_routing_record_under_a_grant_without_routes_is_the_persons(project, tmp_path):
-    """«a grant that holds no `routes` answers every decision `stop: the grant holds no routes`»
-    (SPEC-011 R14), whatever its doors and budget: the record of a grant armed before the clause
-    existed, with no key at all, reads the same."""
-    assert arm(project, "--budget", "5", slug=None).returncode == 0
-    held = record_of(project)
-    held.pop("routes")
-    armed(project).write_text(json.dumps(held), encoding="utf-8")
+def test_a_grant_whose_doors_hold_a_route_door_prints_the_routes_line(project):
+    out = arm(project, "--doors", "plan-work", slug=None)
+    assert out.returncode == 0 and goal.GRANT_ROUTES_LINE in out.stdout.splitlines()
+    assert "routes" not in record_of(project)
+    narrowed = arm(project, "--doors", "implement-task,review-change", slug=None)
+    assert narrowed.returncode == 0 and goal.GRANT_ROUTES_LINE not in narrowed.stdout
+
+
+@pytest.mark.parametrize("doors", ["implement-task,review-change", "none"])
+def test_a_routing_record_under_a_grant_whose_doors_hold_no_route_door_is_the_persons(
+        project, tmp_path, doors):
+    """«a grant whose `doors` holds neither `analyse` nor `plan-work` answers every decision
+    `stop: the grant routes no request`» (SPEC-011 R14)."""
+    flags = ("--doors", doors) + (("--commits",) if doors == "none" else ("--budget", "5"))
+    assert arm(project, *flags, slug=None).returncode == 0
     record = routing({"ask": "which route?", "others": [route_door("a", "/analyse")],
                       "if_none": "nothing runs"})
     out = decide(project, record, tmp_path).stdout
-    assert "decision 1: stop: the grant holds no `routes`" in out
+    assert "decision 1: stop: the grant routes no request" in out
     assert "take:" not in out and "judge:" not in out
 
 
-def test_the_one_route_left_is_taken_under_routes(project, tmp_path):
-    assert arm(project, "--routes", slug=None).returncode == 0
+def test_the_one_route_left_is_taken_by_a_grant_holding_a_route_door(project, tmp_path):
+    assert arm(project, slug=None).returncode == 0
     record = routing({"ask": "which route?", "if_none": "nothing runs", "relation": "one-of",
                       "others": [route_door("a", "/analyse", "refuses"),
                                  route_door("p", "/plan-work")]})
@@ -1331,10 +1630,21 @@ def test_the_one_route_left_is_taken_under_routes(project, tmp_path):
     assert "decided: /plan-work — precondition unmet" in out
 
 
+def test_a_grant_holding_plan_work_alone_routes_over_it_alone(project, tmp_path):
+    assert arm(project, "--doors", "plan-work", slug=None).returncode == 0
+    record = routing({"ask": "which route?", "if_none": "nothing runs", "relation": "one-of",
+                      "others": [route_door("p", "/plan-work")]})
+    assert "decision 1: take: p /plan-work" in decide(project, record, tmp_path).stdout
+    analyse = routing({"ask": "which route?", "if_none": "nothing runs", "relation": "one-of",
+                       "others": [route_door("a", "/analyse")]})
+    out = decide(project, analyse, tmp_path).stdout
+    assert "decision 1: stop:" in out and "not in the grant's doors" in out
+
+
 def test_a_route_door_not_checked_is_never_taken_as_the_one_left(project, tmp_path):
     """A `/plan-work` door left unchecked for want of a target (SPEC-006 R9) is no exclusion: the
     route left is not derived, and the recommended one accepted goes to the decider."""
-    assert arm(project, "--routes", "--budget", "1", slug=None).returncode == 0
+    assert arm(project, "--budget", "1", slug=None).returncode == 0
     record = routing(with_recommended("/analyse", "accepts",
                                       route_door("p", "/plan-work", "not checked")))
     out = decide(project, record, tmp_path).stdout
@@ -1355,7 +1665,7 @@ def test_a_judged_route_draws_on_the_routing_budget_and_stops_once_it_is_spent(p
     """«The routing budget is the grant's budget less the judged `decided:` lines carrying its
     mark that the delivery root's own `orchestration.md` holds on disk beyond what it held when the
     grant armed» (SPEC-011 R14): a line written and not committed is counted."""
-    assert arm(project, "--routes", "--budget", "1", slug=None).returncode == 0
+    assert arm(project, "--budget", "1", slug=None).returncode == 0
     record = routing(with_recommended("/analyse", "accepts", route_door("p", "/plan-work")))
     out = decide(project, record, tmp_path).stdout
     assert "decision 1: judge:" in out and "budget left 1" in out
@@ -1367,7 +1677,7 @@ def test_a_judged_route_draws_on_the_routing_budget_and_stops_once_it_is_spent(p
 
 
 def test_a_line_of_another_grant_draws_nothing_on_the_routing_budget(project, tmp_path):
-    assert arm(project, "--routes", "--budget", "1", slug=None).returncode == 0
+    assert arm(project, "--budget", "1", slug=None).returncode == 0
     log = project["home"] / "deliveries" / "orchestration.md"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(judged_route_line("0123456789abcdef"), encoding="utf-8")
@@ -1375,20 +1685,19 @@ def test_a_line_of_another_grant_draws_nothing_on_the_routing_budget(project, tm
     assert "budget left 1" in decide(project, record, tmp_path).stdout
 
 
-@pytest.mark.parametrize("entry", ["/deliver-scope", "/adopt-scope", "/review-change"])
+@pytest.mark.parametrize("entry", ["/adopt-scope", "/review-change", "/implement-task"])
 def test_a_recommended_route_outside_analyse_and_plan_work_stays_the_persons(project, tmp_path,
                                                                             entry):
-    """«a recommended route outside them being `stop`» (SPEC-011 R14): an end-to-end route needs
-    words a grant never supplies."""
-    assert arm(project, "--routes", "--budget", "3", slug=None).returncode == 0
+    """«a recommended route outside them being `stop`» (SPEC-011 R14)."""
+    assert arm(project, "--budget", "3", slug=None).returncode == 0
     record = routing(with_recommended(entry, "accepts", route_door("a", "/analyse")))
     out = decide(project, record, tmp_path).stdout
     assert "decision 1: stop: the recommended route" in out and "is the person's" in out
     assert "take:" not in out and "judge:" not in out
 
 
-def test_a_settled_routing_choice_stays_the_persons_under_routes(project, tmp_path):
-    assert arm(project, "--routes", "--budget", "3", slug=None).returncode == 0
+def test_a_settled_routing_choice_stays_the_persons(project, tmp_path):
+    assert arm(project, "--budget", "3", slug=None).returncode == 0
     record = routing({"ask": "which route?", "settles": "whether it is a fact or a label",
                       "settles_by": "two-readings", "if_none": "nothing runs",
                       "others": [route_door("a", "/analyse"), route_door("p", "/plan-work")]})
@@ -1396,8 +1705,8 @@ def test_a_settled_routing_choice_stays_the_persons_under_routes(project, tmp_pa
 
 
 def test_a_stop_record_is_never_read_as_a_routing_record(project, tmp_path):
-    """A grant with `routes` answers a stop's record as it did before: R4 over every door."""
-    assert arm(project, "--routes", "--budget", "1", slug=None).returncode == 0
+    """A grant holding route doors answers a stop's record by R4 over every door."""
+    assert arm(project, "--budget", "1", slug=None).returncode == 0
     record = handoff(with_recommended("/review-change", "accepts", door("i", "/implement-task",
                                                                         "accepts")))
     out = decide(project, record, tmp_path, slug=SLUG).stdout
@@ -1405,12 +1714,10 @@ def test_a_stop_record_is_never_read_as_a_routing_record(project, tmp_path):
     assert "stop: the recommended route" not in out
 
 
-def test_the_commit_gate_admits_the_routing_log_only_under_routes(project):
-    assert arm(project, "--commits", slug=None).returncode == 0
-    refused = commit_check(project, "deliveries/orchestration.md")
-    assert refused.stdout.splitlines()[0] == "refuses", refused.stdout
-    assert "routing log" in refused.stdout and "`routes`" in refused.stdout
-    assert arm(project, "--routes", "--commits", slug=None).returncode == 0
+def test_the_commit_gate_admits_the_routing_log_under_commits(project):
+    """R7 refuses no routing log of its own: under `commits` the delivery root's own
+    `orchestration.md` is a path like any other the gate does not keep."""
+    assert arm(project, "--commits", "--doors", "implement-task", slug=None).returncode == 0
     admitted = commit_check(project, "deliveries/orchestration.md")
     assert admitted.stdout.splitlines()[0] == "accepts", admitted.stdout
 
@@ -1449,35 +1756,20 @@ def test_a_project_grant_answers_a_stop_over_any_live_initiative(project, tmp_pa
     assert "decision 1: take: a /plan-work" in out, out
 
 
-def arm_goal_on(project: dict, slug: str) -> None:
-    record = {"contract": goal.ARMED_CONTRACT, "project_root": str(project["home"]), "slug": slug,
-              "target": "app", "scope": [], "since": git(project["home"], "rev-parse", "HEAD"),
-              "version": goal.plugin_version(), "untouched": [], "objective": None,
-              "objective_sha256": None, "condition": "c", "armed_at": "2026-10-31T00:00:00Z",
-              "session_id": None, "blocks": 0, "last_state": None}
-    goal.write_armed(goal.armed_path(project["home"]), record)
+def progress_record(project: dict, decision: dict, slug: str) -> dict:
+    return dict(handoff(decision), state_from={"script": "progress.py",
+                                               "project": str(project["home"]), "slug": slug})
 
 
-def goal_record(project: dict, decision: dict) -> dict:
-    return dict(handoff(decision), state_from={"script": "goal.py", "project": str(project["home"])})
-
-
-def test_a_goal_on_the_initiative_the_grant_names_is_answered_with_two_live(project, tmp_path):
-    """The record's initiative is «the armed goal's where the state is the goal's» (SPEC-006 R11),
-    so a stop under a goal on the covered initiative is answered though two are live."""
+def test_a_record_over_the_initiative_the_grant_names_is_answered_with_two_live(project, tmp_path):
+    """«The record's initiative is the one its `state_from` names, else the one live initiative»
+    (SPEC-006 R11), so a stop whose record names the covered initiative is answered though two
+    are live."""
     second_initiative(project)
     assert arm(project, "--doors", "plan-work").returncode == 0
-    arm_goal_on(project, SLUG)
-    out = decide(project, goal_record(project, with_recommended("/plan-work", "accepts")), tmp_path).stdout
+    out = decide(project, progress_record(project, with_recommended("/plan-work", "accepts"), SLUG),
+                 tmp_path).stdout
     assert "decision 1: take: a /plan-work" in out, out
-
-
-def test_a_goal_on_another_initiative_is_a_stop_under_a_grant_naming_one(project, tmp_path):
-    other = second_initiative(project)
-    assert arm(project, "--doors", "plan-work").returncode == 0
-    arm_goal_on(project, other)
-    out = decide(project, goal_record(project, with_recommended("/plan-work", "accepts")), tmp_path).stdout
-    assert f"decision 1: stop: the grant covers {SLUG}, not {other}" in out, out
 
 
 def test_a_record_naming_no_initiative_is_a_stop_under_a_grant_naming_one(project, tmp_path):
@@ -1519,12 +1811,11 @@ def test_a_reconcile_door_s_own_slug_is_no_initiative(project, tmp_path):
     assert "decision 1: take: a /reconcile" in out, out
 
 
-def test_a_project_grant_judges_a_stop_under_a_goal_within_that_initiative_s_budget(project, tmp_path):
-    """Under a goal the record's initiative is the goal's (SPEC-006 R11), so a project grant
-    judges a stop that names no `--slug` within that initiative's budget rather than none."""
+def test_a_project_grant_judges_a_stop_within_its_record_s_initiative_budget(project, tmp_path):
+    """The record's initiative (SPEC-006 R11) names the budget a project grant's judged door draws
+    on where no `--slug` does."""
     second_initiative(project)
     assert arm(project, "--doors", "plan-work,reconcile", "--budget", "1", slug=None).returncode == 0
-    arm_goal_on(project, SLUG)
     decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
-    out = decide(project, goal_record(project, decision), tmp_path).stdout
+    out = decide(project, progress_record(project, decision, SLUG), tmp_path).stdout
     assert "decision 1: judge: spawn the door decider over these doors, budget left 1" in out, out

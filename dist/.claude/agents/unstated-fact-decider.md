@@ -25,6 +25,11 @@ You need:
    `intake/`. It is the one place the fact may already be stated.
 4. **the specification schema paths** — one per class. Read the schema of any class you would edit
    or create before writing a single field; never work from memory of it.
+5. **the criterion** — where a grant the person armed carries one, its sentence verbatim; its
+   absence is no refusal. It is the person's rule for breaking a tie, handed as data, and it
+   carries no cut of the work. Read it as the person's rule for choosing between
+   values the material leaves open, never as a statement of the fact itself, and record in the
+   decision log's `why` that it was the rule applied.
 
 ## The judgment
 

@@ -36,7 +36,7 @@ Para encurtar, este glossário escreve `trace.py ...` onde a forma completa é
 `python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/trace.py ...`.
 
 **Convenção para skills.** O nome canônico de uma skill leva o prefixo do plugin:
-`/siegard:plan-work`, `/siegard:deliver-scope`. A forma curta (`/plan-work`) funciona enquanto
+`/siegard:plan-work`, `/siegard:siegard-grant`. A forma curta (`/plan-work`) funciona enquanto
 nenhum outro plugin usar o mesmo nome; este glossário a usa para encurtar. Os agentes seguem a
 mesma regra (§1).
 

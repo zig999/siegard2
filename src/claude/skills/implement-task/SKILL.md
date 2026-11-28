@@ -169,8 +169,8 @@ Then open the task file and read its `## Notes`: **an entry opening
 `references/blocking.md` says what the stop quotes and the two doors it hands.
 
 A record already at the path this task computes to makes this a re-delivery; a task carrying
-`stands` delivers without writing source; and only the person names a proof-only re-delivery. For
-any of the three, read `references/redelivery.md` before anything is written.
+`stands` delivers without writing source; only the person or a grant names a proof-only
+re-delivery. For any of the three, read `references/redelivery.md` before any write.
 
 Where a standard was named, check it before anything is written:
 

@@ -1,4 +1,4 @@
-> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [Entrega (`/implement-task`, `/deliver-scope`)](07-entrega.md) · Próximo: [O trace](09-o-trace.md)
+> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [Entrega (`/implement-task` e a execução sob um grant)](07-entrega.md) · Próximo: [O trace](09-o-trace.md)
 
 ## 8. Revisão (`/review-change`)
 
@@ -20,8 +20,8 @@ permissão de escrita: quem pudesse editar o que apontou não deixaria nada para
    outras skills (§6).
 6. O **nome desta revisão**: nomeia `review/<nome>.md`, a execução `run/<nome>` e o registro de
    reconciliação `siegard-reconcile/<nome>.md`. Sem nome, vale o slug. Um nome já usado em qualquer
-   dos três lugares é parada, nunca sufixo automático (o `/deliver-scope` escolhe o nome pela regra
-   dele, §7).
+   dos três lugares é parada, nunca sufixo automático (numa execução sob um grant, o
+   `deliver.py --next` escolhe o nome pela regra dele, §7).
 
 Duas entradas opcionais: o standard do projeto e steps extras (ou uma execução já capturada). Elas
 decidem se os passes standard e failures rodam.
@@ -139,7 +139,7 @@ significa.
 Imprime os findings de uma revisão como contagens — por passe; os de conformidade por `kind`; os
 do standard pela regra citada; os de falhas por `cause`; e por arquivo —, para que se veja quantos
 vão para onde antes de ler qualquer um. Também imprime, inteira e por tarefa, cada discordância que
-as provas revisadas registraram em `contested`; o relatório da revisão (e o do `/deliver-scope`) as
+as provas revisadas registraram em `contested`; o relatório da revisão as
 repassa como questões da pessoa, sem resolvê-las nem ordená-las. O script só conta: qual rota cada
 grupo merece continua sendo decisão sua.
 
@@ -199,4 +199,4 @@ nada (as regras de ferramenta ficam com a suíte do projeto) e nunca escreve có
 alcança (`--reach`, §4).
 
 ---
-> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [Entrega (`/implement-task`, `/deliver-scope`)](07-entrega.md) · Próximo: [O trace](09-o-trace.md)
+> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [Entrega (`/implement-task` e a execução sob um grant)](07-entrega.md) · Próximo: [O trace](09-o-trace.md)

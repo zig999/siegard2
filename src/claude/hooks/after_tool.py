@@ -16,6 +16,11 @@ session's turn record under the repository's git directory (`hooks/turn.py`):
   of `siegard:door-decider` over a `judge:`, carries it out: «A stop of a session whose obligation
   is not carried out is blocked once by the plugin's `Stop` hook, its reason the grant's line and
   what carries it out, and the session's next stop is allowed whatever it holds.» (SPEC-011 R12)
+- in the session the grant is bound to, `bin/grant.py`'s `note_tool` keeps beside the binding what
+  a grant naming no initiative reaches through: «The plugin's `PostToolUse` hook keeps, for the
+  bound session only, the path `ask.py --record` printed and the initiative the newest route skill
+  invocation or render named, under the repository's git directory, where an allowed stop does not
+  clear them.» (SPEC-011 R18)
 
 It reads only what the harness hands a hook — the call's input and its response — and never the
 session's transcript. It never fails a session and prints nothing: every path out exits 0, and
@@ -62,8 +67,8 @@ def main() -> int:
     given = record.get("tool_input")
     if not isinstance(given, dict):
         return 0
-    if tool == "Bash" and "grant.py" not in str(given.get("command")) \
-            and "handoff.py" not in str(given.get("command")):
+    if tool == "Bash" and not any(name in str(given.get("command"))
+                                  for name in ("grant.py", "handoff.py", "ask.py")):
         return 0
     try:
         where = record.get("cwd")
@@ -83,8 +88,13 @@ def main() -> int:
             turn.after_skill(siegard_dir, session, given)
         if grant.live_grant(siegard_dir) is None:
             return 0
-        grant.after_tool(siegard_dir, session, tool, given, output_of(record.get("tool_response")),
-                         grant.gate_mode(os.environ))
+        output = output_of(record.get("tool_response"))
+        grant.note_tool(siegard_dir, session, tool, given, output)
+        if tool == "Bash" and "ask.py" in str(given.get("command")) \
+                and "grant.py" not in str(given.get("command")) \
+                and "handoff.py" not in str(given.get("command")):
+            return 0
+        grant.after_tool(siegard_dir, session, tool, given, output, grant.gate_mode(os.environ))
     except (Exception, SystemExit):
         return 0
     return 0

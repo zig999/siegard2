@@ -467,72 +467,60 @@ def test_with_two_live_initiatives_the_unchecked_door_is_noted_under_a_grant(pro
                                "checked") for line in lines)
 
 
-def test_under_a_goal_a_door_naming_no_slug_is_checked_over_the_goal_s_initiative(project):
-    """«The record's initiative is the one its `state_from` names, else the armed goal's where the
-    state is the goal's, else the one live initiative» (SPEC-006 R11): with two initiatives live,
-    a door the record names no slug for is checked over the goal's, as named, never left unchecked
-    and never marked inferred."""
-    make_second_initiative(project)
-    arm(project)
-    prepared = prepare(project, "analyse")
-    assert prepared["state_from"]["script"] == "goal.py"
-    one = prepared["decisions"][0]
-    one.update(ask="Plan the correction next?", if_none="The code stays as it is.", relation="one-of")
-    one["recommended"] = {"reply_word": "a", "door": "Plan it", "entry": "/plan-work",
-                          "why": "The specification changed", "reverses_if": "you want to read it first"}
-    one["others"] = [{"reply_word": "b", "what_it_does": "Leave it", "entry": "/reconcile",
-                      "check": {"answer": "not checked", "why": "no script decides it"}}]
-    check = handoff.completed(prepared)["decisions"][0]["recommended"]["check"]
-    assert check["answer"] != "not checked", check
-    assert "inferred_slug" not in check
-
-
-def test_a_routing_record_s_door_is_never_checked_over_the_goal_s_initiative(project):
-    make_second_initiative(project)
-    arm(project)
+def test_a_routing_record_s_door_is_never_checked_over_an_initiative_it_does_not_name(project):
     calls = []
     def spy(name, project_, slug, target, files):
         calls.append(slug)
         return {"answer": "accepts", "refused": []}
-    source = {"script": "goal.py", "project": str(project)}
+    source = {"script": "progress.py", "project": str(project)}
     handoff.check_as_it_stands("/plan-work", project, source, "", spy, infer=False)
     handoff.check_as_it_stands("/plan-work", project, source, "", spy, infer=True)
     assert calls == [None, SLUG], calls
 
 
-def test_under_a_goal_on_a_project_of_two_targets_the_door_reads_the_goal_s_target(project):
-    two_targets(project)
+def test_a_grant_s_initiative_is_never_the_record_s_initiative(project):
+    """«The record's initiative is the one its `state_from` names, else the one live initiative»
+    (SPEC-006 R11): with two initiatives live, a grant over one of them names none for a record
+    that names none, and a door that takes a slug is checked over none."""
     make_second_initiative(project)
     arm(project)
-    source = {"script": "goal.py", "project": str(project)}
-    check = handoff.check_as_it_stands("/deliver-scope", project, source, "")
-    assert check["answer"] != "not checked", check
-    assert not any("target" in fact for fact in check.get("refused", [])), check
+    source = {"script": "progress.py", "project": str(project)}
+    assert handoff.record_initiative(project, source) is None
+    calls = []
+    handoff.check_as_it_stands("/plan-work", project, source, "",
+                               lambda name, p, slug, t, f: calls.append(slug) or
+                               {"answer": "accepts", "refused": []})
+    assert calls == [None], calls
 
 
-def test_an_initiative_the_invocation_named_under_a_goal_wins_over_the_goal_s(project):
+def test_a_grant_naming_no_initiative_lends_its_target_to_every_initiative(project):
+    """«A door that takes a target and is checked with none named is checked over the target the
+    armed grant names, where the check runs over an initiative the grant covers» (SPEC-006 R9): a
+    grant naming no initiative covers every live one."""
+    two_targets(project)
+    make_second_initiative(project)
+    arm(project, slug=None)
+    assert handoff.goal_target(project, "another-initiative") == "app"
+    assert handoff.goal_target(project, None) == "app"
+    source = {"script": "progress.py", "project": str(project), "slug": "another-initiative"}
+    check = handoff.check_as_it_stands("/plan-work", project, source, "")
+    assert not any("no target named" in fact for fact in check.get("refused", [])), check
+
+
+def test_an_initiative_the_invocation_named_wins_over_the_grant_s(project):
     """«The record's initiative is the one its `state_from` names» first (SPEC-006 R11): a skill
-    prepared with `--slug` under a goal on another initiative keeps the one it was named."""
+    prepared with `--slug` under a grant on another initiative keeps the one it was named."""
     make_second_initiative(project)
     arm(project)
     prepared = prepare(project, "plan-work", "--slug", "another-initiative")
-    assert prepared["state_from"] == {"script": "goal.py", "project": str(project), "slug": "another-initiative"}
+    assert prepared["state_from"] == {"script": "progress.py", "project": str(project),
+                                      "slug": "another-initiative"}
     assert handoff.record_initiative(project, prepared["state_from"]) == "another-initiative"
     calls = []
     handoff.check_as_it_stands("/plan-work", project, prepared["state_from"], "",
                                lambda name, p, slug, t, f: calls.append(slug) or
                                {"answer": "accepts", "refused": []})
     assert calls == ["another-initiative"]
-
-
-def test_a_goal_of_another_project_names_no_initiative_here(project, tmp_path):
-    arm(project)
-    import goal
-    path = goal.armed_path(project)
-    held = json.loads(path.read_text(encoding="utf-8"))
-    held["project_root"] = str(tmp_path / "elsewhere")
-    path.write_text(json.dumps(held), encoding="utf-8")
-    assert handoff.goal_initiative(project, {"script": "goal.py", "project": str(project)}) is None
 
 
 def test_a_reconcile_invocation_s_slug_is_no_initiative_for_the_check(project):
@@ -542,12 +530,6 @@ def test_a_reconcile_invocation_s_slug_is_no_initiative_for_the_check(project):
                                lambda name, p, slug, t, f: calls.append(slug) or
                                {"answer": "accepts", "refused": []})
     assert calls and calls[0] != "r1", calls
-
-
-def test_under_a_goal_the_skeleton_checks_its_doors_over_the_goal_s_initiative(project):
-    make_second_initiative(project)
-    arm(project)
-    assert doors_of(prepare(project, "analyse"))["/plan-work"]["answer"] != "not checked"
 
 
 def test_an_implement_task_door_naming_no_task_among_several_is_not_checked(project, monkeypatch):
@@ -1008,8 +990,8 @@ def test_the_specification_states_the_relation_and_the_rendering_it_requires():
 
 from test_door import RECORDED, READY, SLUG, commit, project  # noqa: E402,F401
 
-PREPARED_SKILLS = ("deliver-scope", "adopt-scope", "plan-work", "implement-task", "review-change",
-                   "reconcile", "analyse", "siegard-goal", "siegard-status")
+PREPARED_SKILLS = ("adopt-scope", "plan-work", "implement-task", "review-change",
+                   "reconcile", "analyse", "siegard-status")
 
 
 def prepare(home: Path, skill: str, *extra: str) -> dict:
@@ -1042,9 +1024,9 @@ def refused_of(prepared: dict, entry: str) -> list[str]:
     return doors_of(prepared)[entry].get("refused", [])
 
 
-def test_a_door_is_checked_over_the_target_the_armed_goal_names(project):
+def test_a_door_is_checked_over_the_target_the_armed_grant_names(project):
     """«A door that takes a target and is checked with none named is checked over the target the
-    armed goal names, where the check runs over that goal's own initiative» (SPEC-006 R9)"""
+    armed grant names, where the check runs over an initiative the grant covers» (SPEC-006 R9)"""
     two_targets(project)
     arm(project)
     prepared = prepare(project, "analyse", "--slug", SLUG)
@@ -1052,31 +1034,33 @@ def test_a_door_is_checked_over_the_target_the_armed_goal_names(project):
     assert not any("no target named" in line for line in check.get("refused", [])), check
 
 
-def test_with_no_goal_armed_a_project_of_two_targets_still_refuses_for_want_of_one(project):
+def test_with_no_grant_armed_a_project_of_two_targets_still_refuses_for_want_of_one(project):
     two_targets(project)
     prepared = prepare(project, "analyse", "--slug", SLUG)
     assert any("no target named" in line for line in refused_of(prepared, "/plan-work"))
 
 
-def test_a_goal_over_another_initiative_names_no_target_for_this_one(project):
+def test_a_grant_over_another_initiative_names_no_target_for_this_one(project):
     two_targets(project)
     arm(project)
+    assert handoff.goal_target(project, "another-initiative") is None
     prepared = prepare(project, "analyse", "--slug", "another-initiative")
     assert any("no target named" in line for line in refused_of(prepared, "/plan-work"))
 
 
-def test_a_target_named_wins_over_the_goal_s(project):
+def test_a_target_named_wins_over_the_grant_s(project):
     two_targets(project)
     arm(project)
+    assert handoff.goal_target(project, SLUG) == "app"
     prepared = prepare(project, "analyse", "--slug", SLUG, "--target", "web")
     assert not any("no target named" in line for line in refused_of(prepared, "/plan-work"))
 
 
-def test_render_checks_the_recommended_door_over_the_armed_goal_s_target(project):
+def test_render_checks_the_recommended_door_over_the_armed_grant_s_target(project):
     two_targets(project)
     arm(project)
     record = {"entry": "/plan-work"}
-    done = handoff.completed({"kind": "decision", "state_from": {"script": "goal.py",
+    done = handoff.completed({"kind": "decision", "state_from": {"script": "progress.py",
                                                                   "project": str(project)},
                               "decisions": [{"invocation": f"/siegard:plan-work --slug {SLUG}",
                                              "recommended": record, "others": []}]})
@@ -1213,7 +1197,8 @@ def test_prepare_says_so_where_a_grant_covers_the_initiative(project):
     done = run("--prepare", "--skill", "implement-task", "--project", str(project), "--slug", SLUG)
     assert done.returncode == 0, done.stderr
     assert "limits: a grant covers this initiative" in done.stderr, done.stderr
-    done = run("--prepare", "--skill", "siegard-goal", "--project", str(project))
+    done = run("--prepare", "--skill", "review-change", "--project", str(project), "--slug", SLUG)
+    assert done.returncode == 0, done.stderr
     assert "limits: a grant covers this initiative" not in done.stderr, done.stderr
 
 
@@ -1252,21 +1237,28 @@ def test_a_report_recommending_nothing_under_a_standing_grant_renders(project):
 
 def test_a_report_of_a_skill_handing_no_door_renders_under_a_standing_grant(project):
     arm_grant(project)
-    prepared = prepare(project, "siegard-goal")
+    prepared = prepare(project, "review-change", "--slug", SLUG)
+    assert prepared["kind"] == "report", prepared
     prepared["body"] = SUGGESTING
     Path(prepared["report"]).write_text("full\n", encoding="utf-8")
     done = run("--render", "-", stdin=json.dumps(prepared))
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def arm(home: Path) -> dict:
-    import goal
-    record = {"contract": goal.ARMED_CONTRACT, "project_root": str(home), "slug": SLUG,
-              "target": "app", "scope": [], "since": commit_of(home), "version": goal.plugin_version(),
-              "untouched": [], "objective": None, "objective_sha256": None, "condition": "c",
-              "armed_at": "2026-10-31T00:00:00Z", "session_id": None, "blocks": 0,
-              "last_state": None}
-    goal.write_armed(goal.armed_path(home), record)
+def arm(home: Path, slug: str | None = SLUG, target: str = "app") -> dict:
+    """A v2 grant armed through `grant.py --arm`, over `slug` (every live initiative where None)
+    and naming `target`; the record it wrote, validated against `schemas/grant.json`."""
+    done = subprocess.run([sys.executable, "-B", str(REPO / "src/claude/bin/grant.py"), "--arm",
+                           str(home), *(["--slug", slug] if slug else []), "--target", target,
+                           "--words-file", "-"],
+                          input="siga a recomendação", capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    import grant
+    import jsonschema
+    record = json.loads(grant.grant_path(home).read_text(encoding="utf-8"))
+    schema = json.loads((REPO / "src/claude/schemas/grant.json").read_text(encoding="utf-8"))
+    jsonschema.validate(record, schema)
+    assert record["contract"] == "grant-armed/2"
     return record
 
 
@@ -1275,15 +1267,16 @@ def commit_of(home: Path) -> str:
                           text=True, check=True).stdout.strip()
 
 
-def test_under_an_armed_goal_the_state_is_the_goal_s_first_line(project):
-    import goal
-    armed = arm(project)
+def test_under_an_armed_grant_the_state_is_still_progress_s_segment(project):
+    """`progress.py` is the one script a handoff's state is read from (SPEC-006 R10): an armed
+    grant changes nothing of it, and the contract admits no other."""
+    import progress
+    arm(project)
     prepared = prepare(project, "implement-task", "--slug", SLUG)
-    fields = goal.resolve(project, "app")
-    first, _ = goal.state(fields, SLUG, armed["since"], armed["version"], [], [])
-    assert prepared["state_from"] == {"script": "goal.py", "project": str(project), "slug": SLUG}
-    assert prepared["state"] == handoff.cut(first, CONTRACT)
-    assert prepared["state"].startswith(("state A", "state B", "not yet"))
+    assert prepared["state_from"] == {"script": "progress.py", "project": str(project), "slug": SLUG}
+    assert prepared["state"].startswith(f"{SLUG} · ")
+    assert handoff.STATE_SCRIPTS == ("progress.py",)
+    assert CONTRACT["properties"]["state_from"]["properties"]["script"]["enum"] == ["progress.py"]
 
 
 def test_each_door_is_marked_with_what_its_entry_point_answers(project):
@@ -1333,14 +1326,28 @@ def test_the_end_of_a_scope_hands_reconcile_over_the_initiative_s_own_files(proj
     owned = sorted(handoff.initiative_files(project, SLUG))
     assert owned, "the fixture's records name files"
     stale_files_of(project, monkeypatch, [owned[0], "src/elsewhere/other.ts"])
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     assert prepared["kind"] == "decision" and list(doors_of(prepared)) == ["/reconcile"]
     why = prepared["decisions"][0]["others"][0]["check"]["why"]
     assert owned[0] in why and "src/elsewhere/other.ts" not in why
     stale_files_of(project, monkeypatch, ["src/elsewhere/other.ts"])
-    nothing_stale = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    nothing_stale = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     assert "/reconcile" not in doors_of(nothing_stale)
     assert doors_of(nothing_stale).get("/plan-work", {}).get("answer") in (None, "not checked")
+
+
+def test_a_scope_end_is_prepared_with_no_skill_and_names_its_report_scope_end(project):
+    """«The skeleton at a scope's end, `bin/handoff.py --prepare --scope-end` over a project and a
+    slug, with no `--skill`, report `scope-end`» (SPEC-006 R9)."""
+    done = run("--prepare", "--scope-end", "--project", str(project), "--slug", SLUG)
+    assert done.returncode == 0, done.stdout + done.stderr
+    prepared = json.loads(done.stdout)
+    assert prepared["report"].endswith("-scope-end.md"), prepared["report"]
+    assert handoff.is_scope_end(prepared)
+    assert set(doors_of(prepared)) <= {"/reconcile", "/plan-work"}
+    for gone in ("deliver-scope", "siegard-goal"):
+        refused = run("--prepare", "--skill", gone, "--project", str(project), "--slug", SLUG)
+        assert refused.returncode == 2 and "is no skill of this plugin" in refused.stderr, gone
 
 
 def test_a_grant_takes_the_scope_s_end_once_and_stops_on_it_after(project, monkeypatch):
@@ -1349,7 +1356,7 @@ def test_a_grant_takes_the_scope_s_end_once_and_stops_on_it_after(project, monke
     owned = sorted(handoff.initiative_files(project, SLUG))
     stale_files_of(project, monkeypatch, [owned[0]])
     arm_grant(project)
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     door = prepared["decisions"][0]["others"][0]
     door.update(reply_word="a", what_it_does="Reread the initiative's stale files")
     import grant
@@ -1371,7 +1378,6 @@ def test_a_grant_takes_the_scope_s_end_once_and_stops_on_it_after(project, monke
 def test_a_stop_s_report_hands_no_scope_end_door_and_a_mid_run_reconcile_does_not_count(project, monkeypatch):
     owned = sorted(handoff.initiative_files(project, SLUG))
     stale_files_of(project, monkeypatch, [owned[0]])
-    assert prepare_in(project, "deliver-scope", "--slug", SLUG)["kind"] == "report"
     arm_grant(project)
     import grant
     held = grant.standing(project)[0]
@@ -1382,7 +1388,7 @@ def test_a_stop_s_report_hands_no_scope_end_door_and_a_mid_run_reconcile_does_no
     subprocess.run(["git", "-C", str(project), "add", "-A"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(project), "-c", "user.name=t", "-c", "user.email=t@t", "commit",
                     "-qm", "log"], check=True, capture_output=True)
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     prepared["decisions"][0]["others"][0].update(reply_word="a", what_it_does="Reread")
     lines, _ = grant.decide(project, prepared, SLUG)
     assert "decision 1: take: a /reconcile" in lines, lines
@@ -1391,7 +1397,7 @@ def test_a_stop_s_report_hands_no_scope_end_door_and_a_mid_run_reconcile_does_no
 def test_a_scope_end_reconcile_moved_to_recommended_is_rechecked_over_the_initiative(project, monkeypatch):
     owned = sorted(handoff.initiative_files(project, SLUG))
     stale_files_of(project, monkeypatch, [owned[0]])
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     one = prepared["decisions"][0]
     one["recommended"] = {"reply_word": "a", "door": "Reread", "entry": "/reconcile",
                           "why": "w", "reverses_if": "r"}
@@ -1408,7 +1414,7 @@ def test_a_scope_end_with_nothing_stale_hands_the_closing_a_grant_takes(project,
     import grant
     monkeypatch.setattr(grant, "close_readiness", lambda root, slug: (["checked: records — ok"], True, None))
     arm_grant(project)
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     assert list(doors_of(prepared)) == ["/plan-work"], prepared
     assert doors_of(prepared)["/plan-work"]["answer"] == "accepts"
     prepared["decisions"][0]["others"][0].update(reply_word="a", what_it_does="Close the initiative")
@@ -1421,13 +1427,13 @@ def test_the_scope_end_closing_is_omitted_unready_or_closed_and_person_s_without
     stale_files_of(project, monkeypatch, [])
     arm_grant(project)
     before = [p.read_text() for p in sorted((project / ".git/siegard").glob("grant*.json*"))]
-    assert prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)["kind"] in ("report", "decision")
+    assert prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)["kind"] in ("report", "decision")
     assert [p.read_text() for p in sorted((project / ".git/siegard").glob("grant*.json*"))] == before
     monkeypatch.setattr(grant, "close_readiness", lambda root, slug: (["refused: review"], False, None))
-    assert prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)["kind"] == "report"
+    assert prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)["kind"] == "report"
     monkeypatch.setattr(grant, "close_readiness",
                         lambda root, slug: (["refused: no close"], False, "the grant holds no `close` clause"))
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     assert doors_of(prepared)["/plan-work"]["answer"] == "not checked"
     prepared["decisions"][0]["others"][0].update(reply_word="a", what_it_does="Close")
     lines, _ = grant.decide(project, prepared, SLUG)
@@ -1438,7 +1444,7 @@ def test_a_scope_end_with_something_unchecked_hands_no_closing(project, monkeypa
     monkeypatch.setattr(handoff, "scope_end_check", lambda *a: {"answer": "not checked", "why": "no target"})
     import grant
     monkeypatch.setattr(grant, "close_readiness", lambda root, slug: (["checked"], True, None))
-    assert prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)["kind"] == "report"
+    assert prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)["kind"] == "report"
 
 
 def test_a_grant_never_takes_plan_work_over_an_initiative_with_no_plan(project):
@@ -1458,7 +1464,7 @@ def test_a_scope_end_closing_moved_to_recommended_is_rechecked_by_the_close_gate
     import grant
     monkeypatch.setattr(grant, "close_readiness", lambda root, slug: (["checked"], True, None))
     arm_grant(project)
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     one = prepared["decisions"][0]
     one["recommended"] = {"reply_word": "a", "door": "Close", "entry": "/plan-work", "why": "w", "reverses_if": "r"}
     one["others"] = []
@@ -1471,22 +1477,16 @@ def test_a_reconcile_refused_with_stale_files_hands_no_closing(project, monkeypa
         "answer": "refuses", "refused": ["git status --porcelain is not empty"]})
     import grant
     monkeypatch.setattr(grant, "close_readiness", lambda root, slug: (["checked"], True, None))
-    assert prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)["kind"] == "report"
+    assert prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)["kind"] == "report"
 
 
-def test_a_backticked_or_placeholder_slug_or_the_goal_s_is_no_new_initiative(project):
+def test_a_backticked_or_placeholder_slug_is_no_new_initiative(project):
     arm_grant(project)
     import grant
     fields = grant.standing(project)[1]
     for invocation in (f"`/plan-work {project} --target app --slug {SLUG}`",
                        f"/plan-work {project} --target app --slug <slug>"):
         assert grant.new_initiative(fields, {"invocation": invocation}) is None, invocation
-    arm(project)
-    import goal
-    held = json.loads(goal.armed_path(project).read_text())
-    held["slug"] = "goal-new"
-    goal.armed_path(project).write_text(json.dumps(held))
-    assert grant.new_initiative(fields, {"invocation": f"/plan-work {project} --slug goal-new"}) is None
 
 
 def test_decide_rechecks_the_close_gate_before_taking_a_scope_end_closing(project, monkeypatch):
@@ -1494,7 +1494,7 @@ def test_decide_rechecks_the_close_gate_before_taking_a_scope_end_closing(projec
     import grant
     monkeypatch.setattr(grant, "close_readiness", lambda root, slug: (["checked"], True, None))
     arm_grant(project)
-    prepared = prepare_in(project, "deliver-scope", "--scope-end", "--slug", SLUG)
+    prepared = prepare_in(project, handoff.SCOPE_END, "--scope-end", "--slug", SLUG)
     prepared["decisions"][0]["others"][0].update(reply_word="a", what_it_does="Close")
     monkeypatch.setattr(grant, "close_readiness", lambda root, slug: (["refused: review"], False, None))
     lines, _ = grant.decide(project, prepared, SLUG)
@@ -1575,22 +1575,9 @@ def test_the_initiative_target_needs_one_declared_target_on_every_record(project
 
 
 def test_a_skill_whose_report_hands_no_door_prepares_a_report(project):
-    prepared = prepare(project, "siegard-goal")
+    assert handoff.next_doors("review-change") == []
+    prepared = prepare(project, "review-change", "--slug", SLUG)
     assert prepared["kind"] == "report" and "decisions" not in prepared
-
-
-def test_the_goal_report_followed_by_its_line_to_paste_passes_the_check(project):
-    """SPEC-008 R6: the line that arms through the framework follows the rendered report, fenced,
-    and the handoff stays within what `--check` decides; the condition is in the full report."""
-    prepared = prepare(project, "siegard-goal", "--language", "pt-BR")
-    Path(prepared["report"]).write_text("full\n", encoding="utf-8")
-    prepared["body"] = ("O goal leva o escopo do começo ao fim, faz um commit por passo e termina "
-                        "quando o estado lido do disco disser que acabou ou que parou para você.")
-    message, problems = handoff.render(prepared, CONTRACT, project)
-    assert problems == [], problems
-    text = (message + "\n```\n/siegard:siegard-goal --arm /p --slug s --target backend "
-            "--objective-file /p/siegard/telemetry/goal-20261114T103247Z-s.md\n```\n")
-    assert handoff.violations(handoff.reading(text, CONTRACT), CONTRACT) == []
 
 
 def test_the_skeleton_fails_the_schema_only_on_what_the_model_fills(project):
@@ -2131,21 +2118,20 @@ def test_a_status_over_an_initiative_the_grant_does_not_name_prepares_a_report(p
     assert prepared["kind"] == "report" and "decisions" not in prepared
 
 
-def test_prepare_and_render_read_one_initiative_under_a_goal(project):
+def test_prepare_and_render_read_one_initiative_under_a_grant(project):
     """`--prepare` and `--render` read the record's initiative from the same `state_from`: under a
-    goal on the initiative the grant covers, a skeleton prepared naming another initiative keeps the
-    one it was named, so neither the skeleton's line nor the grant treats it as covered, and the
-    grant answers its invocation with a stop."""
+    grant over one initiative, a skeleton prepared naming another initiative keeps the one it was
+    named, so neither the skeleton's line nor the grant treats it as covered, and the grant answers
+    its invocation with a stop."""
     arm_grant(project)
     import grant
     held = json.loads(grant.grant_path(project).read_text(encoding="utf-8"))
     held["slug"] = SLUG
     grant.grant_path(project).write_text(json.dumps(held), encoding="utf-8")
-    arm(project)
     done = run("--prepare", "--skill", "plan-work", "--project", str(project), "--slug", "elsewhere")
     assert done.returncode == 0, done.stderr
     prepared = json.loads(done.stdout)
-    assert prepared["state_from"] == {"script": "goal.py", "project": str(project), "slug": "elsewhere"}
+    assert prepared["state_from"] == {"script": "progress.py", "project": str(project), "slug": "elsewhere"}
     assert "limits: a grant covers this initiative" not in done.stderr, done.stderr
     one = prepared["decisions"][0]
     one.update(ask="Deliver the next task?", if_none="Nothing runs.",

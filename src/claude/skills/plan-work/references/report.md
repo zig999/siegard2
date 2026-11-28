@@ -37,5 +37,5 @@ Read at step 6: the report holds every item below, in this order.
   printed. Where that set holds more than one task, `bin/deliver.py --help` describes delivering
   them in parallel, one worktree per task, integrated by merge — the person's choice, like
   everything in the handoff. The handoff offers the next step and never takes it: filling the open
-  slot and invoking are the person's, per invocation or once for a whole route through
-  `/deliver-scope`, whose own file bounds what it may fill.
+  slot and invoking are the person's, per invocation, or a grant's continuation, which takes the
+  step `deliver.py --next` answers.

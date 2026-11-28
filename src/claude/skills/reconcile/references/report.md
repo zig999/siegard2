@@ -35,7 +35,7 @@ Say, in this order and in prose, in the file:
    the auditor named beside it and the file's own count of bindings a reading decides: a node a
    test closes frees a judge only once every binding on its file is decided by a step or a test.
 10. The route that closes the testable remainders, as one invocation: a proof increment,
-    `/deliver-scope` with an ask naming the proof increment and, per testable remainder, the node,
+    `/plan-work` with an ask naming the proof increment and, per testable remainder, the node,
     the assertion verbatim, this record's path and the files the node is bound to, all read from
     the record you just folded, under a new slug. `/plan-work` plans one task per fact,
     `/implement-task` writes the proof alone, and the review that reads it certifies the node.

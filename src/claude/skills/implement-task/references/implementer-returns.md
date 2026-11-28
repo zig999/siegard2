@@ -53,7 +53,7 @@ A stop over a silence ends with two doors, each filled with everything you know:
 - `/plan-work`'s decided-fact increment, with the project root, the target, the slug, the task and
   the same fact — the fact is decided blind and disclosed in the node's log.
 
-Which one is the person's; `/deliver-scope` takes the second. Once the specification holds the
+Which one is the person's; a run under a grant takes the second. Once the specification holds the
 fact, the task re-runs through `/plan-work`'s implement-against step, as after a settled BLOCKING
 note: the binder classes whether the decided value contradicts a criterion, and the re-bind adds
 the node to the task's `implements` where it was missing.

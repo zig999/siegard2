@@ -68,7 +68,7 @@ def test_both_starts_are_declared_and_neither_is_narrowed():
     assert sorted(hooks) == sorted((*EVENTS, "Stop", "PreToolUse", "PostToolUse",
                                     "UserPromptSubmit")), \
         f"hooks.json declares {sorted(hooks)}; the rules must reach the session and every agent, " \
-        f"an armed goal's stop is answered on Stop, a command or a write is read before it runs, " \
+        f"a grant's continuation answers on Stop, a command or a write is read before it runs, " \
         f"a grant's answer is read after the call that prints or carries it, and a question of " \
         f"what comes next is met where it is asked"
     for event in hooks:
@@ -376,34 +376,35 @@ def test_the_receipt_names_the_route_for_a_node_that_moved(traced):
     assert "`/reconcile` over the bound files" in said and "delivery" in said, said
 
 
-# ------------------------------------------------------- the stop of an armed goal (SPEC-008 R14)
+# ------------------------------------------------------------- the stop hook (SPEC-011 R16)
 
-GOAL_STOP = HOOKS / "goal_stop.py"
+STOP = HOOKS / "stop.py"
 
 
-def goal_stop(stdin: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-B", str(GOAL_STOP)], input=stdin, cwd=cwd,
+def stop_run(stdin: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-B", str(STOP)], input=stdin, cwd=cwd,
                           capture_output=True, text=True)
 
 
-def test_the_stop_runs_the_goal_hook_alone_and_unnarrowed():
-    """`Stop` takes no matcher, and an armed goal is answered at every stop of its session; the
-    rules and the drift are the starts' to place, never a stop's. The handoff check of a project
-    holding no armed goal runs inside this one hook, never beside it: two hooks on one stop run
-    in parallel, and one could read the goal armed in the instant the other ends it."""
-    assert commands("Stop") == ['python3 "${CLAUDE_PLUGIN_ROOT}/hooks/goal_stop.py"']
+def test_the_stop_runs_the_one_stop_hook_alone_and_unnarrowed():
+    """`Stop` takes no matcher, and a grant's continuation is answered at every stop of its bound
+    session; the rules and the drift are the starts' to place, never a stop's. The obligations and
+    the handoff check run inside this one hook, never beside it: two hooks on one stop run in
+    parallel, and one could read the grant in the instant the other ends it."""
+    assert commands("Stop") == ['python3 "${CLAUDE_PLUGIN_ROOT}/hooks/stop.py"']
     assert all("matcher" not in group for group in declared()["Stop"])
-    assert os.access(GOAL_STOP, os.X_OK), f"{GOAL_STOP} is not executable"
+    assert os.access(STOP, os.X_OK), f"{STOP} is not executable"
+    assert not (HOOKS / "goal_stop.py").exists(), "the goal's stop hook is no hook the plugin ships"
 
 
-def test_the_goal_hook_is_silent_in_a_project_without_siegard_json(foreign_project):
-    done = goal_stop(json.dumps({"hook_event_name": "Stop", "cwd": str(foreign_project),
-                                 "session_id": "x", "stop_hook_active": False}))
+def test_the_stop_hook_is_silent_in_a_project_without_siegard_json(foreign_project):
+    done = stop_run(json.dumps({"hook_event_name": "Stop", "cwd": str(foreign_project),
+                                "session_id": "x", "stop_hook_active": False}))
     assert done.returncode == 0 and done.stdout == "" and done.stderr == ""
 
 
-def test_the_goal_hook_is_silent_where_no_goal_is_armed(siegard_project):
-    done = goal_stop(json.dumps({"hook_event_name": "Stop", "cwd": str(siegard_project)}))
+def test_the_stop_hook_is_silent_where_no_grant_is_armed_and_nothing_is_handed(siegard_project):
+    done = stop_run(json.dumps({"hook_event_name": "Stop", "cwd": str(siegard_project)}))
     assert done.returncode == 0 and done.stdout == "" and done.stderr == ""
 
 
@@ -411,11 +412,11 @@ def test_the_goal_hook_is_silent_where_no_goal_is_armed(siegard_project):
                                    json.dumps({"hook_event_name": "Stop", "cwd": "/gone/away"}),
                                    json.dumps({"hook_event_name": "SessionStart"})])
 def test_a_malformed_stop_event_exits_zero_and_prints_nothing(stdin, siegard_project):
-    done = goal_stop(stdin, cwd=siegard_project)
+    done = stop_run(stdin, cwd=siegard_project)
     assert done.returncode == 0 and done.stdout == "" and done.stderr == "", done
 
 
-# --------------------------------------- the stop no armed goal answers (SPEC-008 R15)
+# ------------------------------------ the stop continuation does not answer (SPEC-008 R15)
 
 HANDOFF_FIXTURES = REPO / "tests/fixtures/handoff"
 VIOLATING = (HANDOFF_FIXTURES / "pt-long-jargon-late-decision.md").read_text(encoding="utf-8")
@@ -443,7 +444,7 @@ def stopped(project: Path, message: str, session: str = "s1", mode: str | None =
         env["SIEGARD_HANDOFF_STOP"] = mode
     event = {"hook_event_name": "Stop", "cwd": str(project), "session_id": session,
              "stop_hook_active": False, "last_assistant_message": message, **more}
-    return subprocess.run([sys.executable, "-B", str(GOAL_STOP)], input=json.dumps(event),
+    return subprocess.run([sys.executable, "-B", str(STOP)], input=json.dumps(event),
                           capture_output=True, text=True, env=env)
 
 
@@ -597,29 +598,121 @@ def test_a_stop_awaiting_background_work_is_not_read(siegard_project):
     assert checks(siegard_project) == []
 
 
-def test_a_project_holding_an_armed_goal_is_answered_by_the_goal_alone(siegard_project):
-    held = siegard_dir(siegard_project)
-    held.mkdir(parents=True)
-    (held / "goal.json").write_text("{ not json", encoding="utf-8")
-    done = stopped(siegard_project, VIOLATING, mode="enforce")
-    assert done.returncode == 0
-    assert "decision" not in json.loads(done.stdout), done.stdout
-    assert checks(siegard_project) == []
+def grant_record(project: Path, **changed) -> dict:
+    """A record of the contract `grant.py` reads, every field the schema requires present."""
+    record = {"contract": "grant-armed/2", "project_root": str(project), "slug": "orders",
+              "target": "app", "doors": ["implement-task", "review-change"], "budget": 0,
+              "commits": False, "close": False, "correct": None, "criterion": None,
+              "words": {"path": "telemetry/asks/grant.md", "sha256": "0123456789abcdef"},
+              "version": "6.0.0", "since": "0000000", "armed_at": "2026-11-01T10:00:00Z",
+              "mark": "fedcba9876543210", "untouched": [], "session_id": "elsewhere",
+              "blocks": 0, "last_answer": None, "paused": None, "person_turn": False,
+              "reach": {"ask": None, "initiative": None}}
+    record.update(changed)
+    return record
 
 
-def test_another_sessions_stop_is_held_to_the_handoff_check_beside_an_armed_goal(siegard_project):
-    """«a stop R14 answers is R14's alone — a stop of another session, where the armed goal is
-    bound to one, is read here» (SPEC-008 R15)."""
+def armed(project: Path, **changed) -> Path:
+    held = siegard_dir(project)
+    held.mkdir(parents=True, exist_ok=True)
+    path = held / "grant.json"
+    path.write_text(json.dumps(grant_record(project, **changed)), encoding="utf-8")
+    return path
+
+
+def owed(project: Path, session: str = "s1") -> None:
+    """A turn holding one obligation a grant's answer left, as `after_tool.py` records it."""
+    sys.path.insert(0, str(HOOKS))
+    import turn
+    turn.write(siegard_dir(project), {
+        "session_id": session, "route_at": None, "blocked": [],
+        "obligations": [{"decision": 1, "kind": "take", "entry": "implement-task",
+                         "line": "1. take: /implement-task", "decided": None}]})
+
+
+def declare_whole(project: Path) -> None:
+    """A project file `project.py` resolves, every root a grant's continuation reads present."""
+    (project / "siegard.json").write_text(json.dumps({
+        "specification_root": "specs", "targets": {"app": "app"}, "work_root": "work",
+        "delivery_root": "delivery", "telemetry_root": "telemetry", "standard": None}),
+        encoding="utf-8")
+    for root in ("specs", "app", "work/orders", "delivery", "telemetry"):
+        (project / root).mkdir(parents=True, exist_ok=True)
+
+
+def test_the_fixture_grant_is_a_record_the_schema_admits(tmp_path):
+    from jsonschema import Draft202012Validator
+    schema = json.loads((SRC / "schemas/grant.json").read_text(encoding="utf-8"))
+    errors = list(Draft202012Validator(schema).iter_errors(grant_record(tmp_path)))
+    assert not errors, [error.message for error in errors]
+
+
+def test_a_goal_record_left_from_before_is_not_read_at_a_stop(siegard_project):
+    """No goal answers a stop: a `goal.json` left in place is not read, and the stop is held to
+    the handoff check as any other."""
     held = siegard_dir(siegard_project)
     held.mkdir(parents=True)
     (held / "goal.json").write_text(json.dumps({"contract": "goal-armed/1", "slug": "orders",
-                                                "session_id": "elsewhere"}), encoding="utf-8")
+                                                "session_id": "s1"}), encoding="utf-8")
     routed(siegard_project)
     done = stopped(siegard_project, VIOLATING, mode="enforce")
     assert done.returncode == 0
     assert json.loads(done.stdout)["decision"] == "block", done.stdout
     assert len(checks(siegard_project)) == 1
-    assert (held / "goal.json").is_file(), "the goal another session holds stays armed"
+
+
+def test_another_sessions_stop_is_held_to_the_handoff_check_beside_a_bound_grant(siegard_project):
+    """«Only the bound session's stops are answered by continuation; a stop of another session is
+    answered as without a grant» (SPEC-011 R16), and R15 reads it."""
+    path = armed(siegard_project, session_id="elsewhere")
+    routed(siegard_project)
+    done = stopped(siegard_project, VIOLATING, mode="enforce")
+    assert done.returncode == 0
+    said = json.loads(done.stdout)
+    assert said["decision"] == "block" and "bin/handoff.py --render" in said["reason"], said
+    assert len(checks(siegard_project)) == 1
+    assert path.is_file(), "the grant another session is bound to stays armed"
+
+
+def test_an_obligation_outside_the_bound_session_blocks_once_and_releases(siegard_project):
+    """«A stop of a session whose obligation is not carried out is blocked once by the plugin's
+    `Stop` hook, its reason the grant's line and what carries it out, and the session's next stop
+    is allowed whatever it holds.» (SPEC-011 R12)"""
+    armed(siegard_project, session_id="elsewhere")
+    owed(siegard_project)
+    first = stopped(siegard_project, "Done.")
+    assert first.returncode == 0, first.stderr
+    said = json.loads(first.stdout)
+    assert said["decision"] == "block" and "was not carried out" in said["reason"]
+    assert "1. take: /implement-task" in said["reason"]
+    assert "/siegard:implement-task" in said["reason"]
+    assert stopped(siegard_project, "Done.").stdout == "", \
+        "the next stop is allowed whatever it holds"
+
+
+def test_continuation_answers_the_bound_sessions_stop_first(siegard_project):
+    """In the bound session the stop is continuation's, before the handoff check reads it: its own
+    answer is the block, whatever the message hands."""
+    declare_whole(siegard_project)
+    armed(siegard_project, session_id="s1")
+    routed(siegard_project)
+    owed(siegard_project)
+    done = stopped(siegard_project, VIOLATING, mode="enforce")
+    assert done.returncode == 0, done.stderr
+    said = json.loads(done.stdout)
+    assert said["decision"] == "block", said
+    assert said["reason"].startswith("The grant's continuation answers this stop") \
+        and "--render" not in said["reason"]
+    assert checks(siegard_project) == [], "a stop continuation blocked is not the handoff check's"
+
+
+def test_a_continuation_that_cannot_answer_allows_the_stop(siegard_project):
+    """Every failure allows the stop: a bound grant over a project `project.py` does not resolve
+    to every root is answered as nothing, and the handoff check reads the stop as without one."""
+    armed(siegard_project, session_id="s1")
+    owed(siegard_project)
+    done = stopped(siegard_project, VIOLATING, mode="enforce")
+    assert done.returncode == 0 and done.stdout == "" and done.stderr == "", done
 
 
 def test_a_project_without_siegard_json_is_not_read(foreign_project):
@@ -641,93 +734,120 @@ def test_a_stop_without_a_message_is_not_read(siegard_project, message):
     event = {"hook_event_name": "Stop", "cwd": str(siegard_project), "session_id": "s1"}
     if message is not None:
         event["last_assistant_message"] = message
-    done = goal_stop(json.dumps(event))
+    done = stop_run(json.dumps(event))
     assert done.returncode == 0 and done.stdout == ""
     assert checks(siegard_project) == []
 
 
-# -------------------------------------- the version an armed goal began under (SPEC-008 R16)
+# ------------------------------ the records a start ends and the binding it names (SPEC-011 R3, R16)
 
-def plugin_version() -> str:
-    return json.loads((SRC / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
-
-
-def armed_under(project: Path, version: object) -> None:
-    held = siegard_dir(project)
-    held.mkdir(parents=True, exist_ok=True)
-    (held / "goal.json").write_text(json.dumps({"contract": "goal-armed/1", "slug": "orders",
-                                                "version": version}), encoding="utf-8")
+def started(project: Path, session: str | None = "here") -> subprocess.CompletedProcess:
+    event = {"hook_event_name": "SessionStart", "cwd": str(project)}
+    if session is not None:
+        event["session_id"] = session
+    return subprocess.run([sys.executable, "-B", str(DRIFT)], input=json.dumps(event),
+                          capture_output=True, text=True)
 
 
-def test_a_goal_armed_under_another_version_is_said_at_the_start(siegard_project):
-    armed_under(siegard_project, "0.0.1")
-    done = drift_run(siegard_project)
+def ended_log(project: Path, name: str) -> list[dict]:
+    log = siegard_dir(project) / name
+    if not log.is_file():
+        return []
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+def test_a_goal_armed_through_the_framework_is_ended_as_major_at_the_start(siegard_project):
+    """«At a session's start the plugin ends a record of another contract — a `grant-armed/1`
+    grant as `contract`, a goal armed through the framework as `major` — in its ended log, and
+    says so in one line naming `/siegard-grant`» (SPEC-011 R3)."""
+    held = siegard_dir(siegard_project)
+    held.mkdir(parents=True)
+    (held / "goal.json").write_text(json.dumps({"contract": "goal-armed/1", "slug": "orders"}),
+                                    encoding="utf-8")
+    done = started(siegard_project)
     assert done.returncode == 0, done.stderr
     said = json.loads(done.stdout)
     line = said["systemMessage"]
     assert "\n" not in line
-    assert f"Siegard {plugin_version()} is loaded" in line and "began under 0.0.1" in line
-    assert "`/siegard:siegard-goal --arm` over the same scope arms it again" in line
-    assert "orders" in line and "state B" in line
-    assert said["hookSpecificOutput"]["additionalContext"] == line
+    assert line.startswith("Siegard ended the goal armed over orders")
+    assert "`/siegard-grant` arms a grant again" in line
+    assert line in said["hookSpecificOutput"]["additionalContext"]
+    assert not (held / "goal.json").exists()
+    [entry] = ended_log(siegard_project, "goals-ended.jsonl")
+    assert entry["ended"] == "major" and entry["slug"] == "orders"
+    assert started(siegard_project).stdout == "", "the line is said once, at the start that ends it"
 
 
-@pytest.mark.parametrize("version", ["same", None, 3, ""])
-def test_a_goal_under_the_same_or_an_unreadable_version_says_nothing(siegard_project, version):
-    armed_under(siegard_project, plugin_version() if version == "same" else version)
-    done = drift_run(siegard_project)
-    assert done.returncode == 0 and done.stdout == "", done.stdout
-
-
-def test_no_armed_goal_or_an_unreadable_record_says_nothing_of_the_version(siegard_project):
-    assert drift_run(siegard_project).stdout == ""
+def test_an_unreadable_goal_record_is_ended_all_the_same(siegard_project):
     held = siegard_dir(siegard_project)
     held.mkdir(parents=True)
     (held / "goal.json").write_text("{ not json", encoding="utf-8")
-    assert drift_run(siegard_project).stdout == ""
+    line = json.loads(started(siegard_project).stdout)["systemMessage"]
+    assert "the goal armed over an unreadable record" in line
+    assert not (held / "goal.json").exists()
 
 
-def test_a_goal_bound_to_another_session_is_said_at_the_start(siegard_project):
-    """«It also prints one line when the armed goal is bound to a session other than the one
-    starting» (SPEC-008 R16) — and nothing to the session it is bound to, or before any is."""
+def test_a_grant_of_another_contract_is_ended_as_contract_at_the_start(siegard_project):
     held = siegard_dir(siegard_project)
     held.mkdir(parents=True)
-    record = {"contract": "goal-armed/1", "slug": "orders", "version": plugin_version(),
-              "armed_at": "2026-11-01T10:00:00Z", "session_id": "elsewhere"}
-    (held / "goal.json").write_text(json.dumps(record), encoding="utf-8")
+    (held / "grant.json").write_text(json.dumps({"contract": "grant-armed/1", "commits": True,
+                                                 "routes": True}), encoding="utf-8")
+    said = json.loads(started(siegard_project).stdout)
+    assert said["systemMessage"].startswith("Siegard ended a grant-armed/1 grant")
+    assert "/siegard-grant" in said["systemMessage"]
+    context = said["hookSpecificOutput"]["additionalContext"]
+    assert gate_line() not in context and routes_line() not in context, \
+        "a record this version does not read places none of a grant's lines"
+    assert not (held / "grant.json").exists()
+    [entry] = ended_log(siegard_project, "grants-ended.jsonl")
+    assert entry["ended"] == "contract"
 
-    def started(session: str) -> subprocess.CompletedProcess:
-        event = {"hook_event_name": "SessionStart", "cwd": str(siegard_project),
-                 "session_id": session}
-        return subprocess.run([sys.executable, "-B", str(DRIFT)], input=json.dumps(event),
-                              capture_output=True, text=True)
 
-    said = json.loads(started("here").stdout)
+def test_a_goal_and_an_old_grant_are_ended_in_one_line(siegard_project):
+    held = siegard_dir(siegard_project)
+    held.mkdir(parents=True)
+    (held / "goal.json").write_text(json.dumps({"slug": "orders"}), encoding="utf-8")
+    (held / "grant.json").write_text(json.dumps({"contract": "grant-armed/1"}), encoding="utf-8")
+    line = json.loads(started(siegard_project).stdout)["systemMessage"]
+    assert "\n" not in line
+    assert "the goal armed over orders and a grant-armed/1 grant" in line
+
+
+def test_a_grant_of_this_contract_is_never_ended_at_the_start(siegard_project):
+    """«A change of the plugin's version ends no grant» (SPEC-011 R3): a record armed under
+    another version is read as it stands."""
+    path = armed(siegard_project, session_id=None, version="0.0.1")
+    done = started(siegard_project)
+    assert done.returncode == 0 and done.stdout == "", done.stdout
+    assert path.is_file() and ended_log(siegard_project, "grants-ended.jsonl") == []
+
+
+def test_a_grant_bound_to_another_session_is_said_at_the_start(siegard_project):
+    """«a stop of another session is answered as without a grant, and its start carries one line
+    naming the bound session» (SPEC-011 R16) — and nothing to the session it is bound to, or
+    before any is."""
+    path = armed(siegard_project, session_id="elsewhere")
+    said = json.loads(started(siegard_project, "here").stdout)
     line = said["systemMessage"]
-    assert "\n" not in line and "orders" in line and "2026-11-01T10:00:00Z" in line
-    assert "goal.py --disarm" in line and "elsewhere" in line
-    assert started("elsewhere").stdout == ""
-    (held / "goal.json").write_text(json.dumps({**record, "session_id": None}), encoding="utf-8")
-    assert started("here").stdout == ""
+    assert "\n" not in line and "2026-11-01T10:00:00Z" in line and "(elsewhere)" in line
+    assert "`/siegard-grant` armed here moves the binding" in line
+    assert line in said["hookSpecificOutput"]["additionalContext"]
+    assert started(siegard_project, "elsewhere").stdout == ""
+    assert started(siegard_project, None).stdout == ""
+    path.write_text(json.dumps(grant_record(siegard_project, session_id=None)), encoding="utf-8")
+    assert started(siegard_project, "here").stdout == ""
 
 
-def test_the_version_line_stands_beside_the_drift_receipt(traced):
-    armed_under(traced, "0.0.1")
+def test_the_migration_line_stands_beside_the_drift_receipt(traced):
+    held = siegard_dir(traced)
+    held.mkdir(parents=True)
+    (held / "goal.json").write_text(json.dumps({"slug": "orders"}), encoding="utf-8")
     path = traced / "backend" / FILE
     path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     said = json.loads(drift_run(traced).stdout)
     context = said["hookSpecificOutput"]["additionalContext"]
     assert context.startswith(said["systemMessage"] + "\n\n")
     assert "1 drift finding(s)" in context
-
-
-def test_the_version_line_is_said_on_a_machine_without_the_validators(siegard_project):
-    """The version is read with the standard library alone, so a machine that cannot count the
-    drift is still told the goal will not end where it began."""
-    armed_under(siegard_project, "0.0.1")
-    said = json.loads(drift_without(siegard_project, "yaml", "jsonschema").stdout)
-    assert said["systemMessage"].startswith(f"Siegard {plugin_version()} is loaded")
-    assert "did not count the drift" in said["systemMessage"]
 
 
 # ------------------------------------- the grant's obligations after a call (SPEC-011 R12)
@@ -748,10 +868,7 @@ def test_the_grants_obligations_are_read_after_the_calls_that_make_and_carry_the
 # -------------------------------------- the commit gate of a grant armed with `commits` (SPEC-011 R7)
 
 def granted(project: Path, commits: object) -> None:
-    held = siegard_dir(project)
-    held.mkdir(parents=True, exist_ok=True)
-    (held / "grant.json").write_text(json.dumps({"contract": "grant-armed/1", "commits": commits}),
-                                     encoding="utf-8")
+    armed(project, commits=commits, session_id=None)
 
 
 def gate_line() -> str:
@@ -771,9 +888,8 @@ def test_a_grant_armed_with_commits_places_its_gate_at_the_start(siegard_project
     assert "unless the person's own words in this session name that commit" in gate_line()
 
 
-@pytest.mark.parametrize("commits", [False, None, "yes"])
-def test_a_grant_without_commits_places_no_gate(siegard_project, commits):
-    granted(siegard_project, commits)
+def test_a_grant_without_commits_places_no_gate(siegard_project):
+    granted(siegard_project, False)
     done = drift_run(siegard_project)
     assert done.returncode == 0, done.stderr
     assert gate_line() not in done.stdout
@@ -793,11 +909,8 @@ def test_the_rules_the_hook_places_fit_what_the_harness_places_whole():
     assert len(RULES.read_text(encoding="utf-8")) < 10_000
 
 
-def granted_routes(project: Path, commits: object, routes: object) -> None:
-    held = siegard_dir(project)
-    held.mkdir(parents=True, exist_ok=True)
-    (held / "grant.json").write_text(json.dumps({"contract": "grant-armed/1", "commits": commits,
-                                                 "routes": routes}), encoding="utf-8")
+def granted_doors(project: Path, commits: bool, doors: list[str]) -> None:
+    armed(project, commits=commits, doors=doors, session_id=None)
 
 
 def routes_line() -> str:
@@ -806,17 +919,23 @@ def routes_line() -> str:
     return goal.GRANT_ROUTES_LINE
 
 
-@pytest.mark.parametrize("commits,routes", [(True, True), (False, True), (True, False),
-                                            (False, False), (False, None)])
-def test_the_routes_line_is_placed_only_under_a_grant_holding_routes(siegard_project, commits,
-                                                                     routes):
-    granted_routes(siegard_project, commits, routes)
+@pytest.mark.parametrize("commits,doors", [
+    (True, ["analyse", "plan-work", "implement-task", "review-change", "reconcile"]),
+    (False, ["analyse"]), (False, ["plan-work"]), (True, ["implement-task", "review-change"]),
+    (True, []), (False, ["reconcile"])])
+def test_the_routes_line_is_placed_only_under_a_grant_whose_doors_route(siegard_project, commits,
+                                                                        doors):
+    """«A plugin `SessionStart` line says, while a grant whose `doors` holds `analyse` or
+    `plan-work` stands, that a request naming no route is routed so.» (SPEC-011 R14)"""
+    granted_doors(siegard_project, commits, doors)
     done = drift_run(siegard_project)
     assert done.returncode == 0, done.stderr
     context = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"] \
         if done.stdout else ""
-    assert (routes_line() in context) is (routes is True)
-    assert (gate_line() in context) is (commits is True)
+    routes = bool({"analyse", "plan-work"} & set(doors))
+    assert (routes_line() in context) is routes
+    assert (gate_line() in context) is commits
+    assert "`handoff.py --prepare --route`" in routes_line()
 
 
 NEXT_STEP = HOOKS / "next_step.py"
@@ -875,3 +994,72 @@ def test_the_phrases_hold_every_language_the_handoff_record_admits():
     schema = json.loads((SRC / "schemas/handoff.json").read_text(encoding="utf-8"))
     assert set(next_step.PHRASES) == set(schema["properties"]["language"]["enum"])
 
+
+
+# ---------------------------------- what the bound session leaves beside the binding (SPEC-011 R16, R18)
+
+def grant_held(project: Path) -> dict:
+    return json.loads((siegard_dir(project) / "grant.json").read_text(encoding="utf-8"))
+
+
+def prompted(project: Path, session: str, prompt: str = "corrija os testes") -> None:
+    stdin = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": prompt,
+                        "cwd": str(project), "session_id": session})
+    done = subprocess.run([sys.executable, "-B", str(NEXT_STEP)], input=stdin,
+                          capture_output=True, text=True)
+    assert done.returncode == 0 and done.stdout == "" and done.stderr == "", done
+
+
+def after(project: Path, session: str, tool: str, given: dict, response: object = None) -> None:
+    event = {"hook_event_name": "PostToolUse", "session_id": session, "cwd": str(project),
+             "tool_name": tool, "tool_input": given, "tool_response": response or {}}
+    done = subprocess.run([sys.executable, "-B", str(AFTER_TOOL)], input=json.dumps(event),
+                          capture_output=True, text=True)
+    assert done.returncode == 0 and done.stdout == "" and done.stderr == "", done
+
+
+def test_the_persons_message_in_the_bound_session_ends_a_pause_and_opens_their_turn(
+        siegard_project):
+    """«the instant of the person's next message, recorded beside the binding by the plugin's
+    `UserPromptSubmit` hook» ends a pause (SPEC-011 R16), whatever the message says."""
+    paused = {"paused": "2026-11-28T10:00:00Z", "blocks": 3, "last_answer": "0123456789abcdef"}
+    armed(siegard_project, session_id="s1", **paused)
+    prompted(siegard_project, "s2")
+    assert {k: grant_held(siegard_project)[k] for k in paused} == paused, \
+        "another session's message is not the bound session's"
+    prompted(siegard_project, "s1")
+    held = grant_held(siegard_project)
+    assert (held["paused"], held["blocks"], held["last_answer"], held["person_turn"]) == \
+        (None, 0, None, True)
+
+
+def test_a_door_invoked_in_the_bound_session_makes_the_turn_continuations(siegard_project):
+    armed(siegard_project, session_id="s1", person_turn=True)
+    after(siegard_project, "s2", "Skill", {"skill": "siegard:implement-task"})
+    assert grant_held(siegard_project)["person_turn"] is True
+    after(siegard_project, "s1", "Skill", {"skill": "siegard:siegard-status"})
+    assert grant_held(siegard_project)["person_turn"] is True, "a skill that is no door is not one"
+    after(siegard_project, "s1", "Skill", {"skill": "siegard:implement-task"})
+    assert grant_held(siegard_project)["person_turn"] is False
+
+
+def test_the_bound_sessions_newest_ask_and_render_are_kept_for_its_reach(siegard_project):
+    """«The plugin's `PostToolUse` hook keeps, for the bound session only, the path `ask.py
+    --record` printed and the newest kept record's initiative, under the repository's git
+    directory, where an allowed stop does not clear them.» (SPEC-011 R18)"""
+    declare_whole(siegard_project)
+    armed(siegard_project, session_id="s1", slug=None)
+    asked_at = siegard_project / "telemetry" / "asks" / "20261128T100000Z-ask.md"
+    ask = {"command": f"python3 bin/ask.py --record {siegard_project} --text-file -"}
+    printed = {"stdout": f"ask: {asked_at} (sha256 0123456789abcdef)\n"}
+    after(siegard_project, "s2", "Bash", ask, printed)
+    assert grant_held(siegard_project)["reach"] == {"ask": None, "initiative": None}
+    after(siegard_project, "s1", "Bash", ask, printed)
+    assert grant_held(siegard_project)["reach"] == {
+        "ask": "telemetry/asks/20261128T100000Z-ask.md", "initiative": None}
+    after(siegard_project, "s1", "Bash",
+          {"command": f"python3 bin/handoff.py --render {siegard_project} --slug orders"},
+          {"stdout": "rendered"})
+    assert grant_held(siegard_project)["reach"]["initiative"] == "orders"
+    assert stopped(siegard_project, "Done.", session="s1").returncode == 0
+    assert grant_held(siegard_project)["reach"]["initiative"] == "orders"

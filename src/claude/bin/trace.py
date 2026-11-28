@@ -2778,7 +2778,7 @@ def owed(target: Path, show_all: bool = False, plan_root: Path | None = None) ->
         if not show_all and len(rows) > RANK_HELD_BACK:
             print(f"  ... and {len(rows) - RANK_HELD_BACK} more; `--all` lists them")
         print("  each is closed by writing the test named, and the route that writes it is a "
-              "proof increment: `/deliver-scope`, with an ask naming the proof increment and, "
+              "proof increment: `/plan-work` and `/implement-task` under a grant, with an ask naming the proof increment and, "
               "per fact to close, the node, the assertion verbatim, the record in brackets and "
               "the files above, spelled from the target source root as printed — /plan-work "
               "plans one task per fact, /implement-task writes the "

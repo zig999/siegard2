@@ -1,66 +1,56 @@
 #!/usr/bin/env python3
-"""Record the person's grant, and answer what it lets a session do at a stop without asking.
+"""Record the person's grant, and answer what it lets a session do without asking.
 
 A grant is the person's own words, decided in advance, for the stops the framework would hand
 back: «A grant is armed only by the person's own invocation of `/siegard-grant`, a skill closed to
-the model, whose arguments are the person's words.» (SPEC-011 R1) It lets a session take a door a
-handoff hands, make the commits a route owes, and close the initiative, each held to a gate this
-script decides from disk and git alone. A run that asked itself whether an act was inside what
-the person granted would answer from its own reading; this script answers from the record and the
-tree.
+the model, whose arguments are the person's words.» (SPEC-011 R1) With a grant armed it is the one
+authority a session goes on under — a door, a route, a commit, the closing of an initiative and
+whether a stop of the bound session continues — each held to a gate this script decides from disk
+and git alone. Without one, every next step is the person's.
 
 **`--arm` records the words, then the grant.** The words are the person's invocation of
 `/siegard-grant` as typed — its flags, and any sentence after them — and are copied whole, by
 `ask.py --record`, to a file under the telemetry root and named by their digest; an invocation
-that names nothing is refused and arms nothing. The grant is told apart by its mark, the words'
-digest taken with the instant it was armed, so two grants armed with the same invocation never
-share one. The grant record sits inside the
-repository's git directory beside the armed goal's, never in the tree. A project holds one armed
-grant. «A grant holds at least one clause: `doors`, a list from `plan-work`, `implement-task`,
-`review-change`, `reconcile`, `deliver-scope` and `analyse`, which is all six where the person names
-none, with a budget of judged doors for each initiative it covers, a whole number, which is
-zero where the person names none;
-`commits`, which lets a session commit, short of the paths R7 keeps; `close`, which lets a session
-close an initiative where R7 holds, the grant's words being the reason it is closed under.»
-(SPEC-011 R2) The recorded invocation is the closing reason: it is recorded verbatim and no
-other text is. `routes`, named alone by `--routes`, lets the grant hold the choice of route for a
-request that names none: «The route a finding deserves, an end-to-end route (`/deliver-scope`,
-`/adopt-scope`) and a corrective increment are never a grant's route (R8).» (SPEC-011 R14) A
-routing record `handoff.py --prepare --route` wrote is answered like a stop's, over `/analyse` and
-`/plan-work` alone, within a budget the grant counts in the delivery root's own log; a grant
-without it answers every routing decision `stop`.
+that names nothing is refused and arms nothing. A `--criterion` is written whole beside them,
+one sentence on one line, under its digest, and the deciders read it as data: «a criterion alone is no clause»
+(SPEC-011 R2). The grant is told apart by its mark, the words' digest taken with the instant it
+was armed, so two grants armed with the same invocation never share one. It records the paths
+pending at arming, which the completion state leaves to the person, and the session that armed
+it, which is the bound session: «A grant binds to the session that armed it» (SPEC-011 R16). The
+record sits inside the repository's git directory, never in the tree, and a project holds one
+armed grant; a record of an earlier contract is ended as `contract` and read as none.
 
-**`--decide` answers a stop's handoff record, one line per decision.** `stop: <why>`, `take: <door>
-— precondition unmet — <fact>`, or `judge:` followed by the doors, the budget left and the
-record's report, which the door decider reads. «A decision that carries `settles` is `stop`: the
-choice is the person's.» (SPEC-011 R4) «A decision over an initiative the grant does not cover is
-`stop`» (SPEC-011 R4): under a grant naming one initiative, a record over another, or naming
-none, is answered `stop: the grant covers <slug>, not <initiative>`. A door whose check answered `refuses` is excluded, and where
-exactly one door remains, the only one a handoff hands included, its entry point is in the grant's
-`doors` and its check accepted, it is taken; where the recommended door's check accepted beside an open door, the decider chooses, within
-the budget of the stopped initiative: «The budget left is the grant's budget less the judged
-`decided:` lines the stopped initiative's log gained since the grant armed, each covered
-initiative counted apart, and a judged choice met with it spent is `stop`.» (SPEC-011 R5)
+**`--decide` answers a stop's record, one line per decision.** `stop: <why>`, `take: <door> —
+precondition unmet — <fact>`, `judge:` followed by the doors, the budget left and the criterion
+line, which the door decider reads, or `step: <command>` for a step `deliver.py --next` printed
+that is no door. «A decision that carries `settles` is `stop`: the choice is the person's.»
+(SPEC-011 R4) Outside the bound session it answers `stop`: «Where the grant is bound to another
+session, `--decide` answers every decision `stop: the grant is bound to another session`, and no
+obligation is recorded.» (SPEC-011 R9)
 
-**`--commit` and `--close` are the gates.** «`bin/grant.py --commit`, over the paths a commit
-names, answers `accepts` where the grant holds `commits` and no path is outside the project, a path
-of `siegard.json`, a declared standard, `CLAUDE.md`, a file that holds credentials (an `.env` example, sample or template file holds none), a
-`closure.md` while the close clause does not hold, or the routing log while the grant holds no `routes` clause»
-(SPEC-011 R7). The first line of each answer is `accepts` or `refuses`, a `refused:` line
-follows for every refusal and a `checked:` line for every check that passed.
+**`--commit` and `--close` are the gates.** «A first line `accepts` is the authorization of that
+commit; a first line `refuses` stops it unless the person's own words in the session name it.»
+(SPEC-011 R7) The first line of each answer is `accepts` or `refuses`, a `refused:` line follows
+for every refusal and a `checked:` line for every check that passed.
+
+**Continuation answers the bound session's stops.** The plugin's `Stop` hook calls
+`continuation`, which reads the next step `deliver.py --next` answers over the initiative the
+grant reaches and blocks the stop with the door or the command, or allows it where nothing is left
+to take, the stop is classed, the grant does not hold the door, or the answer repeats with nothing
+a check could see changed — the fourth time running, which pauses continuation until the person's
+next message.
 
 Declared dependencies: PyYAML and jsonschema (through goal.py and spec.py, its siblings, which this
 script imports; it runs ask.py and project.py as commands).
 
-Usage:  grant.py --arm <project-root> [--slug <slug>] [--target <key>] [--doors <skill>[,<skill>...]|none] [--budget <n>] [--commits] [--close] [--routes] --words-file <file|->
+Usage:  grant.py --arm <project-root> [--slug <slug>] [--target <key>] [--doors <skill>[,<skill>...]|none] [--budget <n>] [--commits] [--close] [--correct contradicts] [--criterion <sentence>] --words-file <file|->
                                     record the person's words and arm the grant for the project, or
                                     for one initiative where --slug names it; --words-file is the
-                                    text the person typed after the flags, copied verbatim; --doors
-                                    names the entry points a stop may take, all six where it is
-                                    absent, and `none` where the grant is for commits or a closing
-                                    alone; --routes lets it hold the choice of route for a request,
-                                    never with --slug, and only where --doors holds analyse or
-                                    plan-work
+                                    invocation the person typed, copied verbatim; --doors names the
+                                    entry points the grant takes, all five where it is absent, and
+                                    `none` where the grant is for commits or a closing alone;
+                                    --correct names the findings a run corrects; --criterion is the
+                                    person's rule for breaking a tie, one sentence
         grant.py --disarm <project-root>
                                     end the armed grant, which is what /siegard-grant --clear runs
         grant.py --read <project-root>
@@ -87,6 +77,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -104,8 +95,11 @@ import turn  # noqa: E402
 
 CANNOT_RUN = 2
 REFUSED = 1
-ALLOWED = ("plan-work", "implement-task", "review-change", "reconcile", "deliver-scope", "analyse")
-CONTRACT = "grant-armed/1"
+ALLOWED = ("analyse", "plan-work", "implement-task", "review-change", "reconcile")
+CONTRACT = "grant-armed/2"
+CORRECTABLE = ("contradicts",)
+CORRECTIVE_DOORS = ("plan-work", "implement-task", "review-change")
+SESSION_VARIABLE = "CLAUDE_CODE_SESSION_ID"
 ARMED_FILE = "grant.json"
 ENDED_FILE = "grants-ended.jsonl"
 ASK_LINE = re.compile(r"^ask: (\S+) \(sha256 ([0-9a-f]{16})\)")
@@ -195,6 +189,59 @@ def record_words(project_root: Path, text: str) -> tuple[Path, str]:
     return Path(found.group(1)), found.group(2)
 
 
+def session_now() -> str | None:
+    """The session a command runs in, as the harness names it in the command's environment, or
+    None where it names none."""
+    return (os.environ.get(SESSION_VARIABLE) or "").strip() or None
+
+
+def pending_at_arming(fields: dict) -> list[str]:
+    """The paths `git status` lists pending as the grant arms, outside the telemetry root, which
+    the measure commits whole: the completion state leaves them to the person."""
+    status = goal.git(fields["home"], "status", "--porcelain", "--untracked-files=all")
+    telemetry = goal.relative(fields, fields["telemetry_root"]).rstrip("/") + "/"
+    return [line[3:] for line in status.splitlines()
+            if line.strip() and not line[3:].startswith(telemetry)]
+
+
+def ended_contract(path: Path) -> str | None:
+    """The contract of a record at the grant's place that this version does not read, or None
+    where there is none or it is this version's."""
+    record = goal.read_armed(path) if path.exists() else None
+    if record is None or record.get("contract") == CONTRACT:
+        return None
+    return str(record.get("contract") or "an unreadable record")
+
+
+def end_other_contract(path: Path) -> str | None:
+    """Ends a record of another contract at the grant's place, in the ended log, as `contract`:
+    «A record of another contract than `grant-armed/2` is no grant» (SPEC-011 R2)."""
+    other = ended_contract(path)
+    if other is None:
+        return None
+    end_grant(path, goal.read_armed(path) or {}, "contract",
+              f"a {other} record, which this version does not read; /siegard-grant arms again")
+    return other
+
+
+def record_criterion(fields: dict, criterion: str) -> dict:
+    """The criterion, written whole to `criterion-<stamp>.md` under the telemetry root and named by
+    its digest: «one sentence of the person's own, holding no line break, recorded verbatim under
+    its digest» (SPEC-011 R2)."""
+    text = criterion.strip() + "\n"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    root = fields["telemetry_root"]
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / f"criterion-{stamp}.md"
+    number = 2
+    while path.exists():
+        path = root / f"criterion-{stamp}-{number}.md"
+        number += 1
+    path.write_text(text, encoding="utf-8")
+    return {"path": goal.relative(fields, path),
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]}
+
+
 def replaced_line(held: dict) -> str:
     """What the arming over a standing grant ended, so that a narrower or wider grant never
     replaces another unread: «An arming over a grant that still stands ends it in that log as
@@ -204,13 +251,15 @@ def replaced_line(held: dict) -> str:
             f"covered {held.get('slug') or 'every live initiative of the project'}, doors "
             f"{held_doors}, budget {held.get('budget', 0)}, commits "
             f"{'yes' if held.get('commits') else 'no'}, close {'yes' if held.get('close') else 'no'}, "
-            f"routes {'yes' if held.get('routes') else 'no'}, "
+            f"correct {held.get('correct') or 'none'}, "
+            f"criterion {'yes' if held.get('criterion') else 'no'}, "
             f"mark (grant sha256 {mark_of(held) if held else 'unknown'})")
 
 
 def arm(project_root: Path, slug: str | None, target: str | None, doors: list[str] | None,
         budget: int, commits: bool, close: bool, words: str,
-        routes: bool = False) -> tuple[list[str], dict | None]:
+        correct: str | None = None, criterion: str | None = None,
+        session: str | None = None) -> tuple[list[str], dict | None]:
     doors = list(ALLOWED) if doors is None else doors
     refused = []
     unknown = [door for door in doors if door not in ALLOWED]
@@ -219,58 +268,74 @@ def arm(project_root: Path, slug: str | None, target: str | None, doors: list[st
                        f"{', '.join(ALLOWED)}")
     if not doors and not commits and not close:
         refused.append("no clause is named: `doors` is none, and neither `commits` nor `close` "
-                       "is named")
+                       "is named; a criterion alone is no clause")
     if budget and not doors:
         refused.append("a budget of judged doors needs `doors`")
-    if routes and slug:
-        refused.append("`routes` never covers one initiative: a request's route opens a new "
-                       "initiative or changes the specification, so a grant naming --slug holds "
-                       "no `routes`")
-    if routes and not any(door in doors for door in ROUTE_DOORS):
-        refused.append(f"`routes` needs `doors` to hold {' or '.join(ROUTE_DOORS)}, the only "
-                       f"entry points a grant's route takes")
+    if correct is not None and correct not in CORRECTABLE:
+        refused.append(f"--correct names {correct}; no route corrects it — only "
+                       f"{', '.join(CORRECTABLE)}, which the corrective increment answers")
+    if correct is not None and not all(door in doors for door in CORRECTIVE_DOORS):
+        refused.append(f"`correct` needs {', '.join(CORRECTIVE_DOORS)} in `doors`, the entry "
+                       f"points a corrective increment runs through")
+    if criterion is not None and (not criterion.strip() or "\n" in criterion.strip()):
+        refused.append("the criterion is one sentence of the person's own, on one line")
     if not words.strip():
         refused.append("the invocation names nothing: a grant is armed by the person's own "
-                       "arguments — at least one of --doors, --budget, --commits, --close or --routes — "
+                       "arguments — at least one of --doors, --budget, --commits or --close — "
                        "recorded as typed, and an invocation with none arms nothing")
     fields, said = fields_of(project_root, target)
     refused += live_initiative(fields, slug) if slug else []
     path = grant_path(fields["home"])
-    held = read_grant(path) if path.exists() else None
-    over = no_longer_stands(fields, held) if held is not None else None
     if refused:
         return refused, None
+    other = end_other_contract(path)
+    held = read_grant(path) if path.exists() else None
+    over = no_longer_stands(fields, held) if held is not None else None
+    if other is not None:
+        said = "\n".join(line for line in (said, f"ended: a {other} record, which this version "
+                                           f"does not read, as `contract`") if line)
     if path.exists():
         held = held or {}
         gone = (f"the grant armed at {held.get('armed_at', 'unknown')} — {over}" if over is not None
                 else replaced_line(held))
         said = "\n".join(line for line in (said, f"ended: {gone}") if line)
     words_path, digest = record_words(project_root, words)
+    kept = None
+    if criterion is not None:
+        kept = record_criterion(fields, criterion)
     armed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     record = {"contract": CONTRACT, "project_root": str(project_root), "slug": slug,
               "target": fields["target"], "doors": doors, "budget": budget, "commits": commits,
-              "close": close, "routes": routes, "words": {"path": goal.relative(fields, words_path),
-                                        "sha256": digest},
+              "close": close, "correct": correct, "criterion": kept,
+              "words": {"path": goal.relative(fields, words_path), "sha256": digest},
               "version": goal.plugin_version(),
               "since": goal.git(fields["home"], "rev-parse", "HEAD"),
               "armed_at": armed_at,
-              "mark": hashlib.sha256(f"{digest} {armed_at}".encode("utf-8")).hexdigest()[:16]}
+              "mark": hashlib.sha256(f"{digest} {armed_at}".encode("utf-8")).hexdigest()[:16],
+              "untouched": pending_at_arming(fields), "session_id": session or session_now(),
+              "blocks": 0, "last_answer": None, "paused": None, "person_turn": False,
+              "reach": {"ask": None, "initiative": None}}
     held_contract = json.loads((BIN.parent / "schemas" / "grant.json").read_text(encoding="utf-8"))
     broken = sorted(error.message for error in Draft202012Validator(held_contract).iter_errors(record))
     if broken:
         return [f"the record does not satisfy schemas/grant.json: {reason}" for reason in broken], None
     if path.exists():
+        bound = (held or {}).get("session_id")
+        moved = f"; the binding moves from session {bound}" if bound and bound != record["session_id"] else ""
         end_grant(path, held, "ended" if over is not None else "replaced",
-                  over if over is not None else "replaced by a new arming")
+                  (over if over is not None else "replaced by a new arming") + moved)
     goal.write_armed(path, record)
+    routes = any(door in doors for door in ROUTE_DOORS)
     summary = [f"armed: {path}", f"words: {record['words']['path']} (sha256 {digest})",
                f"mark: (grant sha256 {record['mark']}) — the words with the instant armed",
                f"covers: {slug or 'every live initiative of the project'}",
                f"doors: {', '.join(doors) or 'none'}", f"budget of judged doors for each initiative: {budget}",
                f"commits: {'yes' if commits else 'no'}", f"close: {'yes' if close else 'no'}",
-               f"routes: {'yes' if routes else 'no'}",
-               f"plugin: {record['version']}"] + ([goal.GRANT_COMMITS_LINE] if commits else []) \
-        + ([goal.GRANT_ROUTES_LINE] if routes else [])
+               f"correct: {correct or 'none — every finding is reported, none corrected'}",
+               f"criterion: {kept['path'] + ' (sha256 ' + kept['sha256'] + ')' if kept else 'none'}",
+               f"bound session: {record['session_id'] or 'none named by the harness'}",
+               f"plugin: {record['version']}"] + ([goal.GRANT_ROUTES_LINE] if routes else []) \
+        + ([goal.GRANT_COMMITS_LINE] if commits else [])
     return ([said] if said else []) + summary, record
 
 
@@ -346,12 +411,24 @@ def skill_of(door: dict) -> str | None:
     return entry.lstrip("/") if isinstance(entry, str) else None
 
 
+def door_label(skill: str | None, door: dict, decision: dict, mode: str | None) -> str:
+    """What a `decided:` line names a door by: its entry point, the task its invocation names, and
+    its mode where it is not an ordinary delivery — «A door's once-ness is held per door, task and
+    mode» (SPEC-011 R20)."""
+    import handoff
+    invocation = str(door.get("invocation") or decision.get("invocation") or "")
+    task = next(iter(handoff.INVOCATION_TASK.findall(invocation)), None)
+    label = f"/{skill}" + (f" {task.removesuffix('.md')}" if task else "")
+    return label + (f" ({mode})" if mode and mode not in ("deliver", "step", "stop", "end") else "")
+
+
 def decide_one(number: int, decision: dict, held: dict, fields: dict,
-               slug: str | None = None, routing: bool = False) -> list[str]:
+               slug: str | None = None, routing: bool = False,
+               mode: str | None = None) -> list[str]:
     head = f"decision {number}:"
-    if routing and not held.get("routes"):
-        return [f"{head} stop: the grant holds no `routes`, so the route is the person's to name "
-                f"or to accept"]
+    if routing and not any(door in held["doors"] for door in ROUTE_DOORS):
+        return [f"{head} stop: the grant routes no request: its doors hold neither /analyse nor "
+                f"/plan-work, so the route is the person's to name or to accept"]
     if decision.get("settles"):
         return [f"{head} stop: the choice is the person's, and the record says what would settle "
                 f"it"]
@@ -377,15 +454,16 @@ def decide_one(number: int, decision: dict, held: dict, fields: dict,
                     f"the grant's doors"]
         if answer != "accepts":
             return [f"{head} stop: the one door left was not checked by `door.py --check`"]
+        label = door_label(skill, door, decision, mode)
         if not excluded:
             return [f"{head} take: {door['reply_word']} /{skill}",
-                    f"  decided: /{skill} — precondition unmet — the handoff hands no other door "
+                    f"  decided: {label} — precondition unmet — the handoff hands no other door "
                     f"and its own check accepted (grant sha256 {mark_of(held)})"]
         facts = "; ".join(f"{item}" for item in
                           (fact for gone in excluded for fact in
                            (gone.get("check") or {}).get("refused", [])))[:300]
         return [f"{head} take: {door['reply_word']} /{skill}",
-                f"  decided: /{skill} — precondition unmet — the other door was refused by its "
+                f"  decided: {label} — precondition unmet — the other door was refused by its "
                 f"own check: {facts or 'every other door is excluded'} "
                 f"(grant sha256 {mark_of(held)})"]
     recommended = decision.get("recommended")
@@ -412,15 +490,34 @@ def decide_one(number: int, decision: dict, held: dict, fields: dict,
         lines.append(f"  door {door['reply_word']}: {entry} — {what}"
                      + (f" (its check ran over {inferred}, which the record did not name)"
                         if inferred else ""))
+    said = criterion_text(fields, held)
+    if said:
+        lines.append(f"  criterion: {said}")
     return lines
+
+
+def criterion_text(fields: dict, held: dict) -> str | None:
+    """The grant's criterion, read from the file it was recorded to, or None: «`judge` is answered
+    by the door decider, reading the grant's `criterion` and no other clause of it» (SPEC-011 R5)."""
+    kept = held.get("criterion")
+    if not isinstance(kept, dict) or not kept.get("path"):
+        return None
+    try:
+        text = (fields["home"] / kept["path"]).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if hashlib.sha256(text.encode("utf-8")).hexdigest()[:16] != kept.get("sha256"):
+        return None
+    return " ".join(text.split())
 
 
 CARRY = ("carry: each decision line below is carried out by its kind — a take is taken, its door "
          "invoked and the `decided` line under it written in the run's orchestration log, or for a "
          "route in the delivery root's own orchestration.md, the route invoked over the record's "
          "slug with the recorded request's file as its material, never a paraphrase; a judge "
-         "goes to `siegard:door-decider` over the doors it prints and nothing else; a stop is "
-         "handed to the person; a note is carried as it says, and the handoff rendered again")
+         "goes to `siegard:door-decider` over the doors it prints and the criterion line, and "
+         "nothing else; a step is run as its command line says; a stop is handed to the person; "
+         "a note is carried as it says, and the handoff rendered again")
 
 
 def new_initiative(fields: dict, decision: dict) -> str | None:
@@ -432,10 +529,9 @@ def new_initiative(fields: dict, decision: dict) -> str | None:
     opening = handoff.INVOCATION_ENTRY.match(invocation)
     if not opening or opening.group(1) != "plan-work":
         return None
-    armed = handoff.armed_goal(fields["home"])
     for named in handoff.INVOCATION_SLUG.findall(invocation):
         slug = named.strip("`'\".,;:)(")
-        if not slug or slug.startswith("<") or (armed and armed.get("slug") == slug):
+        if not slug or slug.startswith("<"):
             continue
         if not (fields["work_root"] / slug / "plan.json").is_file():
             return slug
@@ -490,7 +586,8 @@ def uncovered(held: dict, named: list[str | None], decision: dict) -> str | None
     return next((name for name in named if name != held["slug"]), None)
 
 
-def decide(project_root: Path, record: dict, slug: str | None = None) -> tuple[list[str], int]:
+def decide(project_root: Path, record: dict, slug: str | None = None,
+           session: str | None = None) -> tuple[list[str], int]:
     held, fields, path, ended = standing(project_root)
     if ended:
         end_grant(path, held, "ended", ended)
@@ -498,6 +595,21 @@ def decide(project_root: Path, record: dict, slug: str | None = None) -> tuple[l
     decisions = record.get("decisions") or []
     lines = [f"grant: {held.get('slug') or 'every live initiative'} (sha256 {mark_of(held)})",
              CARRY]
+    session = session or session_now()
+    if held.get("session_id") and session and session != held["session_id"]:
+        lines += [f"decision {number}: stop: the grant is bound to another session"
+                  for number in range(1, len(decisions) + 1)] or \
+                 ["stop: the grant is bound to another session"]
+        return lines, 0
+    step = record.get("step")
+    if isinstance(step, dict) and step.get("command"):
+        lines.append(f"step: {step['command']}")
+        if step.get("why"):
+            lines.append(f"  why: {step['why']}")
+        return lines, 0
+    if record.get("kind") in ("stop", "end") and not decisions:
+        lines.append(f"stop: {record.get('stop') or 'nothing is left to take'}")
+        return lines, 0
     routing = is_routing(record)
     import handoff
     initiative = None if routing else handoff.record_initiative(project_root,
@@ -512,8 +624,8 @@ def decide(project_root: Path, record: dict, slug: str | None = None) -> tuple[l
         opened = new_initiative(fields, decision)
         if opened is not None and not routing:
             lines.append(f"decision {number}: stop: /plan-work over {opened}, an initiative with no "
-                         f"plan, opens a route, which the person names or a grant holding "
-                         f"`routes` answers through a routing record")
+                         f"plan, opens a route, which the person names or a grant whose doors "
+                         f"hold /analyse or /plan-work answers through a routing record")
             continue
         if scope_end and any(skill_of(door) == "reconcile" for door in
                              ([decision.get("recommended")] if decision.get("recommended") else [])
@@ -530,7 +642,7 @@ def decide(project_root: Path, record: dict, slug: str | None = None) -> tuple[l
                          f"accepts as the tree stands")
             continue
         answered = decide_one(number, decision, held, fields, None if routing else
-                              held.get("slug") or slug or initiative, routing)
+                              held.get("slug") or slug or initiative, routing, record.get("mode"))
         if scope_end:
             answered = [line.replace(" — precondition unmet — ", " — precondition unmet — at the "
                                      "scope's end, ", 1)
@@ -548,13 +660,15 @@ def commit_gate(project_root: Path, files: list[str]) -> tuple[list[str], bool]:
         end_grant(path, held, "ended", ended)
         return [f"refused: the grant ended — {ended}"], False
     found: list[str] = []
-    if not held["commits"]:
-        found.append("refused: the grant holds no `commits` clause")
+    if not held["commits"] and not (held.get("doors") and files
+                                    and all(orchestration_path(fields, raw) for raw in files)):
+        found.append("refused: the grant holds no `commits` clause, and the paths are not only "
+                     "an initiative's orchestration.md, the telemetry root and captured runs that "
+                     "ended `passed`")
     if not files:
         found.append("refused: no path is named; a commit is held to the paths it names")
     home = fields["home"].resolve()
     standards = {goal.relative(fields, item) for item in fields["standards"]}
-    routing = goal.relative(fields, routing_log(fields)).rstrip("/")
     for raw in files:
         spelled = (home / raw).resolve()
         if not spelled.is_relative_to(home):
@@ -573,15 +687,34 @@ def commit_gate(project_root: Path, files: list[str]) -> tuple[list[str], bool]:
         elif base == "closure.md" and not held["close"]:
             found.append(f"refused: {name} closes the initiative, and the grant holds no `close` "
                          f"clause")
-        elif name == routing and not held.get("routes"):
-            found.append(f"refused: {name} is the routing log, and the grant holds no `routes` "
-                         f"clause")
     if not found:
-        found = [f"checked: the grant holds `commits` for {held.get('slug') or 'every live initiative'}",
+        found = [f"checked: the grant authorizes this commit for "
+                 f"{held.get('slug') or 'every live initiative'}"
+                 + ("" if held["commits"] else " — the steps between route skills, under its doors"),
                  f"checked: {len(files)} path(s), none outside the project, a standard, "
-                 f"CLAUDE.md, a credential, a closure without `close` or the routing log "
-                 f"without `routes`"]
+                 f"CLAUDE.md, a credential or a closure without `close`"]
     return found, not any(line.startswith("refused:") for line in found)
+
+
+def orchestration_path(fields: dict, raw: str) -> bool:
+    """Whether a path is one the steps between route skills commit: an initiative's
+    `orchestration.md`, a path under the telemetry root, or a captured run of an initiative that
+    ended `passed`."""
+    import door
+    home = fields["home"].resolve()
+    spelled = (home / raw).resolve()
+    delivery = fields["delivery_root"].resolve()
+    telemetry = fields["telemetry_root"].resolve()
+    if spelled.is_relative_to(telemetry):
+        return True
+    if not spelled.is_relative_to(delivery):
+        return False
+    parts = spelled.relative_to(delivery).parts
+    if len(parts) == 2 and parts[1] == "orchestration.md":
+        return True
+    if parts == ("orchestration.md",):
+        return True
+    return len(parts) >= 3 and parts[1] == door.RUN_DIR and door.passed_run(spelled, delivery / parts[0])
 
 
 def close_readiness(project_root: Path, slug: str | None) -> tuple[list[str], bool, str | None]:
@@ -604,7 +737,8 @@ def close_readiness(project_root: Path, slug: str | None) -> tuple[list[str], bo
         return [f"refused: {slug} is no live initiative the grant covers"], False, \
             f"{slug} is no live initiative the grant covers"
     try:
-        found, _ = goal.checks(fields, slug, held["since"], held["version"], [], [])
+        found, _ = goal.checks(fields, slug, goal.window_since(fields, slug, held["since"]), [],
+                               list(held.get("untouched") or []))
     except goal.Refused as refusal:
         return [f"refused: the initiative's state could not be read: {refusal}"], False, None
     lines = []
@@ -752,8 +886,8 @@ def obligation_reason(obligation: dict) -> str:
                 f"orchestration log.")
     doors = ", ".join(f"{d['reply_word']} ({d['entry']})" for d in obligation["doors"]) \
         or "the doors it printed"
-    return (f"`{obligation['line']}` — spawn `siegard:door-decider` over {doors}, handing it what "
-            f"`/deliver-scope`'s doors reference names and nothing else; take the door it "
+    return (f"`{obligation['line']}` — spawn `siegard:door-decider` over {doors}, handing it the "
+            f"doors, the record's report and the grant's criterion line, and nothing else; take the door it "
             f"returns, its `decided:` line ending `(grant sha256 {obligation.get('mark')})`; a "
             f"`reserved` or `none` return is the stop it was.")
 
@@ -782,6 +916,247 @@ def stop_answer(siegard_dir: Path, session: str, environment: dict) -> dict | No
     gate_log(siegard_dir, session, "blocked", mode, kind=key, lines=lines)
     return {"decision": "block",
             "reason": reason + "\nThe next stop of this session is allowed whatever it holds."}
+
+
+TOKEN = re.compile(r"[\w./-]+")
+ASKED = re.compile(r"ask\.py\b.*--record")
+RENDERED_SLUG = re.compile(r"--slug[ \t]+([\w.-]+)")
+SKILL_SLUG = re.compile(r"(?:--slug|\bslug)[ \t]+([\w.-]+)")
+
+
+def reach_of(fields: dict, held: dict) -> str | None:
+    """The one initiative a grant naming none continues over: the one whose slug, or an `epic/`
+    or `task/` reach of it, appears as a whole token in the newest ask the bound session recorded;
+    else the one the newest route skill invocation or render named; «else over the one live
+    initiative where the project holds exactly one» (SPEC-011 R18); with none, or two matched,
+    None."""
+    if held.get("slug"):
+        return held["slug"]
+    live = covered(fields, held)
+    reach = held.get("reach") or {}
+    asked = reach.get("ask")
+    if asked:
+        try:
+            text = (fields["home"] / asked).read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        tokens = set(TOKEN.findall(text))
+        matched = []
+        for slug in live:
+            plan_text = ""
+            plan_file = fields["work_root"] / slug / "plan.json"
+            if plan_file.is_file():
+                plan_text = plan_file.read_text(encoding="utf-8")
+            reached = [t for t in tokens if t.startswith(("epic/", "task/")) and f'"{t}"' in plan_text]
+            if slug in tokens or reached:
+                matched.append(slug)
+        if len(matched) == 1:
+            return matched[0]
+        if len(matched) > 1:
+            return None
+    rendered = reach.get("initiative")
+    if rendered in live:
+        return rendered
+    return live[0] if len(live) == 1 else None
+
+
+def bound_record(siegard_dir: Path, session: str) -> tuple[dict | None, Path]:
+    path = siegard_dir / ARMED_FILE
+    held = live_grant(siegard_dir)
+    if held is None or not session or held.get("session_id") != session:
+        return None, path
+    return held, path
+
+
+def note_prompt(siegard_dir: Path, session: str) -> None:
+    """The person's message in the bound session: it ends a pause and opens a turn the person's
+    message opened — «allowed and not counted» where no door's entry point is invoked in it
+"""
+    held, path = bound_record(siegard_dir, session)
+    if held is None:
+        return
+    held.update({"paused": None, "blocks": 0, "last_answer": None, "person_turn": True})
+    goal.write_armed(path, held)
+
+
+def note_tool(siegard_dir: Path, session: str, tool: str, given: dict, output: str) -> None:
+    """What a tool call of the bound session leaves beside the binding: the newest ask the
+    session recorded and the initiative of the newest render, which R18 reads; and a door's entry
+    point invoked, which makes the turn one continuation answers."""
+    held, path = bound_record(siegard_dir, session)
+    if held is None:
+        return
+    changed = False
+    if tool == "Bash":
+        command = str(given.get("command") or "")
+        if ASKED.search(command):
+            found = next((ASK_LINE.match(line) for line in output.splitlines()
+                          if ASK_LINE.match(line)), None)
+            if found:
+                try:
+                    fields = goal.resolve(Path(held["project_root"]), held["target"])
+                    held["reach"] = {**(held.get("reach") or {}),
+                                     "ask": goal.relative(fields, Path(found.group(1)))}
+                    changed = True
+                except goal.Refused:
+                    pass
+        if "handoff.py" in command and "--render" in command:
+            named = RENDERED_SLUG.search(command)
+            if named:
+                held["reach"] = {**(held.get("reach") or {}), "initiative": named.group(1)}
+                changed = True
+    elif tool == "Skill" and turn.skill_of(given) in ALLOWED:
+        named = SKILL_SLUG.search(str(given.get("args") or "")) \
+            if turn.skill_of(given) != "reconcile" else None
+        if named:
+            held["reach"] = {**(held.get("reach") or {}), "initiative": named.group(1)}
+            changed = True
+        if held.get("person_turn"):
+            held["person_turn"] = False
+            changed = True
+    if changed:
+        goal.write_armed(path, held)
+
+
+ANSWER_KIND = re.compile(r"^(?:decision \d+: )?(take|judge|stop|step):")
+
+
+def answer_kind(lines: list[str]) -> str:
+    """The first answer `decide` printed: `take`, `judge`, `step` or `stop`."""
+    for line in lines:
+        found = ANSWER_KIND.match(line)
+        if found:
+            return found.group(1)
+    return "stop"
+
+
+def kept_render(siegard_dir: Path, since: float | None) -> dict | None:
+    """The newest record `handoff.py --render` kept in this turn — written after the turn's last
+    rendering skill was invoked — or None: «it reads the newest render the session kept since its
+    last stop, or else runs `bin/deliver.py --next`» (SPEC-011 R10)."""
+    if since is None:
+        return None
+    kept = siegard_dir / "handoff"
+    try:
+        found = sorted((p for p in kept.glob("*.json") if p.stat().st_mtime >= since),
+                       key=lambda p: p.stat().st_mtime)
+        return json.loads(found[-1].read_text(encoding="utf-8")) if found else None
+    except (OSError, ValueError):
+        return None
+
+
+def taken_in_run(fields: dict, held: dict, initiative: str, label: str) -> bool:
+    """Whether the run's log already holds a `decided:` line this grant took over the same door,
+    task and mode: «The same door over the same task in the same mode is taken once in a run»
+    (SPEC-011 R10)."""
+    import deliver
+    log = fields["delivery_root"] / initiative / "orchestration.md"
+    mark = f"{goal.GRANT_MARK}{mark_of(held)})"
+    for line in deliver.added_since(fields, log, held["since"]):
+        read = goal.log_line(line)
+        if read.startswith(f"decided: {label} — ") and mark in read:
+            return True
+    return False
+
+
+def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | None:
+    """What a stop of the bound session is answered with: a block naming the door or the command
+    the next step is, or None — the stop allowed — where nothing is left to take, the stop is
+    classed, the grant does not hold the door, the door was taken over the same task in the same
+    mode in the run, or the same answer comes a fourth time running with nothing a check could see
+    changed, which pauses continuation. An allowed stop that says something to the person returns
+    `{"systemMessage": ...}`."""
+    held, path = bound_record(siegard_dir, session)
+    if held is None:
+        return None
+    mode = gate_mode(environment)
+    if held.get("paused"):
+        return None
+    if held.get("person_turn"):
+        held["person_turn"] = False
+        goal.write_armed(path, held)
+        gate_log(siegard_dir, session, "allowed", mode,
+                 reason="the turn the person's message opened invoked no door")
+        return None
+    initiative = None
+    try:
+        project_root = Path(held["project_root"])
+        fields = goal.resolve(project_root, held["target"])
+        initiative = reach_of(fields, held)
+        if initiative is None:
+            gate_log(siegard_dir, session, "allowed", mode, reason="no initiative reached")
+            return {"systemMessage": "Siegard: the grant names no initiative, and the bound "
+                                     "session's newest ask and render reach none, or two; "
+                                     "`/siegard-grant --slug <slug>` names one."}
+        state = turn.read(siegard_dir, session)
+        import deliver
+        record = kept_render(siegard_dir, state.get("route_at"))
+        if record is None or not record.get("decisions"):
+            ask = (held.get("reach") or {}).get("ask")
+            record = deliver.next_record(project_root, initiative, held["target"], ask,
+                                         held["since"], list(held.get("untouched") or []))
+        lines, _ = decide(project_root, record, initiative, session)
+        kind = answer_kind(lines)
+    except (goal.Refused, OSError, KeyError, ValueError) as broken:
+        gate_log(siegard_dir, session, "allowed", mode, initiative=initiative,
+                 reason=f"cannot answer: {broken}")
+        return None
+    decision = (record.get("decisions") or [{}])[0] if record.get("decisions") else {}
+    door = decision.get("recommended") or {}
+    invocation = decision.get("invocation") or door.get("invocation")
+    decided = next((line.strip() for line in lines if line.strip().startswith("decided: ")), "")
+    label = decided[len("decided: "):].split(" — ", 1)[0] if decided else door.get("entry")
+    import handoff
+    task = next(iter(handoff.INVOCATION_TASK.findall(str(invocation or ""))), None)
+    record_digest = hashlib.sha256(json.dumps(record, sort_keys=True, default=str)
+                                   .encode("utf-8")).hexdigest()[:16]
+    facts = {"initiative": initiative, "door": door.get("entry"), "task": task,
+             "record_mode": record.get("mode"), "record": record_digest}
+    if kind == "take" and decided and taken_in_run(fields, held, initiative, label):
+        kind = "stop"
+        lines = [f"stop: {label} was already taken over this task in this mode in the run"]
+    if kind == "stop":
+        said = next((line.split("stop: ", 1)[1] for line in lines if "stop: " in line),
+                    "nothing is left to take")
+        gate_log(siegard_dir, session, "allowed", mode, reason=said, **facts)
+        held.update({"blocks": 0, "last_answer": None})
+        goal.write_armed(path, held)
+        return {"systemMessage": f"Siegard: {initiative} — {said}"}
+    if kind in ("take", "judge"):
+        state["obligations"], state["blocked"] = obligations_from("\n".join(lines)), []
+        turn.write(siegard_dir, state)
+    if kind == "step":
+        reason = ("The grant's continuation answers this stop with the run's next step, which is "
+                  "no door. Run it as written, then go on:\n" + "\n".join(lines[2:]))
+    else:
+        entry = str(door.get("entry") or "").lstrip("/")
+        reason = ("The grant's continuation answers this stop with the run's next door. Write the "
+                  "`decided:` line it prints in the initiative's orchestration log with "
+                  "`deliver.py --log`, commit the log alone under `siegard <slug>: log`, then "
+                  + ("spawn `siegard:door-decider` as the judge line says" if kind == "judge" else
+                     f"invoke the door through the Skill tool — skill `siegard:{entry}`, its "
+                     f"arguments those of: {invocation or door.get('entry')}")
+                  + ". Never carry a door's steps by hand: a door the Skill tool does not run is "
+                    "a stop to report, not work to do.\n" + "\n".join(lines[2:]))
+    digest = hashlib.sha256(json.dumps([kind, label, task, record.get("mode"),
+                                        (record.get("step") or {}).get("command")])
+                            .encode("utf-8")).hexdigest()[:16]
+    blocks = int(held.get("blocks") or 0)
+    if digest == held.get("last_answer") and blocks >= goal.PAUSE_AFTER:
+        held.update({"paused": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+        goal.write_armed(path, held)
+        gate_log(siegard_dir, session, "paused", mode, digest=digest, **facts)
+        return {"systemMessage": f"Siegard: continuation paused — the same answer came "
+                                 f"{blocks + 1} times running with nothing a check could see "
+                                 f"changed; your next message ends the pause."}
+    held.update({"blocks": blocks + 1 if digest == held.get("last_answer") else 1,
+                 "last_answer": digest})
+    goal.write_armed(path, held)
+    gate_log(siegard_dir, session, "continued" if kind != "step" else "step", mode,
+             digest=digest, **facts)
+    if mode == GATE_MEASURE:
+        return None
+    return {"decision": "block", "reason": reason}
 
 
 def take(args: list[str], flag: str) -> str | None:
@@ -817,9 +1192,13 @@ def main(argv: list[str]) -> int:
             doors_text = take(args, "--doors")
             budget_text = take(args, "--budget")
             source = take(args, "--words-file")
+            correct = take(args, "--correct")
+            criterion = take(args, "--criterion")
             commits, close = "--commits" in args, "--close" in args
-            routes = "--routes" in args
-            for word in ("--commits", "--close", "--routes"):
+            if "--routes" in args:
+                raise goal.Refused("--routes is no clause from 6.0.0: a grant whose doors hold "
+                                   "analyse or plan-work routes a request that names none")
+            for word in ("--commits", "--close"):
                 if word in args:
                     args.remove(word)
             if args or source is None:
@@ -830,7 +1209,7 @@ def main(argv: list[str]) -> int:
             if budget_text is not None and not budget_text.isdigit():
                 raise goal.Refused("--budget is a whole number")
             lines, record = arm(project_root, slug, target, doors, int(budget_text or 0),
-                                commits, close, words_from(source), routes)
+                                commits, close, words_from(source), correct, criterion)
             print("\n".join(lines))
             return 0 if record else REFUSED
         if flag in ("--disarm", "--read", "--close", "--decide", "--commit"):

@@ -440,7 +440,7 @@ files:
 |---|---|
 | `title` | Um título para o registro. |
 | `summary` | O que mudou e **por que a pessoa afirma que o código está certo** — como afirmação da pessoa, nunca como finding da skill. Numa auditoria, diz que o código não mudou e que as afirmações existentes estão sendo relidas; numa adoção, que o código é adotado como está. |
-| `said` | As palavras da pessoa que pediram esta reconciliação, **citadas literalmente** da mensagem dela — nunca uma paráfrase (sob o `/deliver-scope`, o pedido que o log dele cita). O fold recusa uma premissa sem ela. Um registro dobrado por uma revisão carrega `delivered` no lugar. |
+| `said` | As palavras da pessoa que pediram esta reconciliação, **citadas literalmente** da mensagem dela — nunca uma paráfrase (sob um grant, o pedido gravado que a linha `run:` da execução nomeia). O fold recusa uma premissa sem ela. Um registro dobrado por uma revisão carrega `delivered` no lugar. |
 | `target` | O target. |
 | `files[].change` | Uma linha por arquivo nomeado: o que o arquivo agora **faz** de diferente, não o que foi digitado nele. |
 
@@ -646,7 +646,7 @@ nesta ordem: o conjunto de arquivos; o que o stage separou por arquivo; quantos 
 inline); a resposta por nó, com evidência; quais pares foram respondidos por uma execução; quais a
 reescrita carregou (com a transcrição ao lado das palavras da pessoa); onde ficaram o registro, os
 retornos e a execução; o que foi vinculado e o que não foi; as certificações que se sustentaram ou
-não (e, para as sobras testáveis, a invocação do incremento de prova via `/deliver-scope`); e a
+não (e, para as sobras testáveis, a invocação do incremento de prova via `/plan-work`); e a
 próxima invocação. Nós `collateral` são ditos à parte dos contestados.
 
 **As portas para um nó não liberado:**

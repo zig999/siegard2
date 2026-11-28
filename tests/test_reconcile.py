@@ -834,7 +834,8 @@ def test_owed_lists_the_testable_remainders_priced_per_file_and_never_the_untest
     assert f"backend/{FILE}" not in done.stdout
     assert "frees its judge" not in done.stdout
     assert "asked-evidence.md" not in done.stdout and "untestable" not in done.stdout
-    assert "the route that writes it is a proof increment: `/deliver-scope`" in done.stdout, \
+    assert ("the route that writes it is a proof increment: `/plan-work` and `/implement-task` "
+            "under a grant") in " ".join(done.stdout.split()), \
         "every testable remainder is owed a route that runs, and the route over a node no task " \
         "implements is the proof increment — never a re-delivery of a task that does not exist"
     assert "proof-only re-delivery" not in done.stdout

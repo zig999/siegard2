@@ -171,14 +171,14 @@ one's output, so a round trip per command pays the wait once per command instead
    roots it writes to `git status --porcelain` before its first write, so a root with a pending
    change is an owed act in the opening — committing or discarding, the reader's choice of which
    — naming the entry points that refuse to start over it, read from each one's own file:
-   the specification root stops `/analyse`, `/plan-work` and `/deliver-scope`; the work root,
-   `/plan-work` and `/deliver-scope`; the delivery root, `/implement-task`, `/review-change` and
-   `/deliver-scope`; a target source root, `/implement-task` and `/deliver-scope`; and
+   the specification root stops `/analyse` and `/plan-work`; the work root, `/plan-work`; the
+   delivery root, `/implement-task` and `/review-change`; a target source root, `/implement-task`;
+   and
    `/reconcile` refuses any named file the tree holds uncommitted. Drift, open findings and a
    missing review record are never owed: nothing refuses to run over them. «Each item of the
    opening says what it is for the person, in the session's own plain words» (SPEC-006 R1) —
    "owed", "offered", "door", "criterion" are this file's words and never the opening's. An
-   owed act opens with what it unblocks ("before `/plan-work` or `/deliver-scope` can run:
+   owed act opens with what it unblocks ("before `/plan-work` can run:
    commit or discard …"); an offered one with the fact that nothing waits on it ("you can
    also …, and nothing is blocked by it"); a pair the records answer both ways as the person's
    own decision, with both doors and what each assumes is true ("this one is yours: … if the

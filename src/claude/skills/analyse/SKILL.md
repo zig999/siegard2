@@ -51,7 +51,7 @@ question about the content: the floor — the minimum every class's required fie
 material, a floor produced from none is invention with a log, and supplying the material is a new invocation. Over a populated root the same holds of
 material that names nodes and states no change about them. Either stop opens its report with one
 line of its own, so an orchestrating route reads it without reading prose — «`stop: no-fact — <what
-the material would have to state>` or `stop: no-change — <the nodes it names>`» (SPEC-008 R10).
+the material would have to state>` or `stop: no-change — <the nodes it names>`» (SPEC-008 R21).
 
 Run `python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/project.py <project-root>` — this is the specification
 root's only source. `specification_root` answers only from here: naming a specification root in
@@ -425,7 +425,7 @@ Recording a decision moves frontmatter: rerun the validation of step 4 before re
 ### 6. Report, and stop
 
 Commit, by path as the plugin's rules state, the specification root and the ledger or its removal as
-`--ledger`'s last line says, as `analyse <the invocation's slug, else the material's stem>: <specify under a goal, else analyse>`.
+`--ledger`'s last line says, as `analyse <the invocation's slug, else the material's stem>: analyse`.
 «The state a handoff carries is a script's line, never the session's» (SPEC-006 R10). Hand off
 in four steps:
 

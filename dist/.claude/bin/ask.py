@@ -4,9 +4,9 @@
 A compaction leaves a session holding a summary of what the person said, never the words, and a
 summary is the session's reading of them: a route resumed over it re-asks for an authorization the
 person already gave. A recorded ask is the words themselves, on disk, under a digest — «A route
-resumed after a compaction reads its authorization from a recorded ask, printed by `ask.py
---read`, in place of a summary of an earlier context: a recorded ask is the person's words, and a
-summary is the session's.» (SPEC-010 R3) What the ask authorizes is still read from its words under
+resumed after a compaction reads its authorization from the armed grant, or else from a recorded
+ask, printed by `ask.py --read`, in place of a summary of an earlier context: a grant's words and a
+recorded ask are the person's words, and a summary is the session's.» (SPEC-010 R3) What the ask authorizes is still read from its words under
 the session rules: «What an ask authorizes is read from its words under the session rules, and
 recording it widens nothing.» (SPEC-010 R3)
 

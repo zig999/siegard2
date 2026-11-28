@@ -209,3 +209,27 @@ def test_the_grant_of_a_stop_is_the_one_armed_at_its_time(tmp_path):
     assert replay.grant_at(tmp_path, "2026-11-19T12:00:00")["mark"] == "old"
     assert replay.grant_at(tmp_path, "2026-11-20T11:00:00") is None
     assert replay.grant_at(tmp_path, "2026-11-21T09:00:00")["mark"] == "new"
+
+
+def test_a_v1_grant_is_translated_to_the_contract_the_arm_reads(tmp_path):
+    """A `grant-armed/1` point replayed under a tree whose schema is `grant-armed/2` is translated:
+    `routes` and the `deliver-scope` door dropped, the bound session the replayed one."""
+    import jsonschema
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    subprocess.run(["git", "init", "-q", str(clone)], check=True)
+    (clone / "pending.txt").write_text("x", encoding="utf-8")
+    tree = REPO / "src" / "claude"
+    held = {"contract": "grant-armed/1", "project_root": "/x", "slug": None, "target": "backend",
+            "doors": ["plan-work", "implement-task", "review-change", "reconcile", "deliver-scope",
+                      "analyse"], "budget": 10, "commits": True, "close": True, "routes": True,
+            "words": {"path": "siegard/telemetry/ask-1.md", "sha256": "0" * 16},
+            "version": "5.156.0", "since": "a" * 40, "armed_at": "2026-11-25T12:01:30Z",
+            "mark": "1" * 16}
+    out = replay.grant_for(held, tree, clone, "the-session")
+    assert out["contract"] == "grant-armed/2" and "routes" not in out
+    assert "deliver-scope" not in out["doors"] and out["session_id"] == "the-session"
+    assert out["untouched"] == ["pending.txt"]
+    schema = json.loads((tree / "schemas" / "grant.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(schema).validate(out)
+    assert replay.grant_for(out, tree, clone, "other") is out

@@ -1,6 +1,6 @@
 # Siegard
 
-These rules ship with Siegard 5.162.0. The plugin's hooks place them in every session and every
+These rules ship with Siegard 6.0.0. The plugin's hooks place them in every session and every
 agent of a project that declares `siegard.json`.
 
 **The specification is the authority.** It is recorded as markdown nodes under one specification
@@ -36,21 +36,19 @@ the one that applies; never restate it from memory.
   never invokes an entry point it was not handed, and never reports a step it did not run. Done
   or stopped, it returns; what comes next is the invoking context's to decide.
 - **A route skill commits what its own invocation wrote; a session commits anything else only
-  under the person's own words in this session.** At its last step a route skill commits the roots
-  it held clean before its first write, `git add -- <roots> && git commit -m "<skill> <slug>:
-  <step>" -- <roots>`, and stops on a root holding a change it did not make. Any other commit is
-  authorized by a commit word, a go-ahead that names the next step, or an ask stating the whole
-  route end to end — never by a summary of an earlier context: a route resumed after a compaction
-  is re-authorized before its next commit by the person, by a goal condition naming the route, or
-  by the ask `bin/ask.py --read` prints, run as the `read:` line its `--record` printed. Record
-  the person's authorizing words with `bin/ask.py --record <project-root> --text-file -` in the
-  turn they are given, whole, and never words the person did not write. Every commit is
-  pathspec-scoped, one per invocation, under a message naming the skill and the slug —
-  `/deliver-scope` only from an invocation of it that accepted the ask — and never `git add -A`;
-  a push, a branch, a stash or a rewrite only on the person's own words in this session, never
-  while a goal or grant is armed. Before committing what a delivery wrote, run `bin/door.py
-  --check commit --project <project-root> --slug <slug> --file <path>...`; a first line `refuses`
-  stops the commit.
+  under an armed grant or the person's own words in this session.** At its last step a route
+  skill commits the roots it held clean before its first write, `git add -- <roots> && git commit
+  -m "<skill> <slug>: <step>" -- <roots>`, and stops on a root holding a change it did not make.
+  Any other commit is authorized by a grant whose `bin/grant.py --commit` accepts its paths, or by
+  a commit word, a go-ahead that names the next step or an ask `bin/ask.py` recorded — never by a
+  summary of an earlier context: a route resumed after a compaction reads its authorization from
+  the armed grant or from what `bin/ask.py --read` prints. Record the person's words with
+  `bin/ask.py --record <project-root> --text-file -` in the turn they are given, whole. Every
+  commit is pathspec-scoped, one per invocation, under a message naming the skill and the slug, or
+  `siegard <slug>: <step>` for a step between route skills, and never `git add -A`; a push, a
+  branch, a stash or a rewrite only on the person's own words in this session, never while a grant
+  is armed. Before committing what a delivery wrote, run `bin/door.py --check commit --project
+  <project-root> --slug <slug> --file <path>...`; a first line `refuses` stops the commit.
 - **Never hand-write or hand-edit `plan.json`, `delivery.json`, `siegard-trace.json` or
   `siegard.json`.** Change the nodes and rerun `bin/plan.py` or `bin/deliver.py`. The trace is
   written only by `bin/trace.py`; the project file only by `/siegard-config`.
@@ -63,11 +61,12 @@ the one that applies; never restate it from memory.
   words, never the framework's terms. «A recommendation names the door, the criterion, the
   deciding fact and the reversing fact; without all four, none is named» (SPEC-006 R2). An option
   its own entry point refuses, or that breaks a rule, is said excluded, and the one that remains
-  is recommended: before handing `/analyse`, `/implement-task`, `/plan-work`, `/review-change`,
-  `/deliver-scope` or `/reconcile` as an option, run `bin/door.py --check <skill> --project
+  is recommended: before handing `/analyse`, `/implement-task`, `/plan-work`, `/review-change` or
+  `/reconcile` as an option, run `bin/door.py --check <skill> --project
   <project-root>` with the inputs the option carries — a first line `refuses` excludes it, its
   `refused:` line the fact named beside it, and a `not decided:` line is never read as accepted.
-  Where the person's own message says to proceed and one option remains, take it, and write
+  In the session a grant is bound to, the plugin's `Stop` hook answers the stop; in any other,
+  where the person's own message says to proceed and one option remains, take it, and write
   `decided: <door> — <criterion> — <deciding fact>` in the run's orchestration log, or else in the
   next commit's body. Where nothing excludes one and the choice is of cost or of reading the ask,
   recommend by judgment and say it is one: the option that keeps this framework's route, then the
@@ -84,9 +83,8 @@ the one that applies; never restate it from memory.
   what `--render` prints. A status or next-step answer runs `/siegard-status`; a design
   conversation is kind `report`.
 - **The framework's version is the one the first line of these rules states.**
-- **Only the person arms or ends a goal or a grant.** Never run `grant.py --arm` outside
-  `/siegard-grant`; never run `goal.py --arm` outside `/siegard-goal --arm`, and never run
-  `goal.py --disarm` unasked.
+- **Only the person arms or ends a grant.** Never run `grant.py --arm` or `--disarm` outside
+  `/siegard-grant`.
 - **Text for another project's session is relayed, never pasted.** Write it with `bin/relay.py
   --to <sibling-project-root> --from <project-root> --text-file -` and hand the person the
   `confirm:` line it prints; never write into the sibling's repository. A session handed a
@@ -94,8 +92,8 @@ the one that applies; never restate it from memory.
 
 ## Which route a change takes
 
-Five routes. Which one a change takes is the person's, or a grant's they armed holding `routes`
-for `/analyse` or `/plan-work`: recommended with its reason and never chosen silently. **Invoke the
+Five routes. Which one a change takes is the person's, or a grant's they armed whose doors hold
+`/analyse` or `/plan-work`: recommended with its reason and never chosen silently. **Invoke the
 entry point by name rather than doing its work ad hoc**: the entry point is the route, and the
 fifth names none.
 

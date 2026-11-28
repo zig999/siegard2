@@ -1,4 +1,4 @@
-> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [A especificação (`/analyse`)](05-a-especificacao.md) · Próximo: [Entrega (`/implement-task`, `/deliver-scope`)](07-entrega.md)
+> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [A especificação (`/analyse`)](05-a-especificacao.md) · Próximo: [Entrega (`/implement-task` e a execução sob um grant)](07-entrega.md)
 
 ## 6. Planejamento (`/plan-work`)
 
@@ -203,7 +203,7 @@ escritos no mesmo contexto (concordando inclusive no erro), e o trace ficaria co
 não existe mais.
 **Como funciona.** A pessoa nomeia o comportamento errado e o arquivo onde ele está. A skill:
 (1) grava no intake só o que a pessoa disse — o comportamento, a reprodução e o arquivo — nunca uma
-descrição do código (sob um goal cuja política de findings nomeou o finding de antemão, o intake
+descrição do código (sob um grant com a política `--correct contradicts`, que nomeia o finding de antemão, o intake
 leva o nó que o finding nomeia, o arquivo e o caminho do registro de revisão); (2) usa
 `trace.py --encodes` sobre o arquivo para saber a quais nós ele responde — um arquivo que o trace
 não conhece é uma parada — e fecha esse conjunto como o passo 1; (3) escreve a tarefa, com
@@ -215,7 +215,7 @@ reabriria todas as tarefas dele). A tarefa segue para o `/implement-task` como q
 ### Incremento de fato decidido (decided-fact increment)
 **O que é.** O modo para um fato que fez uma **entrega** parar: o implementador encontrou um fato
 que nenhum nó afirma, e o relatório do `/implement-task` entregou duas portas — esta e um
-`/analyse` (§7). A escolha entre elas é da pessoa; o `/deliver-scope` toma esta.
+`/analyse` (§7). A escolha entre elas é da pessoa; numa execução sob um grant, a continuação toma esta.
 **Como funciona.** Não há levantamento nem decomposição (a tarefa já existe). O intake guarda o
 fato tal como a parada o citou e a identidade da tarefa. O fato é resolvido como no passo 4: grep
 primeiro (se um nó já o afirma, basta o re-bind); senão, um `unstated-fact-decider` às cegas,
@@ -314,4 +314,4 @@ pressupõe existe na árvore ou é produzido por alguma tarefa. Saída `0` = ín
 `--check`, atual); `1` = problemas, ou `plan.json` desatualizado; `2` = não pôde rodar.
 
 ---
-> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [A especificação (`/analyse`)](05-a-especificacao.md) · Próximo: [Entrega (`/implement-task`, `/deliver-scope`)](07-entrega.md)
+> [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [A especificação (`/analyse`)](05-a-especificacao.md) · Próximo: [Entrega (`/implement-task` e a execução sob um grant)](07-entrega.md)

@@ -375,12 +375,14 @@ def test_a_state_question_is_sent_to_disk_by_the_listing_and_the_version_by_the_
 
 
 def test_the_rules_bound_the_session_s_own_commits():
-    """The skills refuse to commit and the spawned contexts never do; the session that commits
-    after a skill returns was named by nothing. The rule binds it to the person's own words in
-    this session, to what the skill wrote, and to a pathspec — and says a summary of an earlier
+    """A route skill commits what its own invocation wrote and the spawned contexts never commit;
+    any other commit a session makes was named by nothing. The rule binds it to an armed grant or
+    the person's own words in this session, and to a pathspec — and says a summary of an earlier
     context is never the authorization."""
     rules = CONSUMER_RULES.read_text(encoding="utf-8")
     assert ("A route skill commits what its own invocation wrote; a session commits anything "
-            "else only under the person's own words in this session") in " ".join(rules.split())
+            "else only under an armed grant or the person's own words in this session"
+            ) in " ".join(rules.split())
+    assert "a grant whose `bin/grant.py --commit` accepts its paths" in " ".join(rules.split())
     assert "never by a summary of an earlier context" in " ".join(rules.split())
     assert "never `git add -A`" in " ".join(rules.split())

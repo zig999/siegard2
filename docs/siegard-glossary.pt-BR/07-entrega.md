@@ -1,6 +1,6 @@
 > [← Glossário](../siegard-glossary.pt-BR.md) · Anterior: [Planejamento (`/plan-work`)](06-planejamento.md) · Próximo: [Revisão (`/review-change`)](08-revisao.md)
 
-## 7. Entrega (`/implement-task`, `/deliver-scope`)
+## 7. Entrega (`/implement-task` e a execução sob um grant)
 
 ### `/implement-task`
 **O que é.** A skill que entrega **uma tarefa**: escreve o código e os testes por dois agentes
@@ -95,7 +95,7 @@ travou nunca é retomado: dispara-se outro, dizendo o que a tentativa anterior d
   árvore sob o target não mudou e mesmo assim falha, ou o conserto está só em arquivos que nenhum
   registro desta tarefa nomeia —, é uma parada própria, nunca uma nova tentativa: nenhum registro é
   gravado, e a porta é o `/plan-work` sobre o slug (incremento corretivo ou comum, à escolha da
-  pessoa). O `/deliver-scope` registra isto como `outside-task`.
+  pessoa). Uma execução sob um grant registra isto como `outside-task`.
 
 ### Suíte vermelha e suas causas
 Uma suíte vermelha é parada até que uma saída se aplique, e a saída é **diagnosticada**, nunca
@@ -135,15 +135,15 @@ sobre uma tarefa que ainda carrega a nota.
 - **Por um silêncio** (a especificação não afirma um fato de que o trabalho precisa): nenhum
   registro, e duas portas — `/analyse`, com o fato como pergunta para o material da pessoa, e o
   incremento de fato decidido do `/plan-work` (§6), em que o fato é decidido às cegas. A escolha é
-  da pessoa; o `/deliver-scope` toma a segunda.
+  da pessoa; numa execução sob um grant, a continuação toma a segunda.
 - **Porque já está feito** (já atendido, *already met*): se o implementador encontra todos os
   critérios já atendidos por código que a árvore tem, ele não escreve nada e devolve o mapeamento
   com `stands` sobre os arquivos que contêm o fato. A entrega segue como a de uma tarefa com
   `stands` (abaixo), com a nota `Found met by source the tree holds; no source written.`. Se o
   trace não liga esses arquivos aos nós, o escritor recusa o registro com uma linha `door:` — um
   `/reconcile` (de adoção, ou comum quando um vínculo mudou), slug `<epic>-<slug>-stands` —, que é
-  a única porta, recomendada como derivada. O `/deliver-scope` registra essa parada como
-  `already-met` quando não toma a porta ele mesmo.
+  a única porta, recomendada como derivada. Uma execução sob um grant registra essa parada como
+  `already-met` quando não toma a porta.
 - Numa re-entrega cujos próprios arquivos da tarefa já contêm o fato, não há `stands`: o registro
   é reescrito sobre esses arquivos.
 
@@ -156,7 +156,7 @@ A pasta `delivery/<slug>/` contém três tipos de registro, todos markdown com f
 | **proof** (prova) | `proof/<epic>/<task>.md` | `/implement-task`, via `deliver.py --write-proof` | cada teste, o que prova e o que o faria falhar |
 | **review** (revisão) | `review/<name>.md` | `/review-change` | os passes que rodaram, os findings, a cobertura (§8) |
 
-Ao lado deles: `run/` (as execuções capturadas), `orchestration.md` (o log do `/deliver-scope`) e
+Ao lado deles: `run/` (as execuções capturadas), `orchestration.md` (o log de uma execução sob um grant) e
 o `delivery.json` derivado.
 O caminho **é** a identidade: o registro de implementação da tarefa `task/abertura/registrar-caso`
 é `implementation/abertura/registrar-caso.md`. Nenhum campo diz a qual tarefa ele responde.
@@ -381,74 +381,81 @@ exemplo, um schema de banco de testes próprio). Depois do merge, `delivery.json
 os arquivos pressupostos que o git ignora e que um worktree novo não traria (um `.env`, por
 exemplo).
 
-### `/deliver-scope` e `orchestration.md`
-**O que é.** A skill que leva um escopo **de ponta a ponta**: plano, cada tarefa, revisão, uma
-rodada de prova e a medição. Ela não julga nada: cada julgamento é da skill que o detém, invocada
-inteira. O que ela acrescenta é tomar as portas que os relatórios já entregam e os commits entre
-elas.
-**Autorização.** Só roda quando a mensagem da própria pessoa pede a rota inteira (citada
-literalmente), ou quando um goal condition que a pessoa armou nomeia esta skill (§12). Uma
-intenção deduzida é parada. Depois de uma compactação, a autorização é relida com `ask.py --read`,
-nunca de um resumo.
-**Entradas.** O pedido, a raiz do projeto, o target, o slug e o **alcance**: o plano inteiro, a
-menos que o pedido nomeie um épico ou tarefas de um plano vivo (aí vão junto todas as dependências
-sem registro). Um slug com plano vivo é uma **retomada**: continua do conjunto entregável como
-está.
-**Antes de tudo.** A especificação precisa passar no `spec.py` e estar **commitada** (uma
-especificação não commitada é uma que ninguém revisou); a árvore precisa estar limpa nas raízes, no
-`siegard-trace.json` e em `siegard-reconcile/`; o commit é feito onde `HEAD` já aponta.
-**Os passos:**
-1. **plan** — `/plan-work` com o pedido como escopo (pulado quando o pedido nomeia um alcance, ou
-   numa retomada em que o plano já responde ao pedido).
-2. O `/plan-work` commita o plano ele mesmo; a skill registra a linha no log.
-3. **deliver** — enquanto o conjunto entregável (`deliver.py --outstanding`, rodado de novo antes
-   de cada entrega) não estiver vazio: `/implement-task` sobre uma tarefa dele. Cada entrega
-   commita os próprios registros.
-4. **review** — com o conjunto vazio, `/review-change` sobre todas as tarefas entregues, com o nome
-   igual ao slug, ou `<slug>-<N>` com o menor N a partir de 2 que deixe livres `review/<nome>.md`,
+### A execução sob um grant e `orchestration.md`
+**O que é.** Levar um escopo **de ponta a ponta** — plano, cada tarefa, revisão, uma rodada de
+prova, a reconciliação e o fechamento no fim do escopo, a medição — não é uma skill: é a sessão em
+que a pessoa armou um grant (§12) seguindo sozinha. Nada ali julga: cada julgamento é da skill que
+o detém, invocada inteira. O que a continuação acrescenta é tomar, a cada parada, o próximo passo
+que o disco diz, e os commits entre as skills.
+**Autorização.** O grant, armado só pela pessoa com `/siegard-grant`, e o pedido que ela faz em
+seguida, na mesma sessão, gravado literalmente pelo `ask.py --record`. Depois de uma compactação, a
+autorização é o grant lido do disco, nunca um resumo. Sem grant, todo próximo passo é da pessoa:
+cada skill para e entrega as portas.
+**O alcance.** O plano inteiro da iniciativa, ou o `epic/` ou `task/` que o pedido gravado nomeia
+como palavra inteira (aí vão junto todas as dependências sem registro). Um grant que não nomeia
+iniciativa segue sobre a única iniciativa viva cujo slug (ou um `epic/`/`task/` dela) aparece no
+pedido mais recente; com nenhuma ou duas, a parada pede `/siegard-grant --slug`. Um pedido que não
+nomeia rota é roteado para `/analyse` ou `/plan-work`, se as portas do grant tiverem um dos dois;
+um pedido que afirma um fato que a especificação não tem começa por `/analyse` sobre o pedido
+gravado.
+**O próximo passo.** A cada parada, o hook `Stop` roda `deliver.py --next <project-root> --slug
+<slug>`, que lê **só do disco e do git** (e não escreve nada) o único passo seguinte:
+1. **run** — a linha `run:` que abre o log da execução, commitada sozinha;
+2. **plan** — `/plan-work` com o pedido como escopo, quando a iniciativa não tem plano; ou o
+   re-bind das tarefas cujos nós se moveram;
+3. **deliver** — `/implement-task` sobre a primeira tarefa entregável, na ordem de id do plano,
+   enquanto houver uma. Cada entrega commita os próprios registros. Um commit
+   `<skill> <slug>: wip <task>` depois dos registros de uma tarefa é a parada dela: o próximo passo
+   é a parada, nunca a mesma entrega de novo;
+4. **review** — `/review-change` sobre as tarefas entregues nesta execução, com o nome igual ao
+   slug, ou `<slug>-<N>` com o menor N a partir de 2 que deixe livres `review/<nome>.md`,
    `run/<nome>`, `siegard-reconcile/<nome>.md` e `siegard-reconcile/<nome>.returns/`. Os findings
-   são repassados inteiros, abertos pelas contagens, e nunca tratados aqui.
-5. **prove** — uma vez por execução: para cada certificação recusada com `remainder: testable`
-   sobre um nó que uma tarefa desta execução implementa, uma re-entrega só de prova (uma por vez,
-   cada uma commitada como `deliver-scope <slug>: prove <task>`), e depois mais uma revisão.
-6. **measure** — `telemetry.py --probe` e depois `telemetry.py` sobre o período da execução, e o
-   commit da raiz de telemetria (`deliver-scope <slug>: measure`). Roda **sempre**, inclusive
-   depois de uma parada: o custo de uma execução se perde quando as transcrições somem. Uma sonda
-   que não consegue ler vira uma linha no relatório, nunca uma parada.
+   são repassados inteiros e nunca tratados aqui (salvo a política `--correct contradicts`);
+5. **prove** — uma vez: para cada certificação recusada com `remainder: testable`, uma re-entrega
+   só de prova, e depois mais uma revisão;
+6. **reconcile** — no fim do escopo, o `/reconcile` dos arquivos da própria iniciativa que ficaram
+   desatualizados;
+7. **measure** — `telemetry.py` sobre o período da execução e o commit da raiz de telemetria
+   (`siegard <slug>: measure`). Roda **sempre**, inclusive depois de uma parada;
+8. **closing** — `/plan-work` de fechamento, quando o grant tem `close` e `plan-work` nas portas;
+9. o **fim**: nada mais a tomar.
 
-**Regras.** "Cole, nunca componha": cada invocação é a que o relatório anterior entregou, com só os
-espaços em aberto preenchidos. Toda decisão de roteamento é a resposta de um script. A skill nunca
-invoca `/analyse`, com uma exceção: sob um goal cuja condição pede para especificar um objetivo em
-prosa, uma vez, antes do plano. Um fato não declarado no meio da rota vai para o incremento de fato
-decidido do `/plan-work`. Sob um goal cuja política de findings nomeia um `kind`, cada finding de
-conformidade desse tipo vira um incremento corretivo sobre o arquivo que ele nomeia, entregue e
-revisado na mesma execução, uma vez — a única invocação que a skill compõe, e só a partir do
-registro de revisão.
-**Commits.** Cada skill invocada commita o que escreveu, com o próprio nome. O `/deliver-scope`
-commita só o que é dele, sempre por pathspec, com mensagem `deliver-scope <slug>: <passo>`: o log
-(sozinho, `deliver-scope <slug>: log`, antes de cada invocação, para a próxima skill achar as
-raízes limpas), a medição, as execuções de uma entrega parada que ele precise levar
-(`deliver-scope <slug>: runs <task>`). Nunca cria branch, faz push, stash ou reescreve histórico.
-**Portas que ela toma.** O pedido é o "pode seguir": a skill toma sozinha uma porta que o relatório
-recomendou como **derivada** (§12, "O handoff"), cuja skill seja `/plan-work`, `/implement-task`,
-`/review-change` ou `/reconcile`, que `door.py --check` aceite e que nenhuma linha `decided:` desta
-execução já tenha tomado sobre a mesma tarefa — por exemplo, o `/reconcile` de uma tarefa já
-atendida, o `/plan-work` de um re-bind ou o incremento de fato decidido. Uma porta **julgada** só é
-tomada sob um grant armado pela pessoa (`grant.py --decide`, e o agente `door-decider` às cegas;
-§12–13). As três questões reservadas — contradição, duas leituras de uma mesma evidência, o valor
-de um finding — nunca são tomadas.
-**Log.** `orchestration.md` na raiz de entrega da iniciativa (`<delivery_root>/<slug>/`): uma
-linha por passo, com o que foi invocado, o commit e o resultado, além das decisões da própria
-execução (slug derivado, target decidido). Linhas com forma fixa:
-- `decided: <porta> — <critério> — <fato que decide>` — cada porta tomada;
+Uma porta *derived* (§12, "O handoff") é tomada; uma *judged* vai ao agente `door-decider`, às
+cegas, dentro do orçamento, lendo só o critério da pessoa (§12–13); a mesma porta sobre a mesma
+tarefa, no mesmo modo (`deliver`, `proof-only` ou `corrective`), é tomada uma vez por execução. Um
+passo que não é porta — a linha `run:`, uma linha `stop:`, o commit `siegard <slug>: <passo>`, a
+medição — é entregue como o comando pronto e não gasta orçamento. As três questões reservadas —
+contradição, duas leituras de uma mesma evidência, o valor de um finding sem política — nunca são
+tomadas. Sob um grant com `--correct contradicts`, cada finding `contradicts` de uma revisão da
+execução vira um incremento corretivo sobre o arquivo que ele nomeia, entregue e revisado na mesma
+execução, uma vez.
+**Quando a sessão para.** Quando o `--next` responde o fim do escopo; quando o log termina numa
+linha de stop com classe (abaixo); quando a porta é uma que o grant não tem, uma *judged* encontra
+o orçamento gasto, ou a porta já foi tomada nesta execução; e quando a mesma resposta vem pela
+quarta vez seguida sem nada mudado, o que **pausa** a continuação até a próxima mensagem da pessoa.
+Uma parada de outra sessão do mesmo projeto é respondida como sem grant.
+**Commits.** Cada skill invocada commita o que escreveu, com o próprio nome. Os passos entre as
+skills de rota commitam sob qualquer grant com portas, sempre por pathspec, com mensagem
+`siegard <slug>: <passo>`: o log (sozinho, `siegard <slug>: log`), a prova, a medição. Nunca se
+cria branch, faz push, stash ou reescreve histórico: com um grant armado, um hook recusa.
+**Log.** `orchestration.md` na raiz de entrega da iniciativa (`<delivery_root>/<slug>/`), escrito
+linha a linha por `deliver.py --log`, que recusa uma linha fora da forma: uma linha por passo, com
+o que foi invocado, o commit e o resultado. Linhas com forma fixa:
+- `run: <pedido>` — a abertura de uma execução;
+- `decided: <porta> — <critério> — <fato que decide>` — cada porta tomada; a que um grant tomou
+  termina em `(grant sha256 <digest>)`, e o orçamento conta essas;
 - `recommended: <porta> — <critério> — <fato que decide>` — a recomendação do relatório que parou a
   execução, copiada dele;
 - `stop: <classe> — <fato>` — a última linha de uma execução que parou. Nada é anexado depois dela
   (o commit da medição a leva). Uma retomada anexa depois dela, sem apagá-la.
 
+Um log escrito antes da 6.0.0 com commits `deliver-scope <slug>:` continua como história e é lido
+como tal.
+
 Depois de uma parada, a execução não commita mais nada além da medição: a raiz de telemetria, o
 log com a linha de stop e as execuções da iniciativa que terminaram `passed`.
-**Classes de parada.** A classe vai em backticks no log e é de onde um goal lê o estado B:
+**Classes de parada.** A classe vai em backticks no log e é de onde o estado de conclusão
+(`state B`) é lido:
 
 | Classe | Quando |
 |---|---|
@@ -463,21 +470,19 @@ log com a linha de stop e as execuções da iniciativa que terminaram `passed`.
 | `specification` | especificação que não passa no portão |
 | `contradiction` | um fato que o incremento de fato decidido devolve como contradito |
 | `stands` | um `stands` planejado que o escritor recusa de novo depois da reconciliação |
-| `analyse` | sob goal que pede especificar, uma parada do `/analyse` diferente de "nada a especificar" |
+| `analyse` | uma parada do `/analyse` tomado sob um grant, exceto sobre material que não afirma fato, ou que nomeia nós e não muda nenhum |
 | `outside-task` | vermelho que nenhuma mudança nos arquivos da tarefa resolve |
 | `already-met` | tarefa já atendida que o escritor recusa de novo, ou cuja porta `door.py --check` recusa |
 | `unclassified` | qualquer outra parada; o fato são as palavras do próprio relatório |
 
-**Relatório.** Pelo `handoff.py` (§12): onde `HEAD` estava, todos os commits e o intervalo de
-`git log`, as entradas decididas, cada passo com o resultado, as linhas do `--outstanding` sobre
-standard, os findings e as discordâncias (`contested`) repassados inteiros, os nós decididos por
-teste, o relatório de telemetria, o que encerrou a execução com as portas do relatório que parou e
-o que a skill nunca fez. "Um finding não para nada": só para o que um arquivo de skill nomeia como
-parada.
+**Relatório.** Cada skill invocada entrega o próprio relatório pelo `handoff.py` (§12). No fim do
+escopo, o `handoff.py --prepare --scope-end` prepara o relatório da execução (`scope-end`), que o
+grant responde como numa parada (a reconciliação e o fechamento do fim do escopo). "Um finding não
+para nada": só para o que um arquivo de skill nomeia como parada.
 
 ```mermaid
 flowchart TB
-    n0["gate"] --> n1["plan"] --> n2["deliver<br/>(por tarefa; cada skill commita)"]:::loop --> n3["review"] --> n4["prove → review<br/>(uma vez)"]:::loop --> n5["measure → commit"] --> n6["report"] --> n7["stop"]
+    n0["run"] --> n1["plan"] --> n2["deliver<br/>(por tarefa; cada skill commita)"]:::loop --> n3["review"] --> n4["prove → review<br/>(uma vez)"]:::loop --> n5["reconcile<br/>(fim do escopo)"] --> n6["measure → commit"] --> n7["closing<br/>(com close)"] --> n8["fim"]
     classDef loop stroke-dasharray: 5 3
 ```
 
@@ -488,6 +493,9 @@ deliver.py <delivery-root> <work-root> <target-source-root> [<spec-root>]  # val
 deliver.py --check ...                                    # valida e compara; não escreve
 deliver.py [--check] --review <nome> ...                  # o mesmo, segurando a revisão em escrita a todos os arquivos e critérios das suas tarefas
 deliver.py --outstanding ... [--scope <id>]...            # o que falta, e por quê
+deliver.py --next <project-root> --slug <slug> [--target <key>] [--ask <file>] [--since <commit>]
+                                                          # o único próximo passo da iniciativa, em JSON; não escreve
+deliver.py --log <project-root> --slug <slug> --line <texto>   # acrescenta uma linha ao orchestration.md; recusa forma ou classe inválida
 deliver.py --node <file> <delivery-root>                  # valida um registro
 deliver.py --write-implementation ... | --write-proof ... # grava um registro a partir da resposta do produtor
 deliver.py --standard <file> [--against DIR] [--specification DIR]   # valida um standard; imprime as linhas de fase

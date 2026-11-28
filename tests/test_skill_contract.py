@@ -34,8 +34,6 @@ SKILLS = {
                "delegates": []},
     "siegard-config": {"contract": "schemas/project.json", "validator": "bin/project.py",
                        "delegates": []},
-    "deliver-scope": {"contract": "schemas/plan.json", "validator": "bin/deliver.py",
-                      "delegates": ["door-decider"]},
     "plan-work": {"contract": "schemas/plan-node.json", "validator": "bin/plan.py",
                   "delegates": ["codebase-surveyor", "backlog-decomposer",
                                 "execution-contract-binder", "unstated-fact-decider"]},
@@ -51,10 +49,8 @@ SKILLS = {
                        "delegates": []},
     "siegard-progress": {"contract": "schemas/plan.json", "validator": "bin/deliver.py",
                          "delegates": []},
-    "siegard-goal": {"contract": "schemas/plan.json", "validator": "bin/goal.py",
-                     "delegates": []},
     "siegard-grant": {"contract": "schemas/grant.json", "validator": "bin/grant.py",
-                      "delegates": []},
+                      "delegates": ["door-decider"]},
     "siegard-archive": {"contract": "schemas/plan.json", "validator": "bin/archive.py",
                         "delegates": []},
     "siegard-standard": {"contract": "schemas/standard.json", "validator": "bin/deliver.py",
@@ -107,13 +103,8 @@ def skill_schema():
 
 MODEL_MAY_REACH = {
     "analyse": True,
-    # Reachable because its gate is inside it, the same way the corrective increment's is: the
-    # ask must be the human's own words stating the whole route, quoted verbatim, and an intent
-    # inferred from anything less is the skill's own stop. Closing it would only stop the
-    # routing — a standing automation the human armed could then never reach the route at all.
-    "deliver-scope": True,
-    # The same gate as /deliver-scope's, over the adoption route: the ask is the human's own
-    # words end to end, quoted verbatim, and this skill's stop otherwise.
+    # Reachable because its gate is inside it: the ask is the human's own words end to end,
+    # quoted verbatim, and this skill's stop otherwise.
     "adopt-scope": True,
     "plan-work": True,
     "implement-task": True,
@@ -135,11 +126,6 @@ MODEL_MAY_REACH = {
     # extra input (the initiative) is inferred exactly as /siegard-status infers the project
     # root — named when ambiguous, never asserted by the session.
     "siegard-progress": True,
-    # Closed: the scope, the objective and the word to arm are the person's own, and a session
-    # that invoked it would hand the skill an objective in the session's words — a paraphrase is
-    # an ask nobody made — and could write `--arm` itself. Closed, every argument is typed by the
-    # person, and `--arm` as the first one is a word no session reads into a message (SPEC-008 R6).
-    "siegard-goal": False,
     # Removal is the one act whose want only the human can state — the same criterion that
     # closes /siegard-config: a session that "tidied up" on its own would be deciding an input
     # that was never its to assert.
@@ -489,7 +475,7 @@ def test_the_session_rules_name_the_route_when_every_option_is_excluded():
     assert "(SPEC-006 R6)" in text
 
 
-PROCEEDING = ("review-change", "check-source", "deliver-scope")
+PROCEEDING = ("review-change", "check-source")
 
 
 @pytest.mark.parametrize("skill", PROCEEDING)
@@ -629,21 +615,11 @@ def test_a_closure_under_a_grant_asks_the_gate_and_persists_the_words_whole():
     assert gate < closing.index("**Write `closure.md`**"), "the gate is asked after the marker"
     assert "grant.py --read <project-root>" in closing
     assert "grant.py --commit <project-root> --file <path>..." in closing
-    assert ("«A first line `refuses` stops the commit unless the person's own words in the session "
-            "name that commit» (SPEC-011 R7)") in " ".join(closing.split())
+    assert ("«a first line `refuses` stops it unless the person's own words in the session name it» "
+            "(SPEC-011 R7)") in " ".join(closing.split())
     assert "ask.py --read <project-root> --path <the grant's words path> --sha256" in closing
     assert "(SPEC-011 R11)" in closing and "(SPEC-011 R7)" in closing
     assert "never a summary the session writes" in closing
-
-
-def test_the_testable_remainder_step_states_its_re_deliveries_are_inside_the_ask():
-    """A route that stopped at step 5 because its re-deliveries would write tests "beyond the
-    changes the person authorized" read the step without its reference: the step's own line says
-    the re-deliveries are inside the ask, where the decision to take them is made."""
-    skill = unwrapped(skill_text("deliver-scope"))
-    step = skill[skill.index("### 5. Close what the review left testable"):
-                 skill.index("### 6. Measure")]
-    assert "a proof-only re-delivery per task, inside the ask," in unwrapped(step)
 
 
 def unwrapped(text: str) -> str:
@@ -700,8 +676,8 @@ def test_every_line_of_material_given_as_a_file_is_owed_a_ledger_entry():
 
 
 def test_the_ledger_is_committed_while_in_use_and_removed_by_the_commit_that_closes_it():
-    """SPEC-001 R16 and SPEC-008 R10: the open lines a later increment answers live only in the
-    ledger, and a goal's state reads an untracked ledger as a tree that is not clean — so while a
+    """SPEC-001 R16: the open lines a later increment answers live only in the ledger, and a
+    route's state reads an untracked ledger as a tree that is not clean — so while a
     line is open, or an adoption still reads it, the commit that takes the specification takes the
     ledger. Once nothing reads it again, the commit that closed it removes it, its message carrying
     `--ledger`'s output; the handoff then names no ledger, because `--prepare` refuses a path that
@@ -725,11 +701,6 @@ def test_the_ledger_is_committed_while_in_use_and_removed_by_the_commit_that_clo
     assert ("delete the ledger, then name its path beside the specification root only where "
             "`git ls-files` lists it") in reference
     assert "Never leave the ledger untracked" in reference
-    assert "references/goal.md" in skill_text("deliver-scope")
-    deliver = unwrapped(skill_corpus("deliver-scope"))
-    assert ("That commit takes the ledger the analysis answered beside the objective with it while a "
-            "line of it is open, and its removal once none is") in deliver
-    assert "commit the specification root alone" not in deliver
 
 
 def test_the_adoption_that_reads_a_ledger_removes_it_in_its_commit():
@@ -836,9 +807,6 @@ def test_a_red_the_tasks_own_files_cannot_answer_ends_the_run_without_a_retry():
            "never a retry.**" in skill
     assert "`git status --porcelain -- <target-source-root>` printing nothing" in skill
     assert "logs it as `outside-task`" in skill and "logs this stop as `already-met`" in skill
-    stops = reference_text("deliver-scope", "stops")
-    outside = stops.split("— `already-met`", 1)[0].rsplit("- a red no change", 1)[1]
-    assert "never trying the same delivery again" in outside and "`outside-task`" in outside
     agent = " ".join((REPO / "src/claude/agents/task-implementer.md")
                      .read_text(encoding="utf-8").split())
     assert "the fix a red run asks for lies only in files this task's records do not name" in agent
@@ -879,9 +847,6 @@ def test_a_build_red_only_a_test_can_answer_goes_to_the_test_author_before_the_r
                            .read_text(encoding="utf-8").split())
     assert "A red whose fix lies only in tests is not that" in implementer
     assert "keep the source you wrote" in implementer
-    assert "references/stops.md" in skill_text("deliver-scope")
-    orchestrator = reference_text("deliver-scope", "stops")
-    assert "A fix that lies only in tests the target declares is not this stop" in orchestrator
 
 
 def test_a_red_build_hands_the_test_author_the_implementers_final_reply_not_its_transcript():
@@ -913,28 +878,24 @@ def test_a_review_is_validated_as_the_review_being_written():
     assert "SPEC-004 R22" in skill
 
 
-def test_deliver_scope_names_every_review_it_invokes():
-    """A review name already taken stops `/review-change` invoked bare; the orchestrator names
-    its reviews by one rule — the slug, or the least free `-N` — so no run improvises a suffix
-    and none stops on a name nobody had a reason to choose."""
-    skill = unwrapped(skill_text("deliver-scope"))
-    assert "`<slug>-<N>` for the least `N` from 2 that frees all four" in skill
-    assert "references/prove.md" in skill
-    assert "named by step 4's rule" in reference_text("deliver-scope", "prove")
+def test_a_review_s_name_is_the_person_s_or_the_next_step_s():
+    """A review name already taken stops `/review-change` invoked bare; under a grant the name is
+    the one `deliver.py --next` prints by its rule (SPEC-011 R17), and the review skill says so."""
     review = " ".join((REPO / "src/claude/skills/review-change/SKILL.md")
                       .read_text(encoding="utf-8").split())
-    assert "or by `/deliver-scope` under the rule its own file states" in review
+    assert "Named by the person, or by `deliver.py --next` under a grant" in review
+    assert "`/deliver-scope`" not in review
 
 
-COMMITTERS = {"deliver-scope", "adopt-scope"}
+COMMITTERS = {"adopt-scope"}
 NEVER = re.compile(r"^## What (?:you|this) never do(?:es)?\n(.*?)(?=^## |\Z)", re.S | re.M)
 
 
 @pytest.mark.parametrize("path", sorted((REPO / "src/claude/skills").glob("*/SKILL.md")),
                          ids=lambda p: p.parent.name)
 def test_every_skill_but_the_two_committers_states_it_never_commits(path):
-    """Only `/deliver-scope` and `/adopt-scope` commit; every other skill's refusal stands in its
-    own never-list, or its tools hold no shell that could run git."""
+    """`/adopt-scope` commits one step at a time; every other skill states in its own never-list
+    what it never commits, or its tools hold no shell that could run git."""
     if path.parent.name in COMMITTERS:
         return
     text = path.read_text(encoding="utf-8")
@@ -1028,9 +989,6 @@ def test_a_red_on_the_deliverys_own_test_is_rewritten_once_by_the_test_author():
         encoding="utf-8").split())
     assert "**an adopted test, or a red test of your own**" in author
     assert "or a test of this proof the suite ran red and the diagnosis reads as `test`" in author
-    stops = " ".join(reference_text("deliver-scope", "stops").split())
-    assert ("a test of this delivery's own proof still red after the test-author's one rewrite, or "
-            "left under `contested` — `producers`") in stops
 
 
 def test_a_code_red_on_a_proof_only_tests_goes_on_as_the_tasks_re_delivery():
@@ -1074,9 +1032,6 @@ def test_a_code_red_on_a_proof_only_tests_goes_on_as_the_tasks_re_delivery():
     assert ("except, under a red to answer, a file no declared test pattern matches that holds "
             "the fact of the node it names") in implementer
     assert "the target's `tests` line `project.py` printed" in block
-    prove = " ".join(reference_text("deliver-scope", "prove").split())
-    assert ("went on inside `/implement-task`: «the same invocation goes on as the task's "
-            "re-delivery, once» (SPEC-004 R32)") in prove
 
 
 def test_only_the_tasks_own_bindings_decide_whether_an_implementation_stands():
@@ -1138,7 +1093,6 @@ CITING_FILES = sorted([*(REPO / "src/claude/skills/analyse").rglob("*.md"),
                        *(REPO / "src/claude/skills/implement-task").rglob("*.md"),
                        *(REPO / "src/claude/skills/review-change").rglob("*.md"),
                        *(REPO / "src/claude/skills/reconcile").rglob("*.md"),
-                       *(REPO / "src/claude/skills/deliver-scope").rglob("*.md"),
                        *(REPO / "src/claude/agents" / f"{name}.md" for name in
                          ("task-implementer", "test-author", "failure-diagnostician",
                           "coverage-auditor", "specification-conformance-reviewer",
@@ -1171,7 +1125,7 @@ def root_input_skills() -> list[str]:
 
 def test_the_skills_that_take_a_project_root_are_found():
     """The guard below needs subjects: every skill whose inputs list the project root."""
-    assert len(root_input_skills()) >= 15
+    assert len(root_input_skills()) >= 14
 
 
 @pytest.mark.parametrize("name", root_input_skills())
@@ -1193,7 +1147,7 @@ def test_every_project_root_input_states_how_an_unnamed_root_resolves(name):
 # ~5k tokens, which the benchmarks hold as 20,000 characters.
 
 COMPACTION_CUT = 20_000
-SIZED = ("analyse", "implement-task", "plan-work", "review-change", "reconcile", "deliver-scope")
+SIZED = ("analyse", "implement-task", "plan-work", "review-change", "reconcile")
 REFERENCED = sorted(p.parent.name for p in (REPO / "src/claude/skills").glob("*/references"))
 
 
@@ -1224,8 +1178,7 @@ def test_a_reference_over_100_lines_opens_with_its_contents(path):
     assert re.search(r"^## Contents", head, re.M), f"{path.name} runs past 100 lines with no contents"
 
 
-CHECKLISTED = {"implement-task": 9, "plan-work": 6, "review-change": 6, "reconcile": 6,
-               "deliver-scope": 6}
+CHECKLISTED = {"implement-task": 9, "plan-work": 6, "review-change": 6, "reconcile": 6}
 
 
 @pytest.mark.parametrize("skill", sorted(CHECKLISTED))
@@ -1270,26 +1223,6 @@ def test_the_reconcile_skill_survives_a_compaction_whole():
     the checklist naming each reference."""
     assert len(skill_text("reconcile")) <= COMPACTION_CUT, \
         f"reconcile's SKILL.md is {len(skill_text('reconcile'))} characters, past the cut"
-
-
-def test_the_deliver_scope_skill_survives_a_compaction_whole():
-    """At 5.67.0 the cut fell inside "Under a goal" and every later section was lost — what ends
-    the run, the log's stop line and the report's handoff among them; the rewrite keeps SKILL.md
-    inside the 20,000 characters a compaction re-attaches, so a resumed run holds every step, the
-    measure and the handoff, and the checklist naming each reference."""
-    text = skill_text("deliver-scope")
-    assert len(text) <= COMPACTION_CUT, \
-        f"deliver-scope's SKILL.md is {len(text)} characters, past the cut"
-    held = unwrapped(text)
-    for kept in ("handoff.py --prepare --skill deliver-scope", "--save-report",
-                 "handoff.py --render", "(SPEC-006 R10)", "(SPEC-006 R1)",
-                 "telemetry.py --probe <project-root> --since <the instant step 1 began",
-                 "A stop ends the route, never the measure", "references/report.md",
-                 "references/stops.md", "references/goal.md", "references/prove.md"):
-        assert kept in held, f"deliver-scope's SKILL.md lost {kept!r}"
-    report = (REPO / "src/claude/skills/deliver-scope/references/report.md").read_text(
-        encoding="utf-8")
-    assert report.startswith("# The report\n")
 
 
 def test_the_implement_task_skill_survives_a_compaction_whole():
@@ -1440,7 +1373,7 @@ def test_the_second_reading_is_a_checklist_step_never_skipped(skill):
 
 
 def test_the_skills_hand_the_commands_a_session_looked_up_as_invocations_ready_to_paste():
-    """Where a skill names `spec.py --pack`, `telemetry.py` or `door.py --check commit`, it hands
+    """Where a skill names `spec.py --pack`, `telemetry.py --probe` or `door.py --check commit`, it hands
     the invocation with its arguments, and `spec.py --help`'s usage lists `--pack`: sessions read
     a script's --help on the call before each of these when the skill named the command alone."""
     plugin = Path(__file__).resolve().parent.parent / "src" / "claude"
@@ -1448,9 +1381,8 @@ def test_the_skills_hand_the_commands_a_session_looked_up_as_invocations_ready_t
         return " ".join((plugin / rel).read_text(encoding="utf-8").split())
     assert ("bin/spec.py --pack <identity>,<identity>... <specification-root> > <file>"
             in text("skills/plan-work/SKILL.md"))
-    deliver = text("skills/deliver-scope/SKILL.md")
-    assert "bin/telemetry.py --probe <project-root> --since <the instant step 1 began" in deliver
-    assert "bin/telemetry.py <project-root> --since <the same instant>" in deliver
+    assert ("bin/telemetry.py --probe <project-root> --since <since> [--until <until>]"
+            in text("skills/siegard-telemetry/SKILL.md"))
     assert ("door.py --check commit --project <root> --slug <slug> --file <path>..."
             in text("skills/implement-task/references/finish.md"))
     usage = subprocess.run([sys.executable, "-B", str(plugin / "bin" / "spec.py"), "--help"],

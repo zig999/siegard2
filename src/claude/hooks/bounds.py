@@ -5,8 +5,8 @@ The harness runs this on `PreToolUse`, as `hooks/hooks.json` declares: for the B
 the tools that write a file. Two bounds a session's rules state are decidable from the command and
 from disk, so a script holds them rather than a prompt:
 
-«A push, a branch or a history rewrite is never a skill's, a goal's or a grant's. Where a goal or
-a grant is armed through the framework, the plugin's `PreToolUse` hook refuses a shell command
+«A push, a branch or a history rewrite is never a skill's or a grant's. Where a grant is armed
+through the framework, the plugin's `PreToolUse` hook refuses a shell command
 that runs `git push`; creates, renames or deletes a branch; rewrites history — `git rebase`, `git
 commit --amend`, `git reset --hard`, `git filter-branch`, `git filter-repo`; stashes; or stages or
 commits all that is tracked.» (SPEC-010 R8)
@@ -27,9 +27,9 @@ commits all that is tracked.» (SPEC-010 R8)
   `reset --hard`; `filter-branch` and `filter-repo`; `stash` but `list` and `show`; `add` with
   `-A`, `--all`, `-u` or `--update` and no path, or with `.`, `:/` or `*` as its path; `commit`
   with `-a` or `--all`.
-- **When.** Only where a goal armed by `goal.py --arm` or a grant armed by `grant.py --arm` is
-  recorded for the repository the command runs in, read from the record's presence: outside both,
-  the person's own words decide and nothing here reads them.
+- **When.** Only where a grant armed by `grant.py --arm`, of the contract `grant.py` reads, is
+  recorded for the repository the command runs in: outside one, the person's own words decide and
+  nothing here reads them.
 - **Which writes.** A `Write`, an `Edit` or a `MultiEdit` whose path is `siegard-trace.json`
   anywhere in the project, `<work-root>/<initiative>/plan.json`,
   `<delivery-root>/<initiative>/delivery.json`, or under `<delivery-root>/<initiative>/run/`, as
@@ -201,8 +201,8 @@ def act_of(verb: str, rest: list[str]) -> str | None:
 
 
 def armed_state(start: Path) -> str | None:
-    """Which run is armed for the repository the directory is in, read from the records' presence:
-    `a goal`, `a grant`, `a goal and a grant`, or nothing."""
+    """`a grant` where a grant `grant.py` reads is armed for the repository the directory is in,
+    or nothing."""
     sys.path.insert(0, str(HOOKS.parent / "bin"))
     from project import PROJECT_FILE, toplevel_of
     home = toplevel_of(start, timeout=GIT_TIMEOUT_SECONDS)
@@ -210,10 +210,8 @@ def armed_state(start: Path) -> str | None:
         return None
     with contextlib.redirect_stderr(io.StringIO()):
         import goal
-    path = goal.armed_path(home)
-    held = [what for what, file in (("a goal", path), ("a grant", path.with_name("grant.json")))
-            if file.is_file()]
-    return " and ".join(held) or None
+        import grant
+    return "a grant" if grant.live_grant(goal.armed_path(home).parent) is not None else None
 
 
 def start_of(record: dict) -> Path | None:
@@ -241,9 +239,9 @@ def shell_refusal(record: dict) -> str | None:
     if not refused:
         return None
     return (f"Siegard refuses this command: {armed} is armed for this project, and a push, a "
-            f"branch or a history rewrite is never a skill's, a goal's or a grant's. It runs "
+            f"branch or a history rewrite is never a skill's or a grant's. It runs "
             f"{'; '.join(dict.fromkeys(refused))}. Leave it out and go on with the route; where "
-            f"the act is needed, hand it to the person, who runs it or ends the goal or the grant.")
+            f"the act is needed, hand it to the person, who runs it or ends the grant.")
 
 
 def owner_of(path: Path, fields: dict) -> str | None:

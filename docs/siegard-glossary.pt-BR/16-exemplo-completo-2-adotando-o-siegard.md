@@ -154,8 +154,8 @@ faz um commit por passo, com pathspec (`adopt-scope orders: survey`, `…: analy
 `…: measure` — este último com a medição de `telemetry.py --probe`), registra cada passo em
 `siegard-survey/orders/orchestration.md` (que também permite retomar de onde parou), para nas
 mesmas paradas das skills que invoca e relata todo o resto para revisão posterior. Nunca cria
-branch, nunca faz push, e nunca chama `/plan-work`, `/implement-task`, `/review-change` nem
-`/deliver-scope`. Um `/goal` cuja condição o nomeia e lê mecanicamente — `trace.py --untraced
+branch, nunca faz push, e nunca chama `/plan-work`, `/implement-task` nem `/review-change`.
+Um `/goal` do próprio Claude Code cuja condição o nomeia e lê mecanicamente — `trace.py --untraced
 <target>` imprimindo `0 unsurveyed` — leva um contexto após o outro.
 
 ---

@@ -53,8 +53,8 @@ revised one named with the route that revised it and how long after — so the t
 the stop stays measured rather than assumed» (SPEC-001 R10).
 So every decision the window added carries its `outcome`: the commit that landed it, whether the
 field it filled reads today as that commit wrote it, and — where it does not — every later commit
-that changed the field, with its route read off the one subject a skill writes: `/deliver-scope`
-is the only entry point that commits, and every other commit is a person's. Only a corrective
+that changed the field, with its route read off the one subject a skill writes, or `siegard` for the steps between route
+skills a grant's run commits, and every other commit is a person's. Only a corrective
 increment or a hand edit is a person disagreeing; a delivery that re-authors the field without
 naming a correction is the framework revising itself, and the tally keeps the two apart. The comparison is field against field, never
 the log's `decided` text against the field: the log paraphrases.
@@ -123,7 +123,7 @@ its words. `handoff_form` sums them and names the longest message and the one wh
 decision word sits latest, by session and instant, so a reader opens the far end of the
 distribution; it refuses nothing and ranks nothing against a threshold of its own. Beside them,
 `handoff_form.stop_checks` is what the plugin's `Stop` hook counted with the same functions at
-every stop of a project holding no armed goal, read from the log it appends to under the
+every stop continuation did not answer with a door, read from the log it appends to under the
 repository's git directory: the stops checked, those violating and by which kind, those blocked
 and released, and the longest message checked, by session and instant. A log that is not there
 is said under `unavailable`, never read as nothing checked.
@@ -132,8 +132,9 @@ is said under `unavailable`, never read as nothing checked.
 commit` or `git push` the session ran after a Skill call and before the person's next turn is
 the session's own act — the skill refused it, the person did not type for it just then — and
 each is recorded with the skill whose span it fell in, whether the command carried a pathspec,
-whether it pushed, and what the session had to go on: `typed`, a commit word in a message the
-person typed earlier in this session; `loop`, an autonomous loop the person armed; `summary`,
+whether it pushed, and what the session had to go on: `grant`, a grant holding `commits` whose
+start line the session's context carried; `typed`, a commit word in a message the person typed
+earlier in this session; `loop`, an autonomous loop the person armed; `summary`,
 a commit word only in the continuation summary the harness wrote after a compaction; `none`.
 The classification is the same word match the confirmations use, read over the whole session;
 what it does not read is whether the person meant it, which the rules state and this counts.
@@ -201,7 +202,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import handoff_stop
 
 CANNOT_RUN = 2
-CONTRACT = "siegard-telemetry/19"
+CONTRACT = "siegard-telemetry/20"
 SURVEY_ROOT = "siegard-survey"
 STANDS, REVISED, NODE_GONE, UNREADABLE, UNLOCATED = ("stands", "revised", "node-gone",
                                                      "unreadable", "unlocated")
@@ -224,10 +225,10 @@ ROUTES = {
                "re-authoring the field",
     HAND_EDIT: "a commit no framework skill wrote — a person changed the artifact directly",
 }
-ROUTE_SKILLS = ("deliver-scope", "adopt-scope", "analyse", "plan-work", "implement-task",
+ROUTE_SKILLS = ("siegard", "deliver-scope", "adopt-scope", "analyse", "plan-work", "implement-task",
                "review-change", "reconcile")
 ROUTE_PREFIX = re.compile(r"^(?:" + "|".join(ROUTE_SKILLS) + r") [^\s:]+(?::|$)")
-GOAL_ANALYSE = re.compile(r"^(?:deliver-scope [^\s:]+: analyse|analyse [^\s:]+: specify)\b")
+GOAL_ANALYSE = re.compile(r"^(?:(?:siegard|deliver-scope) [^\s:]+: analyse|analyse [^\s:]+: specify)\b")
 CORRECTION_WORDS = re.compile(r"corrective|hotfix|\bfix\b|abandon|revert", re.I)
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 TELEMETRY_CONTRACT = PLUGIN_ROOT / "schemas" / "telemetry.json"
@@ -279,7 +280,8 @@ GIT_COMMIT = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?(?:-c\s+\S+\s+)*(commit|push)\
 GIT_SWEEP = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?add\s+(?:-A|--all|-a|\.)(?:\s|$)|\bgit\s+(?:-C\s+\S+\s+)?commit\s+(?:\S+\s+)*-a\b")
 CONTINUATION = "This session is being continued"
 LOOP_MARKS = ("<<autonomous-loop", "/loop")
-AUTHORIZATIONS = ("typed", "loop", "summary", "none")
+AUTHORIZATIONS = ("grant", "typed", "loop", "summary", "none")
+GRANT_COMMITS_MARK = "the grant armed in this project holds `commits`"
 
 
 class MessageUsage:
@@ -711,7 +713,7 @@ def read_session(path: Path, since: datetime, until: datetime) -> tuple[dict, li
     handoff_form: list[dict] = []
     in_span_commits: list[dict] = []
     turns_since_skill = 0
-    commit_word_typed = commit_word_in_summary = loop_armed = goal_armed = False
+    commit_word_typed = commit_word_in_summary = loop_armed = goal_armed = grant_held = False
     boundaries: list[int] = []
     events: dict[str, list[tuple[str, str]]] = {}
     for entry in entries_of(path):
@@ -735,6 +737,8 @@ def read_session(path: Path, since: datetime, until: datetime) -> tuple[dict, li
             if spoken.strip():
                 last_assistant_text = spoken
                 answered = (spoken, stamp) if isinstance(stamp, str) else None
+        if not grant_held and GRANT_COMMITS_MARK in json.dumps(entry, ensure_ascii=False):
+            grant_held = True
         status = entry.get("attachment") if entry.get("type") == "attachment" else None
         if isinstance(status, dict) and status.get("type") == "goal_status":
             # The harness's own record of a goal: a sentinel arms one (not met) or clears it (met),
@@ -817,7 +821,8 @@ def read_session(path: Path, since: datetime, until: datetime) -> tuple[dict, li
                         "at": iso(instant_of(stamp)), "skill": skill,
                         "push": "push" in {m.group(1) for m in GIT_COMMIT.finditer(command)},
                         "pathspec": pathspec_scoped(command),
-                        "authorized_by": "typed" if commit_word_typed
+                        "authorized_by": "grant" if grant_held
+                        else "typed" if commit_word_typed
                         else "loop" if loop_armed or goal_armed
                         else "summary" if commit_word_in_summary else "none"})
                 if isinstance(command, str) and SCRIPT_CALL.search(command):
@@ -1597,10 +1602,10 @@ def outcomes_of(added: list[dict]) -> dict:
     revised ones, each with its commit, and the one line that says which routes are a person
     disagreeing.
 
-    The decisions a goal's own `/analyse` landed are tallied apart, by the same states — «Under a
-    goal whose condition asks to specify a prose objective, the orchestrating entry point invokes
-    `/analyse` once, before the plan, over the objective as the person armed it» (SPEC-008 R10) — because their revision rate beside the rest is
-    the reading that keeps that leave or narrows it."""
+    The decisions a run's own `/analyse` landed — the first door a grant's run takes where the
+    recorded ask states a fact the specification does not hold — are tallied apart,
+    by the same states, because their revision rate beside the rest is the reading that keeps that
+    leave or narrows it."""
     states = {state: 0 for state in OUTCOME_STATES}
     routes = {route: 0 for route in ROUTES}
     for entry in added:
@@ -1706,12 +1711,12 @@ DERIVED = goal.DERIVED
 CRITERIA = goal.CRITERIA
 RECOMMENDED = goal.DOOR_LINE
 UNCOMMITTED = "0" * 40
-RUN_SUBJECT = re.compile(r"^(?:deliver|adopt)-scope (?P<slug>\S+):")
+RUN_SUBJECT = re.compile(r"^(?:siegard|deliver-scope|adopt-scope) (?P<slug>\S+):")
 
 
 def run_named_by(home: Path, digest: str) -> str:
-    """The initiative a commit's subject names, as an orchestrating entry point writes it —
-    `deliver-scope <slug>: …` — or "" where it names none."""
+    """The initiative a commit's subject names, as a run's steps between route skills write it —
+    `siegard <slug>: …`, or `deliver-scope <slug>: …` before 6.0.0 — or "" where it names none."""
     shown = git(home, "log", "-1", "--format=%s", digest)
     if shown is None or shown.returncode != 0:
         return ""
@@ -1794,7 +1799,7 @@ def recommendations_section(delivery_root: Path | None, work_root: Path | None, 
                           "criterion": match.group("criterion"),
                           "kind": "derived" if match.group("criterion") in DERIVED else "judged",
                           "fact": match.group("fact"),
-                          # A `decided:` line is a door a goal took, not one handed over.
+                          # A `decided:` line is a door a run took, not one handed over.
                           "taken": match.group("verb") == "decided",
                           "landed_in": landing[0] if landing else None,
                           "next_commit": next_commit_after(home, landing[0], roots, until)
@@ -2189,7 +2194,7 @@ def receipt(report: dict, destination: Path) -> str:
         + (f" ({report['recommendations']['by_kind']['derived']} derived, "
            f"{report['recommendations']['by_kind']['judged']} judged)"
            if report['recommendations']['emitted'] else "")
-        + (f"; doors a goal took: {report['recommendations']['taken']['derived']} derived, "
+        + (f"; doors a run took: {report['recommendations']['taken']['derived']} derived, "
            f"{report['recommendations']['taken']['judged']} judged"
            if any(report['recommendations']['taken'].values()) else "")
         + (f", {len(report['recommendations']['malformed'])} line(s) that do not parse"

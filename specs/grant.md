@@ -9,22 +9,23 @@ contract_version: spec/1
 
 ## Scope
 
-This specification fixes what the person's recorded grant lets a session do at a stop without
-asking, who can record it, what ends it, and the gates a script holds each act to. A grant holds
-for a project until the person clears it, over every live initiative or over the one it names. It binds
-`bin/grant.py`, the one script that records, reads and ends a grant and answers every act it is
-asked about, `/siegard-grant`, the one skill that arms it, the plugin's `PreToolUse` commit check
-where it reads an orchestration log's `decided:` lines, the plugin's `SessionStart` hook where it
-places the commit gate, the session rules' line that keeps arming the person's,
-`bin/handoff.py --render` where it keeps the record it rendered, and
-the orchestrating entry point `/deliver-scope`, where it receives a stop.
+This specification fixes what the person's recorded grant lets a session do without asking, who
+can record it, what ends it, the gates a script holds each act to, and how the session it is bound
+to goes on from one stop to the next. A grant holds for a project until the person clears it, over
+every live initiative or over the one it names. It binds `bin/grant.py`, the one script that
+records, reads and ends a grant and answers every act it is asked about, `/siegard-grant`, the one
+skill that arms it, `bin/deliver.py --next` and `--log`, which answer and write a run's next step,
+the plugin's `Stop` hook where it continues the bound session, the plugin's `PreToolUse` commit
+check where it reads an orchestration log's `decided:` lines, the plugin's `SessionStart` hook
+where it places the commit gate, the session rules' line that keeps arming the person's, and
+`bin/handoff.py --render` where it keeps the record it rendered.
 
 A grant is the person's own words, decided in advance, for the stops the framework would
-otherwise hand back: it arms the taking of a judged choice, and its budget, over a handoff's doors,
-and the taking of a run's commits and of the closing of a plan, under a goal or outside one; it
-is the one place a judged door is armed. It widens no bound of SPEC-006 R3 or of the session rules: a choice the person
-reserves stays theirs under any grant, and a grant that names an act the gates refuse takes
-nothing.
+otherwise hand back. With a grant armed it is the one authority a session goes on under: it arms
+the taking of a derived or a judged door, and its budget, the choice of route, a run's commits and
+the closing of a plan. Without one, every next step is the person's. It widens no bound of
+SPEC-006 R3 or of the session rules: a choice the person reserves stays theirs under any grant, and
+a grant that names an act the gates refuse takes nothing.
 
 Grounds: five sales consumers, 2026-10-30..2026-11-13 (Siegard 5.19.0–5.96.0). In 4 days, 104 of
 381 human messages (27%) only unblocked the framework — `Sim`, `a`, `1`, `pode comitar`,
@@ -44,21 +45,27 @@ bound a script on disk decides.
   (SPEC-006). A choice the person reserves — a contradiction between scope and specification,
   two readings of one piece of evidence, a finding's worth — is SPEC-006 R3's.
 - What the person's words authorize and how they are kept: `specs/carried-words.md` (SPEC-010).
-- What a goal ends on and what its condition arms: `specs/goal.md` (SPEC-008).
+- The orchestration log, its stop lines and the completion state: `specs/goal.md` (SPEC-008).
 - Whether a door's own entry point refuses its inputs: `bin/door.py --check` (SPEC-006 R9).
 
 ## Definitions
 
-- **Grant** — the record `bin/grant.py --arm` writes inside the repository's git directory,
-  beside the armed goal's: the clauses, the initiative's slug where the person names one, the
-  person's words under a digest, its mark, the plugin's version, and `HEAD` at arming.
+- **Grant** — the record `bin/grant.py --arm` writes inside the repository's git directory: the
+  clauses, the initiative's slug where the person names one, the person's words under a digest,
+  its mark, the plugin's version, `HEAD` at arming, the paths pending at arming, the bound session,
+  and the state of continuation's pause.
 - **Words** — the person's invocation of `/siegard-grant` as typed: its flags and their values,
   and any sentence the person adds after them.
 - **Mark** — what one grant is told apart by: the digest of its words' digest and the instant it
   was armed, so that two grants armed with the same invocation never share one.
-- **Clause** — one of `doors`, `commits`, `close`, each naming what the grant lets the session do.
+- **Clause** — one of `doors`, `commits`, `close`, `correct` and `criterion`, each naming what the
+  grant lets the session do or how it decides.
 - **Taking** — doing the act without asking the person: invoking a door, making a commit, closing
   a plan.
+- **Bound session** — the session that armed the grant.
+- **Continuation** — the plugin's `Stop` hook answering a stop of the bound session from the grant.
+- **Run** — the span of an initiative's orchestration log opened by a `run:` line `bin/deliver.py
+  --log` writes at the bound session's first door over it, and closed by its measure.
 
 ## Requirements
 
@@ -70,26 +77,27 @@ bound a script on disk decides.
   and, where the project holds an armed grant that still stands, ends it and arms the new one (R3);
   it refuses to arm where the invocation names nothing, where a slug the person names is no live initiative, or where no clause is named.
   No other component runs it. The person ends it with `/siegard-grant --clear`, which runs
-  `bin/grant.py --disarm`, and the project then behaves as it did before the grant; where none is
-  armed it says so and refuses nothing.
+  `bin/grant.py --disarm`, and the project then behaves as it did before the grant: every door is
+  the person's again; where none is armed it says so and refuses nothing.
 
-- **R2** — A grant holds at least one clause: `doors`, a list from `plan-work`, `implement-task`,
-  `review-change`, `reconcile`, `deliver-scope` and `analyse`, which is all six where the person
-  names none, with a budget of judged doors for each initiative it covers, a whole number, which is
-  zero where the person names none; `commits`, which lets a session commit, short of the paths R7 keeps; `close`, which lets a session
-  close an initiative where R7 holds, the grant's words being the reason it is closed under. The
+- **R2** — A grant holds at least one clause: `doors`, a list from `analyse`, `plan-work`,
+  `implement-task`, `review-change` and `reconcile`, which is all five where the person names none,
+  with a budget of judged doors for each initiative it covers, a whole number, which is zero where
+  the person names none; `commits`, which authorizes a session's commit that R7 accepts; `close`,
+  which lets a session close an initiative where R7 holds, the grant's words being the reason it is
+  closed under; and `correct`, a findings policy naming the one kind a route corrects,
+  `contradicts`, which needs `plan-work`, `implement-task` and `review-change` in `doors`. A grant
+  may carry a `criterion`, one sentence of the person's own, holding no line break, recorded
+  verbatim under its digest, which the deciders read as data; a criterion alone is no clause. The
   person narrows `doors` by naming them, and `none` leaves it empty for a grant of commits or of a
   closing alone; no other entry point is ever in it. A grant names no initiative unless the person
-  gives a slug, and without one it covers every live initiative of the project. What `--arm`
-  recorded is printed: the initiative or the project, the doors, the budget, the clauses, the words'
-  digest, the mark and the plugin's version.
+  gives a slug, and without one it covers every live initiative of the project; continuation
+  reaches only the initiative R18 names. What `--arm` recorded is printed: the initiative or the
+  project, the doors, the budget, the clauses, the criterion's digest, the words' digest, the mark
+  and the plugin's version. A record of another contract than `grant-armed/2` is no grant.
 
-- **R15** — A grant may hold one more clause, `routes`, named alone by `--routes`: the choice of
-  route for a request that names none, as CLAUDE.md's recommendation authority allows a grant to
-  hold it. A grant armed without it holds none, and a record that lacks the key holds none.
-  `--arm` refuses `routes` beside `--slug` — a request's route opens a new initiative or changes the
-  specification, so a grant scoped to one initiative never covers it — and refuses it where
-  `doors` holds neither `analyse` nor `plan-work`, the only entry points a grant's route takes.
+- **R15** — Removed in 6.0.0: a request's route is a grant's wherever its `doors` holds `analyse`
+  or `plan-work` (R14), and no clause of its own arms it.
 
 ### What ends it
 
@@ -104,11 +112,15 @@ bound a script on disk decides.
   appended where the arming is refused on another ground. An arming over a grant that still
   stands ends it in that log as `replaced`, says what it held — the initiative or the project, the
   doors, the budget, the clauses and the mark — and arms; the person needs no `--clear` first, and
-  a refused arming leaves the standing grant in place.
+  a refused arming leaves the standing grant in place. At a session's start the plugin ends a
+  record of another contract — a `grant-armed/1` grant as `contract`, a goal armed through the
+  framework as `major` — in its ended log, and says so in one line naming `/siegard-grant`; no
+  hook reads a record `grant.py` refuses as an armed grant.
 
 ### What it lets a stop do
 
-- **R4** — `bin/grant.py --decide`, over the record a stop's handoff was rendered from, answers
+- **R4** — `bin/grant.py --decide`, over the record a stop's handoff was rendered from, or the
+  record `bin/deliver.py --next` printed for a stop no render answered, answers
   each decision with one of three lines: `stop`, `take` or `judge`. A decision that carries
   `settles` is `stop`: the choice is the person's. A decision over an initiative the grant does not cover is `stop`: under a grant naming one initiative, a record naming another — by `--slug`, by the initiative SPEC-006 R11 reads from the record, or by the `--slug` of a door's invocation or the initiative its check ran over — or naming none is answered `stop`, saying which initiative the grant covers. Of the doors a decision hands, the ones whose
   check answered `refuses` are excluded; where exactly one door remains — the only door a decision hands, with none excluded,
@@ -119,25 +131,40 @@ bound a script on disk decides.
   qualifies it is `stop`. A door whose check was not run is never taken. Under the line naming
   the grant, the answer carries one `carry:` line saying what carries out each kind of line, so
   the session reads it where it acts and not from the session rules. A grant never takes `/plan-work` over an initiative that holds no plan outside a routing record. A scope's end whose `/reconcile` this grant already took in the initiative is answered `stop`, so the report's render never takes it again; the `decided:` line of that take says it was taken at the scope's end, and a `/reconcile` taken mid-run does not count.
-- **R5** — `judge` is answered by the door decider, blind to the grant and to any goal condition,
-  and within the budget; the door it names is taken, one `decided:` line carrying the rung it named
+- **R5** — `judge` is answered by the door decider, reading the grant's `criterion` and no other
+  clause of it, and within the budget; the door it names is taken, one `decided:` line carrying the rung it named
   and the grant's mark among its deciding facts. The budget left is the grant's budget less the
-  judged `decided:` lines the stopped initiative's log gained since the grant armed, each covered
+  judged `decided:` lines carrying its mark that the stopped initiative's log holds on disk beyond
+  what it held when the grant armed, each covered
   initiative counted apart, and a judged choice met with it spent is `stop`. A stop that names no initiative the grant covers draws on no budget, and its `stop` says that it names none, never that a budget is spent. «Each door taken is one line of the
   run's orchestration log, `decided: <door> — <criterion> — <deciding fact>`, and a door R3
   reserves is never taken.» (SPEC-006 R7)
 - **R6** — The plugin's `PreToolUse` commit check reads an armed grant for a judged `decided:`
   line: a line over a rung of the ladder is taken where a grant names the log's initiative or
-  names none, and refused where none is armed, an armed goal notwithstanding.
+  names none, and refused where none is armed.
 
 ### Where a run meets it
 
-- **R9** — `bin/handoff.py --render` keeps the record it rendered, as JSON beside the report its `report` names, so that the run that receives a stop can ask the grant over the doors it handed. `bin/grant.py --decide --latest <skill> --after <commit>` answers over the newest record kept for that skill after that commit, and refuses where none was, so that a run never answers over the report of an earlier stop. `--render` asks the grant over the doors of the decision it rendered and prints its answer on standard error — the `grant:` line and one line per decision, and, where a decision's recommended door carries no `entry` (refused first where the decision carries no `invocation`, SPEC-006 R9), or went unchecked because it takes a slug and none was named, or because it is an `/implement-task` naming no task among several, a `note:` saying so — so that the answer reaches the session at the stop and not at the memory of a rule; nothing is printed where no grant is armed, and a grant armed under another version answers the stop as one armed under this version does. A `judge` line over a door whose check ran over an `inferred_slug` says so beside the door.
-- **R10** — Where the project holds an armed grant, the orchestrating entry point asks `bin/grant.py --decide` over the report of a step that stopped, before it ends the run: a `take` or a `judge` it answers is a door the run takes and goes on with, under a goal as without one, and a `stop` leaves the stop as it was. A session that rendered a stop's handoff takes the answer `--render` printed as `--decide` would have. The same door over the same task is taken once in a run. A `decided:` line a grant took ends `(grant sha256 <digest>)`, and the grant's budget counts it. The digest is the grant's mark, and the budget counts only the lines that carry its own. Where the run reaches the scope's end without a stop, it asks `bin/grant.py --decide` over the skeleton of its own report before the measure, and carries a `take` as at a stop, its `decided:` line committed before the door is invoked; the skeleton is the one `--prepare --scope-end` writes, which no stop's report carries. A scope's end checks the closing as `bin/grant.py --close` answers it, read-only; taking it needs both `plan-work` among the grant's doors and its `close` clause, and a closing taken is the run's last act, after the measure, as a closed initiative is no root the grant covers. The armed goal's initiative is never taken for a new one.
+- **R9** — `bin/handoff.py --render` keeps the record it rendered, as JSON beside the report its `report` names, so that the run that receives a stop can ask the grant over the doors it handed. `bin/grant.py --decide --latest <skill> --after <commit>` answers over the newest record kept for that skill after that commit, and refuses where none was, so that a run never answers over the report of an earlier stop. `--render` asks the grant over the doors of the decision it rendered and prints its answer on standard error — the `grant:` line and one line per decision, and, where a decision's recommended door carries no `entry` (refused first where the decision carries no `invocation`, SPEC-006 R9), or went unchecked because it takes a slug and none was named, or because it is an `/implement-task` naming no task among several, a `note:` saying so — so that the answer reaches the session at the stop and not at the memory of a rule; nothing is printed where no grant is armed, and a grant armed under another version answers the stop as one armed under this version does. A `judge` line over a door whose check ran over an `inferred_slug` says so beside the door. Where the grant is bound to another session, `--decide` answers every decision `stop: the grant is bound to another session`, and no obligation is recorded.
+- **R10** — Where the project holds an armed grant, the plugin's `Stop` hook answers a stop of the
+  bound session (R16): it reads the newest render the session kept since its last stop, or else
+  runs `bin/deliver.py --next` over the initiative R18 names, and asks `bin/grant.py --decide` over
+  that record. A `take` or a `judge` is a door the session takes and goes on with, its `decided:`
+  line written by the session before the door is invoked; a `stop` leaves the stop. A step that is
+  no door is answered as R17 says. The same door over the same task in the same mode is taken once
+  in a run (R20). A `decided:` line a grant took ends `(grant sha256 <digest>)`, and the grant's
+  budget counts it. The digest is the grant's mark, and the budget counts only the lines that carry
+  its own. Where `--next` answers the scope's end, the hook asks over the skeleton `bin/handoff.py
+  --prepare --scope-end` writes, which no stop's report carries, and carries a `take` as at a stop.
+  A scope's end checks the closing as `bin/grant.py --close` answers it, read-only; taking it needs
+  both `plan-work` among the grant's doors and its `close` clause, and a closing taken is the run's
+  last act, after the measure, as a closed initiative is no root the grant covers.
 - **R11** — Where the project holds an armed grant holding `close`, a closing asks `bin/grant.py --close` over the initiative, named by `--slug`, before its marker is written, and a first line `refuses` stops it unless the person's own words in the session name that initiative's closing. The ask a closing persists is words copied whole — the grant's, read from the file the grant names, where the closing is taken under it, or else the person's own — and never a summary the session writes.
 
-- **R12** — Where the project holds a grant armed under the plugin's version, each `take` and `judge` a command prints — `bin/handoff.py --render` or `bin/grant.py --decide` — is an obligation of the session that ran it, which the plugin's `PostToolUse` hook records under the repository's git directory, never in the tree, from the command's own output and never from the session's transcript; a new answer replaces the obligations an earlier one left. A `take` is carried out by a `Skill` invocation of the door it named, a `judge` by an `Agent` spawn of `siegard:door-decider`. A stop of a session whose obligation is not carried out is blocked once by the plugin's `Stop` hook, its reason the grant's line and what carries it out, and the session's next stop is allowed whatever it holds. Each recording, carrying out, block and release is one line of `grant-checks.jsonl` beside the grant, carrying the `mode` it was answered under. `SIEGARD_GRANT_STOP` set to `measure` logs a stop's block without blocking; an armed goal's `not yet` answers its stop first, and a stop the grant blocks is not read by the handoff check.
-- **R13** — No rule: a stop that hands a decision with no render printed since the session's last stop is read by the handoff check, from the session's turn record (SPEC-008 R15), and the grant logs no line of its own for it.
+- **R12** — Where the project holds an armed grant, each `take` and `judge` a command prints — `bin/handoff.py --render` or `bin/grant.py --decide` — is an obligation of the session that ran it, which the plugin's `PostToolUse` hook records under the repository's git directory, never in the tree, from the command's own output and never from the session's transcript; a new answer replaces the obligations an earlier one left. A `take` is carried out by a `Skill` invocation of the door it named, a `judge` by an `Agent` spawn of `siegard:door-decider`. A stop of a session whose obligation is not carried out is blocked once by the plugin's `Stop` hook, its reason the grant's line and what carries it out, and the session's next stop is allowed whatever it holds. Each recording, carrying out, block and release is one line of `grant-checks.jsonl` beside the grant, carrying the `mode` it was answered under. `SIEGARD_GRANT_STOP` set to `measure` logs a stop's block without blocking, and a stop the grant blocks is not read by the handoff check. In the bound session continuation (R16) answers the stop and this requirement records only.
+- **R13** — A stop that hands a decision with no render printed since the session's last stop is
+  answered by continuation (R10) in the bound session, and by the handoff check (SPEC-008 R15) in
+  any other.
 
 ### Where a request meets it
 
@@ -147,73 +174,140 @@ bound a script on disk decides.
   never over an initiative the record does not name, nor refused for want of a target it does not
   name (SPEC-006 R9); the record is kept under a report whose name
   no skill's report carries, `<stamp>-route.md`. `--render` asks the grant as it does at a stop
-  (R9): a grant that holds no `routes` answers every decision `stop: the grant holds no routes`; one
-  that holds it answers as R4 does over those two doors alone, a recommended route outside them
-  being `stop`, and a judged route draws on a budget counted apart: «The routing budget is the
+  (R9): a grant whose `doors` holds neither `analyse` nor `plan-work` answers every decision `stop:
+  the grant routes no request`; one that holds either answers as R4 does over those two doors
+  alone, a recommended route outside them being `stop`, and a judged route draws on a budget
+  counted apart: «The routing budget is the
   grant's budget less the judged `decided:` lines carrying its mark that the delivery root's own
   `orchestration.md` holds on disk beyond what it held when the grant armed». A route taken is
   carried out as R12 says, its `decided:` line written in the delivery root's own
-  `orchestration.md`, which `grant.py --commit` admits where the grant
-  holds `routes`; the commit check refuses a judged line in that log under a grant without it. The
+  `orchestration.md`, which `grant.py --commit` admits. The
   material `/analyse` reads under a taken route is the recorded request, never the session's
-  paraphrase of it. The `carry:` line `grant.py --decide` prints says so where the route is taken. The route a finding deserves, an end-to-end route (`/deliver-scope`,
-  `/adopt-scope`) and a corrective increment are never a grant's route (R8). A plugin
-  `SessionStart` line says, while a grant holding `routes` stands, that a request naming no route
-  is routed so.
+  paraphrase of it. The `carry:` line `grant.py --decide` prints says so where the route is taken. The route a finding deserves and `/adopt-scope` are never a grant's route (R8). A plugin
+  `SessionStart` line says, while a grant whose `doors` holds `analyse` or `plan-work` stands, that
+  a request naming no route is routed so.
+
+### How the bound session goes on
+
+- **R16** — A grant binds to the session that armed it: `grant.py --arm` records the session id
+  the harness sets in the command's environment, `CLAUDE_CODE_SESSION_ID`, and arming again in
+  another session moves the binding, its ended-log line naming the session it left. Only the bound session's stops are
+  answered by continuation; a stop of another session is answered as without a grant, and its
+  start carries one line naming the bound session. A stop is allowed where `--next` answers the
+  scope's end with nothing left to take; where the initiative's log ends on a stop line R4 of
+  SPEC-008 classes, save an `outside-task` line R8 lets the grant take; where the door is one the
+  grant does not hold, a judged door meets its budget spent, or the same door over the same task in
+  the same mode was taken in the run; where the turn was opened by the person's own message and no
+  door's entry point was invoked in it, allowed and not counted; and where the same answer comes a
+  fourth time running with nothing a check could see changed, which pauses continuation until the
+  instant of the person's next message, recorded beside the binding by the plugin's
+  `UserPromptSubmit` hook. A stop while the session holds background work in flight is allowed and
+  not counted, and a failure of the hook allows the stop. Where a route skill invoked under
+  continuation stops, continuation's reason names the class R21 of SPEC-008 gives the stop and the
+  line `bin/deliver.py --log` writes for it, before the measure. Each answer — a door continued, a
+  step handed, a stop allowed with its reason, a pause — is one line of `grant-checks.jsonl` with
+  the session, the record's digest, the door, the task and the mode.
+- **R17** — `bin/deliver.py --next <project-root> --slug <slug>` answers, from disk and git alone,
+  the one step an initiative takes next, as a record `bin/grant.py --decide` reads: the plan, a
+  deliverable task's delivery — the first in the plan's id order where several are deliverable —
+  the review under the name it decides, the proof-only re-delivery a review's testable remainder
+  owes once, the reconciliation and the closing at the scope's end, and the measure; or the stop
+  line the initiative's log ends on. It writes nothing. A `<skill> <slug>: wip <task>` commit after
+  a task's last records is that task's stop: `--next` answers its stop line, never the delivery
+  again. A step that is no entry point — the `run:` and `stop:` lines, the pathspec commit
+  `siegard <slug>: <step>`, the probe and the measure — is printed as its command ready to run;
+  continuation hands it as its block reason verbatim, whatever `doors` holds, and it draws on no
+  budget. The review is named the slug where `review/<slug>.md` and `run/<slug>` under the delivery
+  root and `siegard-reconcile/<slug>.md` and `siegard-reconcile/<slug>.returns/` at the target's
+  toplevel are all free, else `<slug>-<N>` for the least `N` from 2 that frees all four. In the
+  bound session, a request whose recorded ask names a live initiative, or opens one under R14, is
+  begun by `--next` over it, and the door it prints is taken as continuation takes one; where the
+  ask states a fact the specification does not hold and `doors` holds `analyse`, the first door is
+  `/analyse` over the recorded ask. A grant's run carries the initiative's whole plan, or the
+  `epic/` or `task/` reach the recorded ask names as whole tokens (SPEC-008 R5).
+- **R18** — A grant that names no initiative continues only over the one live initiative whose
+  slug, or an `epic/` or `task/` reach of it, appears as a whole token in the newest ask the bound
+  session recorded; else over the initiative the bound session's newest route skill invocation or
+  kept render named; else over the one live initiative where the project holds exactly one; with
+  none of these, or with two matched, the stop is allowed and its line names `/siegard-grant
+  --slug`. The plugin's `PostToolUse` hook keeps, for the bound session only, the path `ask.py
+  --record` printed and the initiative the newest route skill invocation or render named, under
+  the repository's git directory, where an allowed stop does not clear them.
+- **R19** — `bin/deliver.py --log <project-root> --slug <slug> --line <text>` appends one line to
+  the initiative's `orchestration.md` and refuses a line whose form the commit check would refuse,
+  and a `stop:` line whose class is not one of the classes SPEC-008 R21 holds; its help and its
+  refusal print those classes. It reads the same line forms the commit check reads.
+- **R20** — Under a grant holding `correct contradicts`, each conformance finding of kind
+  `contradicts` a review of the run returns is answered by one corrective increment over the file
+  it names, delivered and reviewed in the same run, once. A door's once-ness is held per door, task
+  and mode — `deliver`, `proof-only` or `corrective` — so a proof-only re-delivery and a findings
+  correction are never the same door taken twice.
 
 ### The gates
 
 - **R7** — `bin/grant.py --commit`, over the paths a commit names, answers `accepts` where the
   grant holds `commits` and no path is outside the project, a path of `siegard.json`, a declared
   standard, `CLAUDE.md`, a file that holds credentials (an `.env` example, sample or template file
-  holds none), a `closure.md` while the close clause does not hold, or the routing log while the
-  grant holds no `routes` clause. A grant holding `commits` lets a session commit any other path,
+  holds none), or a `closure.md` while the close clause does not hold. A grant holding `commits` lets a session commit any other path,
   a specification file `HEAD` already holds included; the gate cannot tell a path the session wrote
   from one it found pending, and the session rules' stop on a root holding a change a route skill
-  did not make is what keeps that. A first line `refuses` stops the commit unless the person's own
-  words in the session name that commit: a commit they name is not a taking. Where the grant holds
+  did not make is what keeps that. Under any grant whose `doors` is not empty, it accepts a commit
+  whose paths are only the initiative's `orchestration.md`, the telemetry root and captured runs of
+  the initiative that ended `passed`. A first line `accepts` is the authorization of that commit;
+  a first line `refuses` stops it unless the person's own words in the session name it. Where the grant holds
   `commits`, the gate reaches the session where it commits, not through the session rules:
   `grant.py --arm` prints it as the last line of its summary, and the plugin's `SessionStart` hook
   places the same line in the session's context at every start while that grant is armed. `bin/grant.py --close`, over one initiative the grant covers, answers `accepts` only
-  where the grant holds `close` and the goal computation over the initiative, read from the grant's
+  where the grant holds `close` and the completion state (SPEC-008 R1) over the initiative, read from the grant's
   `HEAD`, finds every task delivered, proven and reviewed, no criterion unmet that no covered review
   answers, and a sound specification; the closure's reason is the grant's words, never the
   session's.
 - **R8** — Whatever the clauses say, a grant takes no push, no branch and no history rewrite; no
   edit of a file by the session outside a skill; no action in another project's tree and no command
-  the project's registry does not declare; nothing a door's own check refuses; and no choice R3 of
-  SPEC-006 reserves to the person. Under `routes`, the routes that edit a file directly — the
-  comment and the surface routes — are never a grant's, and neither are the route a finding
-  deserves, an end-to-end route or a corrective increment: the words each needs are the person's.
+  the project's registry does not declare; nothing a door's own check refuses; no edit of a standard
+  or of `siegard.json`; and no choice R3 of SPEC-006 reserves to the person. The routes that edit a
+  file directly — the comment and the surface routes — are never a grant's, and neither are the
+  route a finding deserves, save under R20, nor `/adopt-scope`: the words each needs are the
+  person's. The corrective `/plan-work` an `outside-task` stop hands is a grant's door where the
+  stopping report names the file, once per task, its intake the captured red run by path, the files
+  the report named and the failing assertion verbatim, never the session's account; where no file
+  is named it stays the person's.
 
 ## Validation required before acceptance
 
 1. Tests hold `grant.py --arm` to R1, R2: a recorded grant carries the words verbatim under a
    digest and a mark that two armings of the same words never share, an invocation recorded with
-   its flags alone arms, and an invocation that names nothing, an unknown slug, no clause and an entry point outside the
-   list are each refused, a grant without a slug covers every live initiative, a grant that names
-   no door holds all six, `none` holds none, `--disarm` returns the project to no grant and with
-   none armed says so, a plugin version change ends none, and a closure of the initiative a grant names
-   ends it under R3; an arming over a grant so ended ends it in the log, says so and arms, an
-   arming over a grant that still stands ends it in the log as `replaced`, says what it held and
-   arms with a mark of its own, and an arming refused on another ground leaves either in place.
-2. Tests hold `grant.py --decide` to R4 and R5 over handoff records: under a grant naming one
-   initiative, a decision over another — by `--slug`, by an armed goal's, by a door's invocation or
-   its check — or over a record naming none is `stop`, and a goal on the covered initiative with
-   two live is answered; a `settles` decision is
-   `stop`; one door left after a refusal, and the only door a decision hands, are `take`; a recommended door that is accepted beside an
-   open door is `judge` with the budget left, counted over the stopped initiative's log alone; a
-   spent budget, a door outside the list and an unchecked door are `stop`; and a report whose
-   recommended door is a proof-only re-delivery after a certification refused again is `judge`.
+   its flags alone arms, and an invocation that names nothing, an unknown slug, no clause, a
+   criterion alone, a criterion holding a line break, `correct` without its doors and an entry
+   point outside the list are each refused, a grant without a slug covers every live initiative,
+   a grant that names no door holds all five, `none` holds none, `--disarm` returns the project to
+   no grant and with none armed says so, a plugin version change ends none, and a closure of the
+   initiative a grant names ends it under R3; an arming over a grant so ended ends it in the log,
+   says so and arms, an arming over a grant that still stands ends it in the log as `replaced`,
+   says what it held and arms with a mark of its own, an arming refused on another ground leaves
+   either in place, and a `grant-armed/1` record is refused by every reader and ended at a
+   session's start as `contract`, a goal record as `major` — `tests/test_grant.py`,
+   `tests/test_hooks.py`.
+2. Tests hold `grant.py --decide` to R4 and R5 over handoff records and `--next` records: under a
+   grant naming one initiative, a decision over another — by `--slug`, by a door's invocation or
+   its check — or over a record naming none is `stop`; a `settles` decision is `stop`; one door
+   left after a refusal, and the only door a decision hands, are `take`; a recommended door that is
+   accepted beside an open door is `judge` with the budget left, counted on disk over the stopped
+   initiative's log alone, a line written and not committed included; a spent budget, a door
+   outside the list and an unchecked door are `stop`; a report whose recommended door is a
+   proof-only re-delivery after a certification refused again is `judge`; and the judge's input
+   carries the criterion verbatim and no other clause.
 3. A test holds the commit check to R6 over a fixture log: a judged line with a grant armed is
-   taken, and with a goal armed and no grant, or with neither, it is refused.
+   taken, and with none it is refused.
 4. Tests hold `grant.py --commit` and `--close` to R7 and R8 over fixture repositories, one refusal
-   per bound the requirement names, one acceptance of a commit naming a specification file
-   `HEAD` holds and a path no record names, and a grant without a slug accepting the paths of any live
-   initiative and answering `--close` only over the initiative it is asked about; under a grant
-   holding `commits` and `close`, with or without a slug, `--commit` accepts the closing's own
-   paths — `closure.md`, its `intake/` ask and the derived `plan.json` — written and not yet
-   committed, and once that commit lands the initiative is no longer covered.
+   per bound the requirement names, a standard and `siegard.json` among them, one acceptance of a
+   commit naming a specification file `HEAD` holds and a path no record names, the log, telemetry
+   and passed-run commit accepted under a grant of doors without `commits`, and a grant without a
+   slug accepting the paths of any live initiative and answering `--close` only over the
+   initiative it is asked about; under a grant holding `commits` and `close`, with or without a
+   slug, `--commit` accepts the closing's own paths — `closure.md`, its `intake/` ask and the
+   derived `plan.json` — written and not yet committed, and once that commit lands the initiative
+   is no longer covered.
 5. A test holds `/siegard-grant` closed to the model and the session rules to never arming a
    grant outside it; the commit gate R7 places, printed by `grant.py --arm` and by the plugin's
    `SessionStart` hook, to the person's own words in the session exempting the commit they name;
@@ -221,10 +315,10 @@ bound a script on disk decides.
    no decision line's kind is read from. The closing's exemption is `/plan-work`'s closing
    reference's, under validation 7.
 6. For R9 and R10: a test holds `handoff.py --render` to keeping the record beside its report and
-   `grant.py --decide --latest` to reading the newest one of a skill; a test holds the grant's
-   budget to counting only the lines that carry its digest; and `/deliver-scope`'s file states the
-   requirement in the words above — `tests/test_grant.py`, `tests/test_handoff.py`,
-   `tests/test_goal.py` and `tests/test_skill_contract.py` prove each.
+   `grant.py --decide --latest` to reading the newest one of a skill, and to `stop` where the grant
+   is bound to another session; a test holds the grant's budget to counting only the lines that
+   carry its digest; and the continuation hook to the `decided:` line written before the door —
+   `tests/test_grant.py`, `tests/test_handoff.py`, `tests/test_continuation.py`.
 7. For R11: a test holds `/plan-work`'s closing reference to asking `grant.py --close` with
    `--slug` before the marker, to `grant.py --commit` before the closing's commit, and to
    persisting the ask copied whole, stated in the words above — `tests/test_skill_contract.py`.
@@ -234,19 +328,32 @@ bound a script on disk decides.
    the note for a recommended door with no entry, whether or not a door of the skeleton is absent, a grant of another version answering the stop, and the inferred initiative beside a door whose check ran over one —
    `tests/test_grant.py`; and the note for a recommended door left unchecked for want of a slug, and for no
    other unchecked door — `tests/test_handoff.py`.
-9. For R12 and R13: tests hold `grant.py`'s reading of a render's output to one obligation per `take` and `judge` with the grant's mark and none for `stop`, the obligation to being carried out by the door's `Skill` and the decider's `Agent` and by nothing else, a stop with an obligation pending to one block and then a release, `measure` to never blocking, each line carrying its `mode`, a stop that hands an unrendered decision naming a door to no line of the grant's, and a grant of another version or none to silence — `tests/test_grant.py`; and the hooks to the declaration, to the goal's `not yet` answering first and to every failure allowing the stop — `tests/test_hooks.py`.
-
-10. For R15 and R14: tests hold `grant.py --arm` to recording `routes` only where named and to
-   refusing it beside `--slug` and without `analyse` or `plan-work` in `doors`; `--decide` over a
-   routing record to `stop` under a grant without `routes`, to `take` over the one route left, to
-   `judge` with the routing budget over two, to `stop` once that budget is spent counting a line
-   written and not committed, and to `stop` over a recommended route outside the two; `handoff.py
-   --prepare --route` to its doors, its report name, a refused taken slug and an unrecorded ask,
-   a door refused for want of a target to not checked, and `--render` to never inferring a slug
-   for it; `door.py --check analyse` to what `/analyse`
-   refuses before its first write; the commit check to refusing a judged root-log line under a
-   grant without `routes`; and the start line to appearing only under `routes` —
-   `tests/test_grant.py`, `tests/test_handoff.py`, `tests/test_door.py`, `tests/test_hooks.py`.
+9. For R12 and R13: tests hold `grant.py`'s reading of a render's output to one obligation per `take` and `judge` with the grant's mark and none for `stop`, the obligation to being carried out by the door's `Skill` and the decider's `Agent` and by nothing else, a stop with an obligation pending outside the bound session to one block and then a release, `measure` to never blocking, each line carrying its `mode`, a grant of another contract or none to silence — `tests/test_grant.py`; and the hooks to the declaration, to continuation answering first in the bound session and to every failure allowing the stop — `tests/test_hooks.py`, `tests/test_continuation.py`.
+10. For R14: tests hold `--decide` over a routing record to `stop` under a grant whose doors hold
+   neither `analyse` nor `plan-work`, to `take` over the one route left, to `judge` with the
+   routing budget over two, to `stop` once that budget is spent counting a line written and not
+   committed, and to `stop` over a recommended route outside the two; `handoff.py --prepare
+   --route` to its doors, its report name, a refused taken slug and an unrecorded ask, a door
+   refused for want of a target to not checked, and `--render` to never inferring a slug for it;
+   `door.py --check analyse` to what `/analyse` refuses before its first write; and the start line
+   to appearing only under a grant whose doors hold either — `tests/test_grant.py`,
+   `tests/test_handoff.py`, `tests/test_door.py`, `tests/test_hooks.py`.
+11. For R16: tests drive the continuation hook with `Stop` events and hold it to binding at arming
+   from the environment's session id and moving with a later arming, to silence toward another session and its start line, to a
+   `take` blocking with the door, to each allowed stop R16 names, to the turn the person's message
+   opened, to the fourth identical answer pausing and the person's next message ending the pause,
+   to background work, to every failure allowing the stop, and to one `grant-checks.jsonl` line
+   per answer — `tests/test_continuation.py`.
+12. For R17 and R18: tests hold `--next` over fixture initiatives to each step it answers, the
+   first deliverable task in id order, the review name, the proof-only re-delivery once, the scope's
+   end, the measure, a wip commit read as the task's stop, the non-door steps printed as commands,
+   writing nothing, and the trees of `tests/fixtures/benchmarks/deliver-scope/` answering as their
+   recorded runs did; and the reach without a slug to the ask's whole token, the initiative the
+   last route skill or render named, the one live initiative, and the allowed stop with none or
+   two — `tests/test_deliver_next.py`.
+13. For R19 and R20: tests hold `--log` to the forms the commit check refuses and to the classes of
+   SPEC-008 R21, and continuation to one corrective increment per `contradicts` finding and to the
+   once-ness per door, task and mode — `tests/test_deliver_next.py`, `tests/test_continuation.py`.
 
 ## Readings
 
@@ -572,3 +679,30 @@ bound a script on disk decides.
   `test_a_plugin_version_change_ends_no_grant` are the one that stands, and the three passages now
   follow it. The 5.162.0 commit message states the earlier reading ("A plugin version change ends
   armed grants"); the commit is published and is read as superseded by this entry.
+
+- 2026-11-28 — 6.0.0: the grant becomes the one authority a session goes on under, and
+  `/siegard-goal` and `/deliver-scope` leave the framework. The maintainer's decisions of
+  2026-11-28 (`CLAUDE.md` at 4594375): with a grant armed every authorization to continue is the
+  grant's; without one every next step is the person's. Evidence read the same day: over the 48
+  hours to 2026-11-28 10:22Z in four sales consumers, 235 stops handed the person a decision and 36
+  of them were rendered, the only stops the grant answered (`.git/siegard/handoff-checks.jsonl`);
+  `tools/replay_stops.py points` found 36 stops the person replied to, 22 of them a go-ahead and 11
+  of those handing no door; the harness `/goal` judged its condition met 4 times against 272
+  (`bin/telemetry.py`); in productorder it re-prompted the session 69 times after the goal armed
+  through the framework had read state B, and 147 of its 193 re-prompts drew a turn with no tool
+  call; `grant.py --commit` was asked before 127 of 245 session commits and answered `accepts` or
+  `refuses` as a filter, the authorization being the person's words. A three-way review and an
+  adversarial reconciliation of the plan (`temp/v6-grant/validation/`) confirmed 42 of 43 findings
+  and fixed the binding at arming (R16), the reach without a slug (R18), the steps no door carries
+  (R17), the once-ness per mode (R20) and the outside-task door's bound (R8). R15's opt-in `routes`
+  of 2026-11-25 is withdrawn: a grant whose doors hold `analyse` or `plan-work` routes a request
+  naming none. Reversal: continuation taking doors the person reverts more often than they keep,
+  read from a consumer's history; for routing, routes taken without a request the person then
+  undoes.
+  The same day, `stop_hook_active` was read in two `claude -p` runs with a toy `Stop` hook that
+  blocked twice with a tool call between: it was `false` at the first stop and `true` at the second
+  and third, so continuation never reads it as the end of a chain and R16's pause bounds the chain
+  (`tests/test_continuation.py`). R18 gained the route skill invocation and the one live initiative
+  as sources of reach: a session records with `ask.py` only words that authorize, so a request to
+  deliver may never reach the ask a grant naming no initiative read, and every observed grant names
+  none.

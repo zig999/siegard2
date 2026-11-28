@@ -21,8 +21,8 @@ from pathlib import Path
 
 TURN_DIR = "turn"
 KEPT_DIR = "handoff"
-RENDERING = ("adopt-scope", "analyse", "deliver-scope", "implement-task", "plan-work",
-             "reconcile", "review-change", "siegard-goal", "siegard-grant", "siegard-status")
+RENDERING = ("adopt-scope", "analyse", "implement-task", "plan-work", "reconcile",
+             "review-change", "siegard-grant", "siegard-status")
 
 
 def path(siegard_dir: Path, session: str) -> Path:

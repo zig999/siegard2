@@ -25,8 +25,8 @@ pessoa. Duas consequências que o Siegard assume:
 
 - as regras de sessão (`hooks/rules.md`, §4) são postas de novo no contexto pelos hooks;
 - uma rota retomada depois de uma compactação não usa o resumo como autorização para commitar: ela
-  a relê das palavras da pessoa gravadas em disco pelo `ask.py` (`ask.py --read`), de um goal
-  armado que nomeia a rota, ou pede de novo à pessoa (§12).
+  a relê das palavras da pessoa gravadas em disco pelo `ask.py` (`ask.py --read`), de um grant
+  armado que a cobre, ou pede de novo à pessoa (§12).
 
 ### Skill (e "entry point", ponto de entrada)
 **O que é.** Um procedimento documentado que o Claude Code executa quando a pessoa digita
@@ -37,9 +37,10 @@ de entrada. Fazer o trabalho de uma skill "à mão", sem invocá-la, é contorna
 oferece.
 **Fechada ao modelo.** Algumas skills declaram `disable-model-invocation: true`: o modelo não pode
 dispará-las por conta própria, só a pessoa as digita, e por isso os argumentos delas são sempre as
-palavras da própria pessoa. São seis: `/siegard-config`, `/siegard-standard`, `/siegard-archive`,
-`/clarify-request`, `/siegard-goal` e `/siegard-grant`. Nas duas últimas, a própria invocação é a
-autorização.
+palavras da própria pessoa. São cinco: `/siegard-config`, `/siegard-archive`, `/clarify-request`,
+`/enrich-request` e `/siegard-grant`. Na última, a própria invocação é a autorização.
+(`/siegard-standard` o modelo pode invocar, mas só atrás das palavras da pessoa gravadas pelo
+`ask.py`.)
 
 ### Agente (subagente) e delegação
 **O que é.** Um agente é uma instância separada do modelo, iniciada por uma skill, com um arquivo
@@ -66,15 +67,15 @@ agente homônimo que o próprio projeto tenha criado em `.claude/agents/`.
 
 ### Script
 Um programa Python em `bin/`. Os scripts fazem tudo o que é **mecanicamente decidível**:
-validar arquivos, calcular digests, comparar, recusar. Nenhum script "opina". São dezesseis:
+validar arquivos, calcular digests, comparar, recusar. Nenhum script "opina". São dezessete:
 
 | Grupo | Scripts |
 |---|---|
 | Validam e derivam os artefatos | `spec.py` (especificação), `plan.py` (plano), `deliver.py` (entrega), `trace.py` (trace) |
 | Executam e medem | `run.py` (roda os comandos do projeto e guarda o que imprimiram), `telemetry.py` (conta como o trabalho aconteceu) |
 | Leem o projeto | `project.py` (o `siegard.json`), `progress.py` (uma linha por iniciativa viva) |
-| Conduzem a conversa com a pessoa | `handoff.py` (o relatório final de uma skill), `door.py` (se uma porta seria recusada), `ask.py` (grava as palavras que autorizam), `relay.py` (texto para a sessão de outro projeto), `clarify.py` (o pedido reescrito pelo `/clarify-request`) |
-| Guardam uma autorização armada | `goal.py` (compõe e arma o goal, e diz em que estado ele termina), `grant.py` (registra o grant e diz o que ele permite numa parada) |
+| Conduzem a conversa com a pessoa | `handoff.py` (o relatório final de uma skill), `door.py` (se uma porta seria recusada), `ask.py` (grava as palavras que autorizam), `relay.py` (texto para a sessão de outro projeto), `clarify.py` (o pedido reescrito pelo `/clarify-request`), `enrich.py` (o rascunho reforçado pelo `/enrich-request`) |
+| Guardam uma autorização armada | `grant.py` (registra o grant e diz o que ele permite numa parada), `goal.py` (biblioteca que diz o estado de conclusão de uma iniciativa, `state A`, `state B` ou `not yet`, e guarda as formas das linhas do log; ninguém o roda à mão) |
 | Limpam | `archive.py` (retira da árvore iniciativas fechadas) |
 
 O `--help` de cada script imprime o que ele faz; o capítulo 12 os descreve. A regra geral é:
@@ -89,12 +90,12 @@ do Siegard só agem num projeto cuja raiz git tem `siegard.json`. Eles:
 - colocam as regras de sessão (`hooks/rules.md`, ver §4) em toda sessão e em todo agente, sem que
   ninguém precise lembrar de carregá-las;
 - mostram, no início da sessão, o drift que o projeto já carrega (§9);
-- respondem à parada de uma sessão que tem um goal armado com o estado que o `goal.py` lê do disco
-  (§12);
+- respondem à parada da sessão em que um grant foi armado com o próximo passo que o
+  `deliver.py --next` lê do disco e que o grant decide: a sessão segue sozinha (§12);
 - recusam um commit que grave no log de orquestração uma linha `decided:` ou `recommended:` fora
   da forma, uma linha `decided:` de decisão julgada que nenhum grant autorizou, ou que registre
   uma parada levando junto mais do que a medição;
-- recusam, enquanto um goal ou um grant estiver armado, `push`, criação de branch, reescrita de
+- recusam, enquanto um grant estiver armado, `push`, criação de branch, reescrita de
   histórico, `stash` e commit de tudo o que é rastreado; e recusam sempre a escrita à mão do
   `siegard-trace.json`, de um `plan.json`, de um `delivery.json` ou de uma execução capturada.
 

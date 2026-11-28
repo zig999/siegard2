@@ -65,5 +65,4 @@ Read at step 9: the report holds every item below, in this order.
   place that set exists; and the project's standard as it resolved, where the review also reads
   its commands — a slot only where neither the invocation nor the project file answered it. The
   handoff offers the next step and never takes it: filling a slot and invoking are the person's,
-  per invocation or once for a whole route through `/deliver-scope`, whose own file bounds what it
-  may fill.
+  per invocation, or by a grant's continuation, which takes the step `deliver.py --next` answers.

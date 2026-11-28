@@ -95,7 +95,7 @@ numbered as written — a reader comparing two reports compares two of one shape
 
 ```
 ---
-contract_version: siegard-telemetry/19
+contract_version: siegard-telemetry/20
 project_root: <from the record>
 window: { since, until, since_resolved_from }
 framework_version: <framework.version, or "unknown">
@@ -248,12 +248,13 @@ What each section holds:
   `siegard-telemetry/12` record carries no count, which is not zero.
 
 - **15.** `handoffs.in_span_commits` whole: how many commits the sessions made after a Skill
-  call and before the person's next turn; `by_authorization` — `typed`, `loop`, `summary`,
-  `none` — and `by_skill`; how many carried a pathspec and how many pushed; then every entry of
-  `lines`. Say plainly what each class is: `typed` is a commit word the person typed earlier in
-  the session, `loop` an autonomous loop or a goal they armed, `summary` a word only in the continuation
-  summary the harness wrote after a compaction, `none` no commit word anywhere. An ask stating
-  the whole route end to end, which the session rule also accepts as authorization, is not a
+  call and before the person's next turn; `by_authorization` — `grant`, `typed`, `loop`,
+  `summary`, `none` — and `by_skill`; how many carried a pathspec and how many pushed; then every
+  entry of `lines`. Say plainly what each class is: `grant` is a grant holding `commits` whose
+  start line the session's context carried, `typed` a commit word the person typed earlier in
+  the session, `loop` an autonomous loop or a harness goal they armed, `summary` a word only in
+  the continuation summary the harness wrote after a compaction, `none` no commit word anywhere.
+  An ask `bin/ask.py` recorded, which the session rule also accepts as authorization, is not a
   word the script reads, so a `none` is opened and read before it is counted against a session.
   `summary` and `none` are the counts the session rule exists to bring to zero, and a commit
   without a pathspec is one the rule forbids; whether a given commit was wanted is a reading,

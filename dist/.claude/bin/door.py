@@ -41,10 +41,6 @@ write:
   delivery root and the trace; each named task holding an implementation record, or the delivery holding at
   least one where none is named; the review's name free under `review/`, `run/` and
   `siegard-reconcile/`; the standard for the target, held by `deliver.py --standard`.
-- `deliver-scope` — the roots, the telemetry root among them; the specification root existing
-  and `spec.py` sound; the tree under the specification, work, delivery and target roots, and the
-  trace and `siegard-reconcile/` at the target's toplevel; `closure.md`; each scope id an epic or
-  a task of the live plan, read through `goal.scope_tasks`; the standard for the target declared.
 - `reconcile` — the roots; `spec.py`; the target under git; `trace.py` over the target holding a
   trace file; the record's path `siegard-reconcile/<slug>.md` free; the named files, the
   specification root and the trace committed.
@@ -54,7 +50,7 @@ initiative's delivery. «A run whose orchestration log closes on a stop line com
 it but the measure: the telemetry root, the log that carries the stop line, and the captured runs of
 the initiative that ended `passed`.» (SPEC-008 R18)
 The log is read as it stands on disk against `HEAD`: the stop line a commit is held to is a line
-`goal.py` reads a goal's state from that the commit adds, and a stop line already committed binds
+the completion state is read from that the commit adds, and a stop line already committed binds
 the run that wrote it, not the commit of a later invocation. A commit adding one is held to the
 paths it names with `--file`, spelled from the project root; with none named, the commit is read as
 one of the delivery, which a stop line refuses. The runs are read as `deliver.py` reads them,
@@ -71,17 +67,17 @@ Every root comes from `project.py`, run as a command, so `siegard.json` keeps it
 Declared dependencies: PyYAML, jsonschema (this script imports goal.py, deliver.py and plan.py,
 its siblings, and runs them and project.py, spec.py and trace.py as commands).
 
-Usage:  door.py --check <skill> [--project <dir>] [--target <key>] [--slug <slug>] [--task <id>]... [--name <review-name>] [--scope <id>]... [--file <path>]... [--standard <file>]
+Usage:  door.py --check <skill> [--project <dir>] [--target <key>] [--slug <slug>] [--task <id>]... [--name <review-name>] [--file <path>]... [--standard <file>]
                                     decide whether <skill>'s entry point refuses these inputs as
                                     the tree stands: analyse, implement-task, plan-work,
-                                    review-change, deliver-scope or reconcile. analyse takes no
+                                    review-change or reconcile. analyse takes no
                                     target and no slug: its root is the specification root. --project defaults to the working
-                                    directory. --slug is required by plan-work, deliver-scope and
+                                    directory. --slug is required by plan-work and
                                     reconcile, whose slug no tree decides; implement-task and
                                     review-change infer the one live initiative. --task names the
                                     task (implement-task, one) or the tasks under review
                                     (review-change, any). --name is the review's name, the slug
-                                    where left out. --scope is deliver-scope's reach. --file is
+                                    where left out. --file is
                                     reconcile's file set, spelled from the target source root, and
                                     at least one is required. --standard names the registry where
                                     the invocation would, and wins over siegard.json as it does
@@ -112,19 +108,18 @@ BIN = Path(__file__).resolve().parent
 sys.path.insert(0, str(BIN))
 
 CANNOT_RUN = 2
-DOORS = ("analyse", "implement-task", "plan-work", "review-change", "deliver-scope", "reconcile",
+DOORS = ("analyse", "implement-task", "plan-work", "review-change", "reconcile",
          "commit")
 ROOTS = {
     "analyse": ("specification_root",),
     "implement-task": ("specification_root", "work_root", "delivery_root"),
     "plan-work": ("specification_root", "work_root"),
     "review-change": ("specification_root", "work_root", "delivery_root"),
-    "deliver-scope": ("specification_root", "work_root", "delivery_root", "telemetry_root"),
     "reconcile": ("specification_root",),
     "commit": ("work_root", "delivery_root", "telemetry_root"),
 }
-STANDARD_HELD = ("implement-task", "plan-work", "review-change", "deliver-scope")
-NAMED_SLUG = ("plan-work", "deliver-scope", "reconcile")
+STANDARD_HELD = ("implement-task", "plan-work", "review-change")
+NAMED_SLUG = ("plan-work", "reconcile")
 UNNAMED_TARGET = "no target named"
 CLOSURE_FILE = "closure.md"
 TRACE_FILE = "siegard-trace.json"
@@ -152,12 +147,6 @@ NOT_DECIDED = {
     "review-change": [
         "the file set is the person's or the delivering invocation's, and `deliver.py --review` "
         "holds it to the records only once the review's record is written",
-    ],
-    "deliver-scope": [
-        "the ask — the person's own words stating that the scope is carried end to end — is a "
-        "required input no file holds",
-        "under a goal naming its objective by a file and a digest, a digest that no longer "
-        "matches is a stop, read against the condition the person armed",
     ],
     "reconcile": [
         "certifications and a rewrite are the person's statements; each proof a certification "
@@ -505,36 +494,6 @@ def door_review_change(fields: dict, target: str, slug: str, args: dict, answer:
         hold_standard(registry, answer=answer)
 
 
-def door_deliver_scope(fields: dict, target: str, slug: str, args: dict, answer: Answer) -> None:
-    import goal
-    work = fields["work_root"] / slug
-    delivery = fields["delivery_root"] / slug
-    source = fields["targets"][target]
-    specification = fields["specification_root"]
-    check_specification(specification, answer)
-    check_tree([specification, work, delivery, source], answer)
-    home = toplevel(source) if source.is_dir() else None
-    if home is not None:
-        check_tree([home / goal.RECONCILED[0], home / goal.RECONCILED[1]], answer)
-    if (work / CLOSURE_FILE).is_file():
-        answer.refuse(f"{work / CLOSURE_FILE} exists — a closed plan is history, and a new scope "
-                      f"names a new slug")
-    elif args["scope"]:
-        if not (work / "plan.json").is_file():
-            answer.refuse(f"{work} holds no plan — a reach of epics or tasks names a live plan, and "
-                          f"a new plan is planned from prose")
-        else:
-            try:
-                tasks, carried = goal.scope_tasks(work, specification, args["scope"])
-                answer.checked.append(f"scope: {len(tasks) - len(carried)} task(s) named, "
-                                      f"{len(carried)} carried")
-            except goal.Refused as refusal:
-                answer.refuse("the scope does not name the live plan", str(refusal))
-    elif (work / "plan.json").is_file():
-        answer.decided.append(f"{work} holds a live plan — a resume from the deliverable set")
-    standard_of(fields, target, args["standard"], answer)
-
-
 def door_reconcile(fields: dict, target: str, slug: str, args: dict, answer: Answer) -> None:
     source = fields["targets"][target]
     specification = fields["specification_root"]
@@ -694,7 +653,6 @@ CHECKS = {
     "implement-task": door_implement_task,
     "plan-work": door_plan_work,
     "review-change": door_review_change,
-    "deliver-scope": door_deliver_scope,
     "reconcile": door_reconcile,
 }
 
@@ -817,7 +775,6 @@ def main() -> int:
         return CANNOT_RUN
     unused = [flag for flag, doors in (("task", ("implement-task", "review-change")),
                                        ("name", ("review-change",)),
-                                       ("scope", ("deliver-scope",)),
                                        ("file", ("reconcile", "commit")),
                                        ("wip", ("commit",)),
                                        ("target", DOORS[:-1]),

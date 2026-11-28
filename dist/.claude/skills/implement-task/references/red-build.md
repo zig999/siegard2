@@ -72,5 +72,6 @@ Two shapes:
 
 Either way, write no record, report the run by path with the files the fix would touch, and hand
 `/plan-work` over this slug as the door; a corrective increment or an ordinary one is the person's
-to choose. The orchestrating skill logs it as `outside-task`. Trying the same delivery again pays
+to choose, save where a grant takes the corrective door once per task. The run logs
+it as `outside-task`. Trying the same delivery again pays
 for the run again and answers nothing.

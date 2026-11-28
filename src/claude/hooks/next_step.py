@@ -14,7 +14,10 @@ data in each language the handoff record admits, matched without case or accents
 opens with a slash command or with a word of going ahead hands the step and gains nothing. Reads the harness's event record on stdin
 for the prompt and the working directory, and prints one JSON object whose `additionalContext` is
 `LINE`. It never blocks a message: every path out exits 0, and every failure — a project it cannot
-resolve, a record it cannot read — prints nothing.
+resolve, a record it cannot read — prints nothing. In the session a grant is bound to, it also
+records the message beside the binding, whatever the message says: «the instant of the person's
+next message, recorded beside the binding by the plugin's `UserPromptSubmit` hook» (SPEC-011 R16)
+ends a pause of continuation.
 """
 from __future__ import annotations
 
@@ -78,6 +81,45 @@ def in_a_siegard_project(record: dict) -> bool:
         return False
 
 
+HARNESS_BLOCK = re.compile(
+    r"<(task-notification|system-reminder|local-command-caveat|local-command-stdout|command-name|"
+    r"command-message|command-args)\b[^>]*>.*?</\1>", re.S)
+HARNESS_LINE = re.compile(r"^\s*\[SYSTEM NOTIFICATION[^\n]*$", re.M)
+
+
+def persons_own(prompt: str) -> bool:
+    """Whether a message holds anything the person wrote once what the harness writes in the
+    person's role — a background task's notice, a reminder, a local command's echo — is removed:
+    a notice is no message of the person's, and opens no turn of theirs."""
+    return bool(HARNESS_LINE.sub("", HARNESS_BLOCK.sub("", prompt)).strip())
+
+
+def noted(record: dict) -> None:
+    """The person's message in the session a grant is bound to, recorded beside the binding: it
+    ends a pause of continuation and opens a turn the person's message opened.
+    Nothing is printed, and every failure leaves the record as it was."""
+    session = record.get("session_id")
+    if not isinstance(session, str) or not session or not persons_own(str(record.get("prompt") or "")):
+        return
+    try:
+        import contextlib
+        import io
+        where = record.get("cwd")
+        start = Path(where) if isinstance(where, str) and where else Path.cwd()
+        sys.path.insert(0, str(HOOKS.parent / "bin"))
+        sys.path.insert(0, str(HOOKS))
+        from project import PROJECT_FILE, toplevel_of
+        home = toplevel_of(start, timeout=GIT_TIMEOUT_SECONDS)
+        if not (home / PROJECT_FILE).is_file():
+            return
+        with contextlib.redirect_stderr(io.StringIO()):
+            import goal
+            import grant
+        grant.note_prompt(goal.armed_path(home).parent, session)
+    except (Exception, SystemExit):
+        return
+
+
 def main() -> int:
     try:
         record = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
@@ -85,6 +127,7 @@ def main() -> int:
         return 0
     if not isinstance(record, dict) or not isinstance(record.get("prompt"), str):
         return 0
+    noted(record)
     if not asks_what_next(record["prompt"]) or not in_a_siegard_project(record):
         return 0
     print(json.dumps({"hookSpecificOutput": {"hookEventName": EVENT, "additionalContext": LINE}}))

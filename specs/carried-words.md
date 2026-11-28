@@ -61,7 +61,7 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
 
 - **R1** — An ask is recorded by `bin/ask.py --record` to `ask-<stamp>.md` under the telemetry root, its bytes the person's own words copied whole and never edited, and is named by its path and its sha256 digest, which the script prints. A recorded ask is never overwritten: a path already taken is refused, and an empty text is refused.
 - **R2** — `bin/ask.py --read` prints the newest recorded ask, or the one named by path, verbatim beneath its path and digest, and refuses a digest named beside it that the file no longer holds. A path outside the telemetry root, or not named `ask-<stamp>.md`, is no recorded ask and is refused.
-- **R3** — A route resumed after a compaction reads its authorization from a recorded ask, printed by `ask.py --read`, in place of a summary of an earlier context: a recorded ask is the person's words, and a summary is the session's. What an ask authorizes is read from its words under the session rules, and recording it widens nothing.
+- **R3** — A route resumed after a compaction reads its authorization from the armed grant, or else from a recorded ask, printed by `ask.py --read`, in place of a summary of an earlier context: a grant's words and a recorded ask are the person's words, and a summary is the session's. A recorded ask says what the run carries; whether it goes on without the person is the grant's alone. What an ask authorizes is read from its words under the session rules, and recording it widens nothing.
 
 ### A relay to a sibling project
 
@@ -74,7 +74,7 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
 
 ### Who commits what a skill wrote
 
-- **R7** — A route skill — `/analyse`, `/plan-work`, `/implement-task`, `/review-change`, `/reconcile` — commits what its own invocation wrote once its validator passes: one commit, pathspec-scoped to the roots it held clean before its first write, under the message `<skill> <slug>: <step>`, and never a push, a branch, a stash or a rewrite. A root it would commit that holds a change it did not make is a stop, and the commit is never widened to take it. Invoked by an orchestrating entry point, it commits the same way, and the orchestrator commits its own log, measure and captured runs. A delivery that stops before its validator passes commits what it wrote once, as work in progress, under SPEC-008 R18. A session commits anything else only under the person's own words.
+- **R7** — A route skill — `/analyse`, `/plan-work`, `/implement-task`, `/review-change`, `/reconcile` — commits what its own invocation wrote once its validator passes: one commit, pathspec-scoped to the roots it held clean before its first write, under the message `<skill> <slug>: <step>`, and never a push, a branch, a stash or a rewrite. A root it would commit that holds a change it did not make is a stop, and the commit is never widened to take it. Invoked under a grant's continuation, it commits the same way, and the steps between route skills — the log, the measure and the captured runs that passed — are committed as SPEC-011 R17 hands them, under `siegard <slug>: <step>`. A delivery that stops before its validator passes commits what it wrote once, as work in progress, under SPEC-008 R18. A session commits anything else only under a grant holding `commits` whose gate accepts it, or under the person's own words.
 
   Grounds, read on 2026-11-09 from the transcripts of five sales consumers between 2026-11-02 and
   2026-11-09: 92 of the person's messages authorized a commit — 48 with nothing beside the commit,
@@ -84,7 +84,7 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
   question beside the commit. The skills' own clean-tree checks are what make every pending
   change under their roots, at their last step, the invocation's own.
 
-- **R8** — A push, a branch or a history rewrite is never a skill's, a goal's or a grant's. Where a goal or a grant is armed through the framework, the plugin's `PreToolUse` hook refuses a shell command that runs `git push`; creates, renames or deletes a branch; rewrites history — `git rebase`, `git commit --amend`, `git reset --hard`, `git filter-branch`, `git filter-repo`; stashes; or stages or commits all that is tracked. Outside them, a session runs one only where the person's own words in that session name it.
+- **R8** — A push, a branch or a history rewrite is never a skill's or a grant's. Where a grant is armed through the framework, the plugin's `PreToolUse` hook refuses a shell command that runs `git push`; creates, renames or deletes a branch; rewrites history — `git rebase`, `git commit --amend`, `git reset --hard`, `git filter-branch`, `git filter-repo`; stashes; or stages or commits all that is tracked. Outside one, a session runs one only where the person's own words in that session name it.
 
   Grounds, read on 2026-11-15 from 16,779 transcript files of the sales consumers, `eternal` and
   `ifsora`: every command was split into its shell commands, heredoc bodies left out, and each
@@ -159,8 +159,8 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
    telemetry reads a commit whose subject opens with a route skill's name and a slug as the
    framework's, never as a hand edit — `tests/test_skill_contract.py`, `tests/test_rules_health.py`
    and `tests/test_telemetry.py` prove each.
-6. For R8: over fixture repositories, with a goal armed, with a grant armed and with neither, the
-   hook refuses each act R8 names under an armed goal or grant and lets it run with neither; it lets
+6. For R8: over fixture repositories, with a grant armed, with a record of another contract and
+   with neither, the hook refuses each act R8 names under an armed grant and lets it run otherwise; it lets
    a pathspec-scoped `git add -A` and a commit naming paths run in every state, reads no `git`
    word inside a heredoc, a quoted argument or another command's arguments, reads the command
    handed to `bash -c`, and never fails a session over input it cannot read — `tests/test_bounds.py`
@@ -174,3 +174,9 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
 
 - 2026-10-31 — not yet read: no session has recorded an ask or relayed a text under this
   specification.
+
+- 2026-11-28 — 6.0.0: R3 reads a resumed route's authorization from the armed grant first, and a
+  recorded ask says what the run carries; R7's orchestrator is the grant's continuation, its steps
+  committed as `siegard <slug>: <step>`; R8 loses the goal (SPEC-011, 2026-11-28 reading;
+  `CLAUDE.md` at 4594375). Reversal: a commit after a compaction that neither the grant nor a
+  recorded ask authorized, read from a consumer's history.

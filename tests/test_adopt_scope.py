@@ -1,8 +1,7 @@
 """The bounds that keep the adoption orchestrator from harming the framework, held to the text
 that states them. `/adopt-scope` is the second skill allowed to take the handoffs the others
-only offer, and to commit — over the adoption route alone. It differs from `/deliver-scope` on
-one load-bearing sentence: it invokes `/analyse`, because writing the specification from adopted
-source is its route, and what replaces the diff review a person gave before the commit is the
+only offer, and to commit — over the adoption route alone. One load-bearing sentence sets it
+apart: it invokes `/analyse`, because writing the specification from adopted source is its route, and what replaces the diff review a person gave before the commit is the
 ledger, the decision log and the report. Nothing mechanical can watch a session exercise the
 grants, so this module holds the sentences that bound them, character for character where a
 rewording would change what a session does."""
@@ -31,8 +30,9 @@ def test_the_skill_invokes_analyse_only_over_its_own_survey():
 
 
 def test_the_skill_never_plans_or_delivers():
-    assert "never invokes is `/plan-work`, `/implement-task`, `/review-change` or `/deliver-scope`" in SKILL
-    assert "Invoke `/plan-work`, `/implement-task`, `/review-change` or `/deliver-scope`" in SKILL
+    assert "never invokes is `/plan-work`, `/implement-task` or `/review-change`" in SKILL
+    assert "Invoke `/plan-work`, `/implement-task` or `/review-change`" in SKILL
+    assert "deliver-scope" not in SKILL
     assert "«Adoption changes no source» (SPEC-005 R6)" in SKILL
 
 

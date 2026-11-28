@@ -1,15 +1,13 @@
 """Holds a session's stop to what `bin/handoff.py --check` decides and to the render its turn
-owes, where no armed goal answers the stop.
+owes, where continuation does not answer the stop.
 
-`hooks/goal_stop.py` is the one `Stop` hook, and it hands a stop here where no armed goal
-answers it — none is armed, or the armed goal is bound to another session — and where the armed
-goal has just ended on it, in state A, state B or paused: control returns to the person on that
-stop, and its message is the report that closes the goal. A `not yet` is the armed goal's alone,
-and one script answering each stop is what keeps two answers from ever meeting on the same stop.
-«Where no armed goal answers the stop in a project that declares `siegard.json`, the plugin's
-`Stop` hook reads the event's `last_assistant_message` and the session's turn record»
-(SPEC-008 R15), and appends one line to `siegard/handoff-checks.jsonl` where the message hands a
-decision or the turn ran a skill whose run ends on a render.
+`hooks/stop.py` is the one `Stop` hook, and it hands a stop here where the grant's continuation
+does not answer it with a door — no grant is armed, the stop is another session's, or
+continuation allowed it — so one script answering each stop keeps two answers from meeting on it.
+«Where continuation (SPEC-011 R16) does not answer the stop in a project that declares
+`siegard.json`, the plugin's `Stop` hook reads the event's `last_assistant_message` and the
+session's turn record» (SPEC-008 R15), and appends one line to `siegard/handoff-checks.jsonl`
+where the message hands a decision or the turn ran a skill whose run ends on a render.
 
 The turn record is `hooks/turn.py`'s: the instant of the last `Skill` call to a skill whose run
 ends on `bin/handoff.py --render` — the line's `route` — and, read here, whether a record
@@ -56,7 +54,7 @@ REASON = ("This turn ran a Siegard skill whose run ends on a handoff, and no han
 
 
 def checks_path(siegard_dir: Path) -> Path:
-    """The measuring log, beside the armed goal's record in the repository's git directory."""
+    """The measuring log, beside the grant's record in the repository's git directory."""
     return siegard_dir / CHECKS_FILE
 
 

@@ -34,7 +34,7 @@ tradução usual em português, ela aparece entre parênteses na primeira ocorr�
   - 4. [Configurando um projeto](siegard-glossary.pt-BR/04-configurando-um-projeto.md)
   - 5. [A especificação (`/analyse`)](siegard-glossary.pt-BR/05-a-especificacao.md)
   - 6. [Planejamento (`/plan-work`)](siegard-glossary.pt-BR/06-planejamento.md)
-  - 7. [Entrega (`/implement-task`, `/deliver-scope`)](siegard-glossary.pt-BR/07-entrega.md)
+  - 7. [Entrega (`/implement-task` e a execução sob um grant)](siegard-glossary.pt-BR/07-entrega.md)
   - 8. [Revisão (`/review-change`)](siegard-glossary.pt-BR/08-revisao.md)
   - 9. [O trace](siegard-glossary.pt-BR/09-o-trace.md)
   - 10. [Reconciliação (`/reconcile`)](siegard-glossary.pt-BR/10-reconciliacao.md)

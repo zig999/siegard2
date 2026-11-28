@@ -1,0 +1,446 @@
+"""Continuation: the plugin's `Stop` hook answers the bound session's stops from the grant
+(SPEC-011 R16, validation 11).
+
+Each test builds the consumer repository `test_grant.py` builds, arms a grant there under a session
+the environment names, and drives `hooks/stop.py` as the harness does — a `Stop` event on standard
+input — or calls `grant.continuation` and `grant.note_prompt` as the hooks call them. What a stop
+was answered with is read from the hook's output and from `grant-checks.jsonl`, one line per answer.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import goal
+import grant as grant_script
+from test_grant import (BOUND, SESSION, SLUG, arm, armed, bound_session, commit,  # noqa: F401
+                        declare_no_standard, deliver, gate_dir, measure, one_task_plan, project,
+                        record_of, review)
+
+REPO = Path(__file__).resolve().parent.parent
+HOOKS = REPO / "src/claude/hooks"
+TASK = "task/checkout/record-order"
+
+
+def stop(project: dict, session: str = BOUND, env: dict | None = None,
+         **more) -> subprocess.CompletedProcess:
+    event = {"hook_event_name": "Stop", "session_id": session, "cwd": str(project["home"]),
+             "stop_hook_active": False, "last_assistant_message": "Done.", **more}
+    environment = {**os.environ, SESSION: session, **(env or {})}
+    return subprocess.run([sys.executable, "-B", str(HOOKS / "stop.py")],
+                          input=json.dumps(event), capture_output=True, text=True,
+                          env=environment)
+
+
+def answer(done: subprocess.CompletedProcess) -> dict:
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout.strip() else {}
+
+
+def blocked(done: subprocess.CompletedProcess) -> bool:
+    return answer(done).get("decision") == "block"
+
+
+def checks(project: dict) -> list[dict]:
+    path = gate_dir(project) / grant_script.CHECKS_FILE
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] \
+        if path.is_file() else []
+
+
+def session_start(project: dict, session: str) -> dict:
+    event = {"hook_event_name": "SessionStart", "session_id": session, "cwd": str(project["home"])}
+    done = subprocess.run([sys.executable, "-B", str(HOOKS / "drift.py")],
+                          input=json.dumps(event), capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout.strip() else {}
+
+
+def log_line(project: dict, line: str, committed: bool = True) -> None:
+    path = project["home"] / "deliveries" / SLUG / "orchestration.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+    if committed:
+        commit(project["home"], f"siegard {SLUG}: log", str(path.relative_to(project["home"])))
+
+
+def run_opened(project: dict) -> None:
+    log_line(project, "run: deliver the plan")
+
+
+def ready(project: dict, *flags: str) -> None:
+    """A project whose doors' checks hold every input, a grant armed by the bound session, and its
+    run's log opened, so the next step is the first task's delivery."""
+    declare_no_standard(project)
+    assert arm(project, *flags).returncode == 0
+    run_opened(project)
+
+
+# ------------------------------------------------------------------ the binding (R16)
+
+
+def test_the_grant_binds_at_arming_and_continues_the_bound_session_s_stop(project):
+    """«A grant binds to the session that armed it» (SPEC-011 R16): the first stop after arming
+    hands the step that opens the run's log, as its command."""
+    assert arm(project, "--doors", "plan-work,implement-task").returncode == 0
+    assert record_of(project)["session_id"] == BOUND
+    held = answer(stop(project))
+    assert held["decision"] == "block"
+    assert "the run's next step, which is no door" in held["reason"]
+    assert "deliver.py" in held["reason"] and "--log" in held["reason"] and "run: " in held["reason"]
+    assert f"siegard {SLUG}: log" in held["reason"]
+    [line] = checks(project)
+    assert line["event"] == "step" and line["session_id"] == BOUND and line["mode"] == "enforce"
+
+
+def test_a_later_arming_in_another_session_moves_the_binding(project):
+    assert arm(project, "--doors", "plan-work", session="first").returncode == 0
+    assert blocked(stop(project, "first"))
+    assert arm(project, "--doors", "plan-work", session="second").returncode == 0
+    before = len(checks(project))
+    assert answer(stop(project, "first")) == {}
+    assert len(checks(project)) == before
+    assert blocked(stop(project, "second"))
+
+
+def test_another_session_s_stop_is_answered_as_without_a_grant(project):
+    """«a stop of another session is answered as without a grant, and its start carries one line
+    naming the bound session» (SPEC-011 R16)."""
+    assert arm(project, "--doors", "plan-work").returncode == 0
+    assert answer(stop(project, "another")) == {}
+    assert checks(project) == []
+    assert grant_script.continuation(gate_dir(project), "another", {}) is None
+    started = session_start(project, "another")
+    assert BOUND in started["systemMessage"] and "bound to another session" in started["systemMessage"]
+    assert "/siegard-grant" in started["systemMessage"]
+    own = session_start(project, BOUND)
+    assert "bound to another session" not in json.dumps(own)
+
+
+# ------------------------------------------------------------------- a door (R10, R16)
+
+
+def test_a_take_blocks_with_the_door_and_the_decided_line_written_first(project):
+    """«A `take` or a `judge` is a door the session takes and goes on with, its `decided:` line
+    written by the session before the door is invoked» (SPEC-011 R10)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    held = answer(stop(project))
+    assert held["decision"] == "block", held
+    reason = held["reason"]
+    assert "Write the `decided:` line it prints in the initiative's orchestration log with " \
+           "`deliver.py --log`" in reason
+    assert reason.index("`decided:` line") < reason.index("invoke the door through the Skill tool")
+    assert "Never carry a door's steps by hand" in reason
+    assert f"/siegard:implement-task {TASK}" in reason
+    assert "decision 1: take: " in reason and reason.rstrip().endswith(")")
+    assert f"decided: /implement-task {TASK} — precondition unmet" in reason
+    assert f"(grant sha256 {record_of(project)['mark']})" in reason
+    [line] = checks(project)
+    assert line["event"] == "continued" and line["door"] == "/implement-task"
+    assert line["record_mode"] == "deliver" and line["initiative"] == SLUG
+
+
+def test_measure_logs_a_continued_door_and_never_blocks(project):
+    ready(project, "--doors", "plan-work,implement-task")
+    done = stop(project, env={grant_script.GATE_VARIABLE: "measure"})
+    assert not blocked(done)
+    [line] = checks(project)
+    assert line["event"] == "continued" and line["mode"] == "measure"
+
+
+# --------------------------------------------------------------- allowed stops (R16)
+
+
+def test_a_door_the_grant_does_not_hold_allows_the_stop(project):
+    ready(project, "--doors", "plan-work")
+    held = answer(stop(project))
+    assert held.get("decision") != "block"
+    assert "not in the grant's doors" in held["systemMessage"]
+    [line] = checks(project)
+    assert line["event"] == "allowed" and "not in the grant's doors" in line["reason"]
+
+
+def test_a_log_ending_on_a_classed_stop_line_allows_the_stop(project):
+    """«where the initiative's log ends on a stop line R4 of SPEC-008 classes» (SPEC-011 R16)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    log_line(project, "stop: blocking — the task waits on a decision only the person makes")
+    measure(project)
+    held = answer(stop(project))
+    assert held.get("decision") != "block"
+    assert "stop: blocking — the task waits" in held["systemMessage"]
+    [line] = checks(project)
+    assert line["event"] == "allowed" and line["record_mode"] == "stop"
+
+
+def test_nothing_left_to_take_allows_the_stop(project):
+    """«A stop is allowed where `--next` answers the scope's end with nothing left to take»
+    (SPEC-011 R16)."""
+    one_task_plan(project)
+    declare_no_standard(project)
+    assert arm(project, "--doors", "plan-work,implement-task,review-change").returncode == 0
+    deliver(project)
+    review(project)
+    run_opened(project)
+    measure(project)
+    held = answer(stop(project))
+    assert held.get("decision") != "block", held
+    assert f"{SLUG}: nothing is left to take" in held["systemMessage"]
+    [line] = checks(project)
+    assert line["event"] == "allowed" and line["record_mode"] == "end"
+
+
+def test_a_judged_door_met_with_its_budget_spent_allows_the_stop(project):
+    """«where ... a judged door meets its budget spent» (SPEC-011 R16), read from the newest render
+    the session kept since its last stop (R10), which hands two open doors to a grant of budget 0."""
+    ready(project, "--doors", "plan-work,implement-task,reconcile")
+    import time
+    sys.path.insert(0, str(HOOKS))
+    import turn
+    turn.after_skill(gate_dir(project), BOUND, {"skill": "siegard:implement-task"},
+                     now=time.time() - 5)
+    kept = gate_dir(project) / "handoff" / "20991231T000000Z-implement-task.json"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    record = {"contract_version": "handoff/1", "kind": "decision",
+              "state_from": {"script": "progress.py", "slug": SLUG},
+              "report": str(project["home"] / "r.md"),
+              "decisions": [{"ask": "next?", "if_none": "nothing runs",
+                             "recommended": {"reply_word": "a", "door": "plan", "why": "w",
+                                             "reverses_if": "r", "entry": "/plan-work",
+                                             "check": {"answer": "accepts"}},
+                             "others": [{"reply_word": "b", "what_it_does": "reconcile",
+                                         "entry": "/reconcile", "check": {"answer": "accepts"}}]}]}
+    kept.write_text(json.dumps(record), encoding="utf-8")
+    held = answer(stop(project))
+    assert held.get("decision") != "block", held
+    assert "budget" in held.get("systemMessage", "") and "spent" in held.get("systemMessage", "")
+
+
+def test_the_same_door_over_the_same_task_in_the_same_mode_is_taken_once_in_a_run(project):
+    """«where ... the same door over the same task in the same mode was taken in the run» the stop
+    is allowed (SPEC-011 R16, R20)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    mark = record_of(project)["mark"]
+    log_line(project, f"decided: /implement-task {TASK} — precondition unmet — the handoff hands no other "
+                      f"door and its own check accepted (grant sha256 {mark})")
+    held = answer(stop(project))
+    assert held.get("decision") != "block", held
+    assert checks(project)[-1]["event"] == "allowed"
+
+
+# ---------------------------------------------------------- the person's turn (R16)
+
+
+def test_the_turn_the_person_s_message_opened_is_allowed_and_not_counted(project):
+    """«where the turn was opened by the person's own message and no door's entry point was invoked
+    in it, allowed and not counted» (SPEC-011 R16)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    assert blocked(stop(project))
+    counted = record_of(project)
+    grant_script.note_prompt(gate_dir(project), BOUND)
+    assert record_of(project)["person_turn"] is True
+    done = answer(stop(project))
+    assert done.get("decision") != "block"
+    held = record_of(project)
+    assert held["person_turn"] is False and held["blocks"] == 0
+    assert checks(project)[-1]["event"] == "allowed"
+    assert "person's message" in checks(project)[-1]["reason"]
+    assert counted["blocks"] == 1
+    assert blocked(stop(project))
+
+
+def test_a_door_invoked_in_the_person_s_turn_makes_it_one_continuation_answers(project):
+    ready(project, "--doors", "plan-work,implement-task")
+    grant_script.note_prompt(gate_dir(project), BOUND)
+    grant_script.note_tool(gate_dir(project), BOUND, "Skill",
+                           {"skill": "siegard:implement-task", "args": TASK}, "")
+    assert record_of(project)["person_turn"] is False
+    assert blocked(stop(project))
+
+
+def test_the_user_prompt_hook_records_the_person_s_message_beside_the_binding(project):
+    ready(project, "--doors", "plan-work,implement-task")
+    event = {"hook_event_name": "UserPromptSubmit", "session_id": BOUND,
+             "cwd": str(project["home"]), "prompt": "go on"}
+    done = subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")],
+                          input=json.dumps(event), capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert record_of(project)["person_turn"] is True
+    other = dict(event, session_id="another")
+    grant_script.note_prompt(gate_dir(project), "another")
+    subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")],
+                   input=json.dumps(other), capture_output=True, text=True)
+    assert record_of(project)["session_id"] == BOUND
+
+
+# ------------------------------------------------------------------- the pause (R16)
+
+
+def test_the_fourth_identical_answer_pauses_and_the_person_s_message_ends_the_pause(project):
+    """«where the same answer comes a fourth time running with nothing a check could see changed,
+    which pauses continuation until the instant of the person's next message» (SPEC-011 R16)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    for count in (1, 2, 3):
+        assert blocked(stop(project)), count
+        assert record_of(project)["blocks"] == count
+    fourth = answer(stop(project))
+    assert fourth.get("decision") != "block"
+    assert "continuation paused" in fourth["systemMessage"]
+    assert record_of(project)["paused"] is not None
+    assert [line["event"] for line in checks(project)] == ["continued"] * 3 + ["paused"]
+    assert answer(stop(project)).get("decision") != "block"
+    grant_script.note_prompt(gate_dir(project), BOUND)
+    held = record_of(project)
+    assert held["paused"] is None and held["blocks"] == 0 and held["last_answer"] is None
+    assert answer(stop(project)).get("decision") != "block"
+    assert blocked(stop(project))
+
+
+# --------------------------------------------------- background work, failures (R16)
+
+
+def test_a_stop_with_background_work_in_flight_is_allowed_and_not_counted(project):
+    ready(project, "--doors", "plan-work,implement-task")
+    before = record_of(project)
+    done = stop(project, background_tasks=[{"id": "b1"}])
+    assert answer(done) == {}
+    assert record_of(project) == before and checks(project) == []
+    assert blocked(stop(project))
+
+
+def test_a_failure_of_the_hook_allows_the_stop(project):
+    """«a failure of the hook allows the stop» (SPEC-011 R16): a grant whose project no longer
+    resolves."""
+    ready(project, "--doors", "plan-work,implement-task")
+    held = record_of(project)
+    armed(project).write_text(json.dumps({**held, "project_root": "/nowhere/at/all"}),
+                              encoding="utf-8")
+    assert not blocked(stop(project))
+    [line] = checks(project)
+    assert line["event"] == "allowed" and line["reason"].startswith("cannot answer")
+
+
+def test_an_unreadable_grant_record_allows_the_stop_silently(project):
+    ready(project, "--doors", "plan-work,implement-task")
+    armed(project).write_text("{not json", encoding="utf-8")
+    assert not blocked(stop(project))
+
+
+@pytest.mark.parametrize("stdin", ["", "not json", "[1]", json.dumps({"hook_event_name": "Stop"})])
+def test_a_malformed_stop_event_allows_the_stop(project, stdin):
+    assert arm(project, "--doors", "plan-work").returncode == 0
+    done = subprocess.run([sys.executable, "-B", str(HOOKS / "stop.py")], input=stdin,
+                          capture_output=True, text=True, cwd=project["home"])
+    assert done.returncode == 0 and "block" not in done.stdout
+
+
+# --------------------------------------------------------------- the log (R16)
+
+
+def test_each_answer_is_one_line_of_grant_checks_with_session_digest_door_and_mode(project):
+    """«Each answer — a door continued, a step handed, a stop allowed with its reason, a pause — is
+    one line of `grant-checks.jsonl` with the session, the record's digest, the door, the task and
+    the mode.» (SPEC-011 R16)"""
+    assert arm(project, "--doors", "plan-work,implement-task").returncode == 0
+    declare_no_standard(project)
+    stop(project)
+    run_opened(project)
+    stop(project)
+    grant_script.note_prompt(gate_dir(project), BOUND)
+    stop(project)
+    lines = checks(project)
+    assert [line["event"] for line in lines] == ["step", "continued", "allowed"]
+    assert all(line["session_id"] == BOUND and line["mode"] == "enforce" for line in lines)
+    assert lines[1]["door"] == "/implement-task" and lines[1]["digest"]
+    assert lines[1].get("task") == TASK, lines[1]
+
+
+# -------------------------------------------- records of another contract at the start (R3)
+
+
+def test_a_grant_armed_1_and_a_goal_are_ended_at_the_session_start_in_one_line(project):
+    """«At a session's start the plugin ends a record of another contract — a `grant-armed/1` grant
+    as `contract`, a goal armed through the framework as `major` — in its ended log, and says so in
+    one line naming `/siegard-grant`» (SPEC-011 R3)."""
+    siegard = gate_dir(project)
+    siegard.mkdir(parents=True, exist_ok=True)
+    (siegard / "grant.json").write_text(json.dumps({"contract": "grant-armed/1", "slug": SLUG,
+                                                    "mark": "1" * 16}), encoding="utf-8")
+    (siegard / "goal.json").write_text(json.dumps({"contract": goal.ARMED_CONTRACT, "slug": SLUG}),
+                                       encoding="utf-8")
+    started = session_start(project, BOUND)
+    said = started["systemMessage"]
+    assert "/siegard-grant" in said and "grant-armed/1" in said and SLUG in said
+    assert [line for line in said.splitlines() if "/siegard-grant" in line and "goal" in line]
+    assert not (siegard / "grant.json").exists() and not (siegard / "goal.json").exists()
+    grants = [json.loads(x) for x in (siegard / "grants-ended.jsonl").read_text().splitlines()]
+    goals = [json.loads(x) for x in (siegard / "goals-ended.jsonl").read_text().splitlines()]
+    assert [g["ended"] for g in grants] == ["contract"] and [g["ended"] for g in goals] == ["major"]
+    assert "Siegard ended" not in json.dumps(session_start(project, BOUND))
+
+
+def test_a_stop_the_harness_marks_as_already_continued_is_still_answered(project):
+    """The harness marks every stop after a hook's first block `stop_hook_active`, a tool call in
+    between notwithstanding (read on 2026-11-28 in two `claude -p` runs); continuation never reads
+    it as the end of the chain — what bounds the chain is R16's pause."""
+    ready(project, "--doors", "plan-work,implement-task")
+    assert blocked(stop(project, stop_hook_active=True))
+
+
+def test_a_route_skill_invocation_naming_a_slug_is_the_reach(project):
+    """«else over the initiative the bound session's newest route skill invocation or kept render
+    named» (SPEC-011 R18): a `/plan-work … slug <slug>` the bound session invoked is kept beside
+    the binding."""
+    ready(project, "--doors", "plan-work,implement-task")
+    grant_script.note_tool(gate_dir(project), BOUND, "Skill",
+                           {"skill": "siegard:plan-work", "args": f". target backend slug {SLUG} — x"},
+                           "")
+    assert record_of(project)["reach"]["initiative"] == SLUG
+
+
+def test_the_one_live_initiative_is_the_reach_of_a_grant_naming_none(project):
+    """«else over the one live initiative where the project holds exactly one» (SPEC-011 R18)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    assert record_of(project)["reach"] == {"ask": None, "initiative": None}
+    assert blocked(stop(project))
+
+
+def test_a_render_of_an_earlier_turn_is_never_read_again(project):
+    """«it reads the newest render the session kept since its last stop» (SPEC-011 R10): with no
+    rendering skill invoked in this turn, a render kept earlier is not this stop's, and the next
+    step is read instead."""
+    ready(project, "--doors", "plan-work,implement-task")
+    kept = gate_dir(project) / "handoff" / "20991231T000000Z-review-change.json"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps({"kind": "report", "state_from": {"slug": SLUG}}), encoding="utf-8")
+    assert blocked(stop(project))
+
+
+def test_a_reconcile_slug_is_never_the_reach(project):
+    """A `/reconcile` invocation's slug names a reconciliation, never an initiative."""
+    ready(project, "--doors", "plan-work,implement-task")
+    grant_script.note_tool(gate_dir(project), BOUND, "Skill",
+                           {"skill": "siegard:reconcile", "args": ". --slug reconcile-1 --file a"},
+                           "")
+    assert record_of(project)["reach"]["initiative"] is None
+
+
+def test_a_background_task_s_notice_opens_no_turn_of_the_person_s(project):
+    """A notice the harness writes in the person's role is no message of the person's: it neither
+    ends a pause nor opens a turn continuation leaves alone (SPEC-011 R16)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    notice = ("<task-notification><task-id>x</task-id><status>completed</status>"
+              "<summary>Background command done</summary></task-notification>")
+    event = {"hook_event_name": "UserPromptSubmit", "session_id": BOUND,
+             "cwd": str(project["home"]), "prompt": notice}
+    subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")], input=json.dumps(event),
+                   capture_output=True, text=True)
+    assert record_of(project)["person_turn"] is False
+    event["prompt"] = "pode seguir"
+    subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")], input=json.dumps(event),
+                   capture_output=True, text=True)
+    assert record_of(project)["person_turn"] is True

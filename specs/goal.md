@@ -1,28 +1,28 @@
 ---
 id: "SPEC-008"
-title: The goal
+title: The orchestration log and the completion state
 status: proposed
 contract_version: spec/1
 ---
 
-# The goal
+# The orchestration log and the completion state
 
 ## Scope
 
-This specification fixes what a goal the person arms over `/deliver-scope` ends on, and how that
-end is read. It binds `/deliver-scope`, the script that answers a goal's state, the script and the
-skill that compose a goal's condition and arm it, the plugin's `Stop` hook — over a stop no armed
-goal answers as well, where it holds the message the session stopped on to SPEC-006's check — the
-plugin's `SessionStart` line on the version an armed goal began under, and telemetry's count of
-the harness's evaluations and of the stops that check read.
+This specification fixes what a run writes to its initiative's orchestration log, what its stop
+lines are and which class each carries, and the completion state that a grant's continuation and
+its closing read from disk and git (SPEC-011). It binds `bin/goal.py`, which computes that state
+and holds the log's line forms as a library; `bin/deliver.py --log`, which writes a line; the
+plugin's `Stop` hook over a stop continuation does not answer, where it holds the message the
+session stopped on to SPEC-006's check; the plugin's `PreToolUse` commit check where it reads a
+stop line; the plugin's `UserPromptSubmit` hook; and telemetry's count of the harness's own goal
+evaluations and of the stops that check read.
 
-A goal is the harness's own mechanism: a condition the person sets once, that the harness
-repeats whenever the session tries to stop, and that a model reading the transcript judges met or
-not. This specification decides what the condition says, what decides that it is met, and what
-ends a run that cannot be carried further without a person — so that a goal always ends, in one
-of two states, each read from disk. It also fixes the framework's own goal: the same condition,
-armed by the person through the framework, whose end is that script's answer at the session's
-stop rather than a model's reading (R14).
+The harness's `/goal` is a condition the person sets, repeated whenever the session tries to stop,
+until a model reading the transcript judges it met. This framework neither composes nor arms one
+from 6.0.0; telemetry counts what the harness recorded (R7). Before 6.0.0 this specification also
+fixed a goal armed through the framework and the skill that composed it; those requirements are
+removed, and what decides whether a session goes on is the grant's (SPEC-011 R16).
 
 Grounds: every `/goal` session of three consumers (`newcatalog`, `productcatalog`,
 `productorder`) between 2026-10-13 and 2026-10-25, Siegard 5.18.0–5.28.1, read from their
@@ -38,7 +38,8 @@ session that stopped while its subagents were still running. The harness refuses
 
 ### Decided elsewhere, deliberately not restated here
 
-- What stops a run, and what each stop hands the person — `/deliver-scope`'s own file.
+- Whether a session goes on at a stop, and the next step it takes — `specs/grant.md` (SPEC-011
+  R16, R17).
 - What a handoff opens with and recommends — `specs/handoff.md` (SPEC-006).
 - What authorizes a commit — this repository's `CLAUDE.md` and the session rules; how the
   person's authorizing words are recorded so a resumed route reads them — `specs/carried-words.md`
@@ -49,13 +50,10 @@ session that stopped while its subagents were still running. The harness refuses
 
 ## Definitions
 
-- **Goal** — a condition the person sets through the harness, repeated by it whenever the
-  session tries to stop, until a model reading the transcript judges it met.
-- **Goal condition** — the text of a goal.
-- **Armed goal** — a goal condition recorded by `goal.py --arm` for the plugin's `Stop` hook to
-  answer, instead of the harness's evaluator.
-- **Scope** — what a goal carries: an initiative's whole plan, one epic of a live plan, or a set
+- **Scope** — what a run carries: an initiative's whole plan, one epic of a live plan, or a set
   of tasks of a live plan.
+- **Window** — the commits since the later of the grant's arming and the initiative's `run:` line
+  (SPEC-011), read over the initiative's roots.
 - **Stop line** — the last line of a stopped run's orchestration log: `stop: <class> — <fact>`.
 - **State A** — the scope is delivered, proven, reviewed and measured; the substrate alone is delivered and owes no proof.
 - **State B** — the run stopped where only a person moves it, and what it did is committed and
@@ -63,18 +61,18 @@ session that stopped while its subagents were still running. The harness refuses
 
 ## Requirements
 
-### What a goal ends on
+### What an initiative's completion state is
 
-- **R1** — A goal's state is a script's answer, read from disk and git alone: its first line is `state A`, `state B` or `not yet`, and every check it ran follows with its output verbatim.
-- **R2** — State A holds when every task of the scope holds an implementation record and a proof record, or an implementation record of the substrate alone, which owes no proof; no implementation record of the scope records a criterion unmet that R12 does not answer; every task of the scope whose records changed since the goal began is named by a review record committed after them; each certification the first review committed since the goal began refused with a testable remainder, over the proof of a task of the scope, is answered by a proof-only re-delivery of one such task committed after that review; the delivery and the plan check against their sources; the specification is sound; a measure is committed after the last record and the last review; the tree holds no change but those the condition declared untouched; every commit since the goal began names a skill and the slug, or is a reconciliation that touches only the trace and its own record; none of those commits is on a remote; and the plugin runs the version the goal began under.
-- **R3** — State B holds when the initiative's orchestration log, changed since the goal began, ends with a stop line whose class is one of `blocking`, `silence`, `rebind`, `producers`, `gave-up`, `infrastructure`, `project-file`, `pending-change`, `specification`, `contradiction`, `stands`, `analyse`, `outside-task`, `already-met`, `unclassified`, and the measure, commit and remote conditions of R2 hold; what the tree still holds is reported as left for the person: what a stopped delivery wrote was committed as work in progress before its stop line (R18), and anything else the tree holds is the person's to read. A plugin whose version changed since the goal began is state B on its own, and so is a commit since the goal began that touches the project file or a standard it declares: the rules the goal ran under are no longer the ones that answer, or what only the person authors changed under a goal.
-- **R11** — A commit since the goal began that names no skill and the slug, and is no reconciliation R2 admits, is state B on its own: the route never rewrites history, so that commit stands until a person reads it, and a goal waiting for it to disappear never ends.
-- **R12** — A scope that holds every condition of R2 but one — an implementation record of it records a criterion unmet — is state B, each such criterion named beside its task: the record says the source does not satisfy the criterion, and state A would say the scope is delivered. A criterion recorded `met: false` is answered, and no longer one recorded unmet, where a review committed since the goal began names the criterion's task and gives the criterion `covered` by a test in a file the task's own proof record names: the implementer writes no test, so a criterion that asks for one is recorded before the test exists, and the test the proof names, in a suite the proof's run passed, is the answer. The answer names each criterion so answered beside the test that answers it. A task whose proof record is not yet written names no file, so no test answers its criteria and they stay recorded unmet.
-- **R13** — The answer names every criterion that a review committed since the goal began, naming a task of the scope, left other than covered, beside that review; the list fails no check, because a criterion no suite reaches is a reading for a person, not a state.
+- **R1** — An initiative's completion state is a script's answer, read from disk and git alone: its first line is `state A`, `state B` or `not yet`, and every check it ran follows with its output verbatim.
+- **R2** — State A holds when every task of the scope holds an implementation record and a proof record, or an implementation record of the substrate alone, which owes no proof; no implementation record of the scope records a criterion unmet that R12 does not answer; every task of the scope whose records changed in the window is named by a review record committed after them; each certification the first review committed in the window refused with a testable remainder, over the proof of a task of the scope, is answered by a proof-only re-delivery of one such task committed after that review; the delivery and the plan check against their sources; the specification is sound; a measure is committed after the last record and the last review; the tree holds no change but the paths the grant recorded pending at arming; every commit in the window names a skill, or `siegard`, and the slug, or is a reconciliation that touches only the trace and its own record; and none of those commits is on a remote.
+- **R3** — State B holds when the initiative's orchestration log, changed in the window, ends with a stop line whose class is one of `blocking`, `silence`, `rebind`, `producers`, `gave-up`, `infrastructure`, `project-file`, `pending-change`, `specification`, `contradiction`, `stands`, `analyse`, `outside-task`, `already-met`, `unclassified`, and the measure, commit and remote conditions of R2 hold; what the tree still holds is reported as left for the person: what a stopped delivery wrote was committed as work in progress before its stop line (R18), and anything else the tree holds is the person's to read. A commit in the window that touches the project file or a standard it declares is state B on its own: what only the person authors changed under a grant.
+- **R11** — A commit in the window that names no skill, nor `siegard`, and the slug, and is no reconciliation R2 admits, is state B on its own: the route never rewrites history, so that commit stands until a person reads it, and a continuation waiting for it to disappear never ends.
+- **R12** — A scope that holds every condition of R2 but one — an implementation record of it records a criterion unmet — is state B, each such criterion named beside its task: the record says the source does not satisfy the criterion, and state A would say the scope is delivered. A criterion recorded `met: false` is answered, and no longer one recorded unmet, where a review committed in the window names the criterion's task and gives the criterion `covered` by a test in a file the task's own proof record names: the implementer writes no test, so a criterion that asks for one is recorded before the test exists, and the test the proof names, in a suite the proof's run passed, is the answer. The answer names each criterion so answered beside the test that answers it. A task whose proof record is not yet written names no file, so no test answers its criteria and they stay recorded unmet.
+- **R13** — The answer names every criterion that a review committed in the window, naming a task of the scope, left other than covered, beside that review; the list fails no check, because a criterion no suite reaches is a reading for a person, not a state.
 
 ### What a stopped run writes
 
-- **R4** — A run a stop ended closes its orchestration log with one stop line: its class names the stop from the list R3 holds, and its fact is the stopping report's own words. Every stop the orchestrating skill's file names carries exactly one class. A stop no other class names carries `unclassified`, and its fact is the whole of what a person reads. A run that resumes an initiative whose log closes on a stop line appends its lines after it and never removes it: the stop stays the record of the run it ended, and the state is read from the line the resumed run ends on.
+- **R4** — A run a stop ended closes its orchestration log with one stop line: its class names the stop from the list R3 holds, and its fact is the stopping report's own words. Each class is defined in R21, and every stop carries exactly one. A stop no other class names carries `unclassified`, and its fact is the whole of what a person reads. A run that resumes an initiative whose log closes on a stop line appends its lines after it and never removes it: the stop stays the record of the run it ended, and the state is read from the line the resumed run ends on.
 
   Grounds: the 19 stop lines the sales consumers' orchestration logs held on 2026-10-30, read
   against their own facts. Seven carried `gave-up`, and one of those was a delivery that gave up;
@@ -86,26 +84,28 @@ session that stopped while its subagents were still running. The harness refuses
   delivery again, which a fix outside the task cannot reward; and a class outside the list left
   the goal without state B, though only a person could move the run.
 
-### What a goal carries
+### What a run carries
 
 - **R5** — A scope restricted to an epic or a set of tasks carries with it every task of the same plan it depends on that holds no record, transitively, and the deliverable set within a scope is a script's answer.
-- **R6** — A goal condition names the route, the authorization, the scope and the invocation that answers its state, and states no rule: the rules are those of the plugin version the invocation pins. The condition is composed by a script that checks, before any goal is armed, what the first step of the route would refuse, and it is armed by the person: through the harness by pasting it after `/goal`, which no skill does for them, or through the framework by `goal.py --arm`, which only `/siegard-goal` runs, and only where the person's invocation of it opens with `--arm`: the skill is closed to the model's invocation, so its arguments are the person's own words, and no other component runs `goal.py --arm`. An invocation that opens with `--arm` over a citation composes and does not arm, because the text the person would arm is the one the script wrote, read before an invocation naming that file arms it. An objective in prose is written to a file under the telemetry root and named in the condition by path and digest, so the condition is one line whatever the objective's length; an objective the person cites — text already in the conversation they point at and adopt — is copied whole into that file, never cut to fit the route, and the evaluator reads the state command rather than the objective. A condition over an objective in prose asks to specify it, under R10, unless the person's invocation says `--no-specify`; one over epics or tasks never does. The report that composes a condition without arming it hands the one line that arms it through the framework, and the condition itself, whole, sits in the full report on disk for a person who arms through the harness. Where the person gives one, the condition states the findings policy, and a policy names only findings a route corrects: conformance findings of kind `contradicts`, which the corrective increment answers. A condition carries no budget of judged doors: a judged door is taken only under a grant the person armed (SPEC-011). The condition declares untouched every path the tree holds pending when it is composed, beyond those under the telemetry root, which the measure commits whole: a recorded ask or a grant's words pending there is the measure's to commit, never the person's to keep.
+- **R6** — Removed in 6.0.0: the framework composes no goal condition; what a run carries and under
+  which authority is the grant's (SPEC-011 R17).
 
-### How an armed goal ends
+### How an armed goal ended
 
-- **R14** — A goal the person arms through the framework ends on the state script's answer at the session's stop, never on a model's reading: `state A` or `state B` ends the goal and lets the session stop, `not yet` blocks the stop with the checks that failed, and a fourth consecutive `not yet` whose whole answer repeats the last ends the goal paused. `goal.py --arm` arms it only where `--compose`'s checks pass and the project holds no armed goal, and only `/siegard-goal` runs it, under R6; it records `siegard/goal.json` under the repository's git directory — never in the tree the state reads — holding `contract` (`goal-armed/1`), `project_root`, `slug`, `target`, `scope`, `since`, `version`, `untouched`, `objective` and `objective_sha256` (null without an objective), `condition`, `armed_at`, `session_id` (null until the first stop binds it), `blocks` and `last_state` (the digest of the last `not yet` answer, whole). The plugin's `Stop` hook answers only the session the record is bound to, in a project that declares `siegard.json`, and is silent anywhere else. `state A` or `state B` ends the record and prints one `systemMessage` line carrying the state's first line, the stop line among it under state B; `not yet` prints `{"decision": "block", "reason": …}` whose reason is the state's first line, every failing check with its output verbatim, the line that the stop is answered with the route's next step — never another stop, and no work the route does not name — and the condition repeated; a stop while the session holds background work in flight is allowed and not counted. An ended record — `state A`, `state B`, `paused`, or `disarmed` by `goal.py --disarm` — is appended to `siegard/goals-ended.jsonl` beside it with `ended`, `reason` and `ended_at`. A state the hook cannot compute allows the stop and leaves the goal armed. What the person reads first when the goal ended with nothing delivered is SPEC-006's.
+- **R14** — Removed in 6.0.0: a session goes on, or stops, as the grant's continuation answers
+  (SPEC-011 R16), and a goal record written before 6.0.0 is ended at a session's start (SPEC-011 R3).
 
-### What a stop no armed goal answers holds
+### What a stop continuation does not answer holds
 
-- **R15** — Where no armed goal answers the stop in a project that declares `siegard.json`, the plugin's `Stop` hook reads the event's `last_assistant_message` and the session's turn record, and where `bin/handoff.py`'s own reading says the message hands a decision, or the turn ran a skill whose run ends on a render, appends one line to `siegard/handoff-checks.jsonl` under the repository's git directory — never in the tree the state reads — holding `at`, `session_id`, `characters`, `hands_decision`, `route`, `rendered`, `mode`, `violations` as `handoff.py --check` prints them, `kinds`, `blocked` and `released`. The turn record is what the plugin's `PostToolUse` hook wrote since the session's last allowed stop, from the calls the harness hands it and never from the transcript: the instant of the last `Skill` invocation of a skill whose run ends on `bin/handoff.py --render`, which makes the line's `route`; the line's `rendered` is a record that command keeps under `siegard/handoff/` newer than that instant, a refused render keeping none; an allowed stop clears the record. The mode is the environment variable `SIEGARD_HANDOFF_STOP`, which a project declares in the harness's own settings: `measure` is the default and the reading of every value but `enforce`, and under it the hook never blocks; under `enforce` a stop whose turn ran such a skill and printed no render is blocked once, `{"decision": "block", "reason": …}`, the reason asking for the render and for a recommended door over a stated answer, and the next stop of the same session is allowed whatever its message holds and recorded `released`. The violations of a message's form are recorded and never block. A stop while the session holds background work in flight is not read, a stop R14 answers `not yet` is R14's alone, while a stop on which R14 ends the goal — `state A`, `state B` or paused — is read here once the goal has ended, the line R14 says kept beside whatever this hook answers, and a stop of another session, where the armed goal is bound to one, is read here too — and every failure allows the stop and prints nothing.
+- **R15** — Where continuation (SPEC-011 R16) does not answer the stop in a project that declares `siegard.json`, the plugin's `Stop` hook reads the event's `last_assistant_message` and the session's turn record, and where `bin/handoff.py`'s own reading says the message hands a decision, or the turn ran a skill whose run ends on a render, appends one line to `siegard/handoff-checks.jsonl` under the repository's git directory — never in the tree the state reads — holding `at`, `session_id`, `characters`, `hands_decision`, `route`, `rendered`, `mode`, `violations` as `handoff.py --check` prints them, `kinds`, `blocked` and `released`. The turn record is what the plugin's `PostToolUse` hook wrote since the session's last allowed stop, from the calls the harness hands it and never from the transcript: the instant of the last `Skill` invocation of a skill whose run ends on `bin/handoff.py --render`, which makes the line's `route`; the line's `rendered` is a record that command keeps under `siegard/handoff/` newer than that instant, a refused render keeping none; an allowed stop clears the record. The mode is the environment variable `SIEGARD_HANDOFF_STOP`, which a project declares in the harness's own settings: `measure` is the default and the reading of every value but `enforce`, and under it the hook never blocks; under `enforce` a stop whose turn ran such a skill and printed no render is blocked once, `{"decision": "block", "reason": …}`, the reason asking for the render and for a recommended door over a stated answer, and the next stop of the same session is allowed whatever its message holds and recorded `released`. The violations of a message's form are recorded and never block. A stop while the session holds background work in flight is not read, a stop continuation answers with a door or a step is continuation's alone, and a stop it allows is read here — and every failure allows the stop and prints nothing.
 
 ### What a session starts on
 
-- **R16** — At a session's start in a project that declares `siegard.json` and holds an armed goal, the plugin's `SessionStart` hook prints one line, to the person and to the session, when the plugin version loaded differs from the armed goal's `version`, and nothing when they are equal or either cannot be read; it never blocks. It also prints one line when the armed goal is bound to a session other than the one starting, naming the goal's slug, when it was armed, and that `goal.py --disarm` ends it.
+- **R16** — Removed in 6.0.0: the start lines a grant places are SPEC-011's (R3, R7, R14, R16).
 
-### What a goal answers without a person
+### What a run answers without a person
 
-- **R8** — In an orchestrating run, under a goal or under the person's own ask alike, a delivery that stopped over a fact no node states is answered by planning's decided-fact route, a task waiting on a re-bind by planning over its slug, and a delivery whose `stands` does not stand — a record carrying it the writer refused, or a planned one `/implement-task` read out of date on a node the task implements before writing — by the reconciliation the refusal names (SPEC-004 R20), each once per task, before the run resumes; a second time over one task is a stop.
+- **R8** — In a run under a grant, a delivery that stopped over a fact no node states is answered by planning's decided-fact route, a task waiting on a re-bind by planning over its slug, and a delivery whose `stands` does not stand — a record carrying it the writer refused, or a planned one `/implement-task` read out of date on a node the task implements before writing — by the reconciliation the refusal names (SPEC-004 R20), each once per task, before the run resumes; a second time over one task is a stop.
 
   Reading of 2026-11-18, from the `configurator` run of `pendencias-tmforum-do-configurator`:
   three planned `stands` tasks whose files were stamped against an earlier text of the contract
@@ -118,9 +118,44 @@ session that stopped while its subagents were still running. The harness refuses
   6 runs under the writer-only wording — the one run that skipped the earlier reading and was
   refused by the writer — and in 5 of 6 under this one; a blind Opus judge scored the route 1.67
   and 4.17 of 5.
-- **R9** — Under a goal whose findings policy names a finding's kind, each such finding of the run's review is answered by one corrective increment over the file it names, delivered and reviewed in the same run, once: what that review finds is reported and never corrected again.
+- **R9** — Removed in 6.0.0: a findings policy is a grant's clause (SPEC-011 R20).
 
-- **R10** — Under a goal whose condition asks to specify a prose objective, the orchestrating entry point invokes `/analyse` once, before the plan, over the objective as the person armed it, and the specification root is committed apart, by `/analyse` itself (SPEC-010 R7). That commit takes the ledger the analysis answered beside the objective with it while a line of it is open, and its removal once none is (SPEC-001 R16). A stop of `/analyse` over material that states no fact, or that names nodes and changes none, is nothing to specify, and the plan follows; every other stop of it ends the run. Each of those two stops is printed as one line of its own, `stop: no-fact — <what the material would have to state>` or `stop: no-change — <the nodes it names>`.
+- **R10** — Removed in 6.0.0: `/analyse` over the recorded ask is the first door a grant's run takes
+  where the ask states a fact the specification does not hold (SPEC-011 R17); the two line forms
+  of its stop that change nothing are R21's.
+
+### What the classes are
+
+- **R21** — Each stop line carries one class, and each class names one stop:
+  - `blocking` — a `BLOCKING, from the specification —` note standing on every task the set has left;
+  - `silence` — a silence over a task the decided-fact route already answered in this run;
+  - `rebind` — a task waiting on a re-bind a second time in this run;
+  - `producers` — a test of this delivery's own proof still red after the test-author's one
+    rewrite, or left under `contested`;
+  - `gave-up` — a delivery that gave up, a red the task's own files could still answer and its
+    producer did not;
+  - `infrastructure` — an infrastructure failure the diagnosis read twice;
+  - `project-file` — a field `siegard.json` does not declare, or a standard that resolves nowhere;
+  - `pending-change` — a pending change the run did not make, anywhere the pathspec of the tree
+    check reaches;
+  - `specification` — a specification the gate does not pass;
+  - `contradiction` — a fact the decided-fact route returns as one the specification contradicts;
+  - `stands` — a planned `stands` that does not stand again after its reconciliation, read by
+    `/implement-task` or refused by the writer;
+  - `analyse` — a stop of `/analyse` taken under a grant, other than one over material that states
+    no fact or names nodes and changes none;
+  - `outside-task` — a red no change to the task's own files can answer — a build red over a tree
+    the delivery left unchanged, or a fix the report places in files no record of the task names,
+    another task's or none's; its door is a corrective `/plan-work` over the slug, a grant's door
+    once per task under SPEC-011 R8 and otherwise the person's, never the same delivery again; a
+    fix that lies only in tests the target declares is not this stop;
+  - `already-met` — a task found already met that the record writer refuses again after its
+    reconciliation, or whose door `bin/door.py --check` refuses;
+  - `unclassified` — a stop no class above names, its fact the stopping report's own words, which
+    is the whole of what the person reads.
+  A stop of `/analyse` over material that states no fact, or that names nodes and changes none, is
+  nothing to specify, and the plan follows; each is printed as one line of its own, `stop: no-fact
+  — <what the material would have to state>` or `stop: no-change — <the nodes it names>`.
 
 ### What is counted
 
@@ -146,34 +181,24 @@ session that stopped while its subagents were still running. The harness refuses
 
 ## Validation required before acceptance
 
-1. Tests hold `goal.py --state` to R2, R3, R11, R12 and R13 over fixture repositories: one
-   answering each state, one per condition of R2 failing alone, a foreign commit answering state
-   B, a criterion recorded unmet answering state B with the criterion named, a criterion recorded
+1. Tests hold the completion state `goal.checks` computes to R2, R3, R11, R12 and R13 over fixture
+   repositories: one answering each state, one per condition of R2 failing alone, a foreign commit
+   answering state B, a commit `siegard <slug>: <step>` on the route, a commit outside the
+   initiative's roots outside the window, a criterion recorded unmet answering state B with the
+   criterion named, a criterion recorded
    unmet that a review gives `covered` by a test in a file the task's own proof names answering state A
    with the test named, one a review gives `covered` by a test in no file the proof names staying
    state B, a criterion a review left uncovered named under state A, a commit naming the skill and the slug with
    nothing after them and a reconciliation naming its slug alone both on the route, a
    reconciliation touching another reconciliation's record off it, and a run resumed after a
-   stop line answering from the line it ends on.
-2. A test holds the stop list of `/deliver-scope`'s file to R3's classes, one class per stop.
+   stop line answering from the line it ends on — `tests/test_goal.py`.
+2. A test holds R21's classes to the classes `goal.STOP_CLASSES` holds and `bin/deliver.py --log`
+   prints, one class per stop, and the two `/analyse` line forms to `skills/analyse/SKILL.md`.
 3. A test holds `deliver.py --outstanding --scope` to R5: an epic, a task set, a dependency
    outside the scope, and an id the plan does not hold.
-4. A consumer goal composed under this specification is read for the evaluations telemetry
-   counts (R7). The baseline is the grounds' 467 judged not met over 15 goals; a goal composed by
-   `goal.py --compose` that the harness judged not met more than once while `--state` answered
-   `state A` or `state B` is a defect in what the condition says, never grounds to widen it.
-5. Tests hold `goal.py --arm` and `--disarm` to R14 over the fixture repositories: an arming
-   refused where `--compose`'s checks refuse, writing nothing; a second arming in the same project
-   refused; a disarming that ends the record into the ended log.
-6. Tests hold the `Stop` hook to R14 by running it as the harness does, an event on stdin: silent
-   in a project without `siegard.json`; silent with no armed goal; silent for another session's
-   stop; `state A` ending the goal and allowing the stop; `state B` ending it with a
-   `systemMessage` carrying the stop line; `not yet` blocking with the failing checks first and
-   counting; the fourth identical `not yet` allowing the stop and ending the goal `paused`; a stop
-   with background work in flight allowed and uncounted; a malformed event exiting 0 with nothing
-   printed; and `hooks.json` declaring the hook on `Stop`.
-7. Tests hold the `Stop` hook to R15 by running it as the harness does: with no goal armed, a
-   message handing a decision and violating appends one line and allows the stop under
+4. Telemetry counts the harness's goal evaluations per session (R7) over a fixture transcript.
+5. Tests hold the `Stop` hook to R15 by running it as the harness does: with no grant bound to the
+   session, a message handing a decision and violating appends one line and allows the stop under
    `measure` and under `enforce` alike; one that hands no decision in a turn that ran no
    rendering skill appends nothing; a turn that ran one appends its line whatever the message
    holds, `route` true and `rendered` as the turn record says; under `enforce` such a turn with
@@ -181,52 +206,36 @@ session that stopped while its subagents were still running. The harness refuses
    session is allowed and recorded `released`, while one that rendered is allowed; an allowed
    stop clears the turn record and a blocked one keeps it; the `PostToolUse` hook records the
    instant of a `Skill` call to a skill whose run ends on a render and of no other, and a turn
-   reads `rendered` where a kept record is newer than that instant and not otherwise; a stop with background work in flight appends
-   nothing; a stop an armed goal answers `not yet` appends nothing; a stop on which the armed
-   goal ends in `state A`, `state B` or paused is read like one no goal answers — its line
-   appended, under `enforce` a route turn left unrendered blocked once with the goal's ending
-   line still said and the next stop released — and the goal stays ended either way; a log that
-   cannot be written allows the stop with nothing printed.
-8. Tests hold the `SessionStart` hook to R16: one line on both channels where the armed goal's
-   `version` differs from the plugin's; nothing where they agree, where no goal is armed, or
-   where the record does not parse.
-9. A test holds telemetry to R17 over a fixture log: lines inside and outside the window, a line
+   reads `rendered` where a kept record is newer than that instant and not otherwise; a stop with
+   background work in flight appends nothing; a stop continuation answers with a door appends
+   nothing, and one it allows is read here; a log that cannot be written allows the stop with
+   nothing printed — `tests/test_hooks.py`, `tests/test_continuation.py`.
+6. A test holds telemetry to R17 over a fixture log: lines inside and outside the window, a line
    that does not parse, every violation kind, a block and its release, and a project with no log
    reported unavailable.
-10. Tests hold `door.py --check commit` to R18 over the fixture repositories: a log closing on a
+7. Tests hold `door.py --check commit` to R18 over the fixture repositories: a log closing on a
    stop line refusing a commit naming no path and one naming the delivery, and accepting one
    naming only the telemetry root and the log; a red run uncommitted and named by no record
    refused; the same run named by a record, or committed, accepted; a commit naming no path
    under the delivery root reading no run; a red run under `--wip` accepted and listed; and the
    authorization listed as not decided.
-11. Tests hold `/siegard-goal` to R6: its file closed to the model's invocation, arming only
-   where the invocation opens with `--arm` and never over a citation, a root the invocation does
-   not name read as the git toplevel of the session's working directory, and an objective handed
-   to the script on stdin; no other shipped skill and not the session rules running
-   `goal.py --arm`; and the handoff it renders, followed by the line it hands to paste,
-   passing `handoff.py --check`. Tests hold `goal.py --compose` to specifying an objective in
-   prose by default: its condition carries the sentence that asks to specify without any flag,
-   `--no-specify` leaves it out, `--specify` changes nothing, the two together are refused, and
-   either over a scope of epics or tasks is refused, and to declaring untouched no path
-   under the telemetry root.
-12. Tests hold `/deliver-scope` to R8 over its text: the re-bind, the decided-fact route and the
+8. Tests hold a run under a grant to R8: the re-bind, the decided-fact route and the
    reconciliation a `stands` refusal names, by `/implement-task` before writing or by the record
-   writer, each taken in a run with or without a goal, each under
-   its commit message, once per task, a second time over one task a stop —
-   `tests/test_deliver_scope.py` proves each.
-13. Tests hold `goal.py --state` to R2's proof clause: a certification the first review left
+   writer, each answered by `deliver.py --next` once per task, a second time over one task a stop
+   — `tests/test_deliver_next.py`.
+9. Tests hold the completion state to R2's proof clause: a certification the first review left
    with a testable remainder over the proof of a task of the scope is `not yet` under `prove`
-   until a `deliver-scope <slug>: prove <task>` commit of one such task follows the review — the
-   task named by its id, or by its bare name where one task of the scope alone carries it, a bare
+   until a `siegard <slug>: prove <task>` commit of one such task follows the review — the task
+   named by its id, or by its bare name where one task of the scope alone carries it, a bare
    name none carries answering nothing — and a remainder over a proof no task of the scope holds
    owes nothing — `tests/test_goal.py`.
-14. Tests hold the commit hook to R19 over fixture repositories: a commit adding a stop line and
+10. Tests hold the commit hook to R19 over fixture repositories: a commit adding a stop line and
    carrying a run directory refused, and the same with a commit of all that is tracked; a commit
    of the log alone, of the log and the measure, and of a log whose added line names no stop
    class going ahead; a commit after the stop adding no stop line going ahead; a staged file the
    commit's pathspec leaves out not counted; and a project without `siegard.json`, or a log that
    cannot be read, going ahead.
-15. Tests hold the `UserPromptSubmit` hook to R20 by running it as the harness does: a message
+11. Tests hold the `UserPromptSubmit` hook to R20 by running it as the harness does: a message
    carrying a phrase of each language in a question in a project declaring `siegard.json` gains
    exactly one line of `additionalContext` naming `/siegard-status` and `--render`; a message
    carrying none, one carrying a phrase outside a question, one opening with a word of going
@@ -488,3 +497,15 @@ session that stopped while its subagents were still running. The harness refuses
   closed specification.
 
 - 2026-10-25 — not yet read: no goal has been composed under this specification.
+
+- 2026-11-28 — 6.0.0: this specification keeps the orchestration log, its classes and the
+  completion state, and loses the goal armed through the framework (R6, R9, R10, R14, R16
+  removed). The grant is the one authority a session goes on under (SPEC-011, 2026-11-28 reading;
+  `CLAUDE.md` at 4594375). The classes move from `/deliver-scope`'s stop list, which leaves the
+  framework, into R21 word for word, `analyse` read under a grant and `outside-task` naming the
+  grant's door; R10's two `/analyse` line forms move with them. The completion state's window is
+  the initiative's (later of the grant's arming and its `run:` line), because a grant spans
+  initiatives and days, and the commit prefix `siegard <slug>:` is on the route, because the steps
+  between route skills are no skill's. The version clause of R2 and R3 leaves with R3 of
+  SPEC-011, under which a version change ends no grant. Reversal: a continuation that reads state
+  B over a commit the run itself made, or state A over a scope a person reads as undelivered.

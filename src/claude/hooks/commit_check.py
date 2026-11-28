@@ -14,9 +14,8 @@ act every run performs is the commit, so the line is read there:
 plugin's `PreToolUse` hook where a line it adds to an orchestration log opens with `decided:` or
 `recommended:` and is not of the form R5 and R7 state with a criterion R2 names, or opens with
 `decided:` over a judged criterion while no grant armed through the framework names that log's
-initiative or names none.» (SPEC-006 R12) An armed goal arms no judged door: «a line over a rung
-of the ladder is taken where a grant names the log's initiative or names none, and refused where
-none is armed, an armed goal notwithstanding» (SPEC-011 R6)
+initiative or names none.» (SPEC-006 R12) «a line over a rung of the ladder is taken where a
+grant names the log's initiative or names none, and refused where none is armed» (SPEC-011 R6)
 
 - **Which commands.** A command holding `git … commit`; everything else is allowed before
   anything is read, so the hook costs nothing on the commands that are not commits.
@@ -176,14 +175,15 @@ def problems_of(goal, log: Path, lines: list[str], delivery: Path,
             if not granted:
                 found.append(f"{log}: `{line}` — a judged door, and no grant is armed; a judged "
                              f"door is taken only under a grant the person armed with "
-                             f"/siegard-grant, an armed goal notwithstanding")
+                             f"/siegard-grant")
             elif initiative is not None and granted.get("slug") not in (initiative, None):
                 found.append(f"{log}: `{line}` — a judged door, and the armed grant names "
                              f"{granted.get('slug')}, not {initiative}")
-            elif initiative is None and not granted.get("routes"):
+            elif initiative is None and not any(door in (granted.get("doors") or [])
+                                                for door in ("analyse", "plan-work")):
                 found.append(f"{log}: `{line}` — a judged route in the delivery root's own log, "
-                             f"and the armed grant holds no `routes`; a judged route is taken "
-                             f"only under a grant the person armed with /siegard-grant --routes")
+                             f"and the armed grant's doors hold neither /analyse nor /plan-work; "
+                             f"a judged route is taken only under a grant whose doors hold one")
     return found
 
 
@@ -259,8 +259,9 @@ def refusals(record: dict) -> list[str]:
             reached.append(log)
     found = []
     if reached:
-        held_path = goal.armed_path(home).with_name("grant.json")
-        granted = goal.read_armed(held_path) if held_path.exists() else None
+        sys.path.insert(0, str(HOOKS.parent / "bin"))
+        import grant
+        granted = grant.live_grant(goal.armed_path(home).parent)
         for log in reached:
             found += problems_of(goal, log, added_lines(home, log), delivery, granted)
     telemetry = fields.get("telemetry_root")

@@ -483,8 +483,7 @@ left out — so the file set the review that followed was handed never held them
    `--write-implementation` refuses such a record where a node is bound to none of its files and
    prints the adoption that would bind it, its candidates those nodes, or the ordinary
    reconciliation where only a binding moved; `/implement-task` hands that line as its one door,
-   and `/deliver-scope` takes it once per task — `tests/test_deliver.py`,
-   `tests/test_skill_contract.py` and `tests/test_deliver_scope.py` prove each.
+   and a run under a grant takes it once per task — `tests/test_deliver.py`, `tests/test_skill_contract.py` and `tests/test_deliver_next.py` prove each.
 8. For R21: `bin/deliver.py --unrecorded` refuses a re-delivered implementation naming a file the
    tree did not change that the record it replaces did not name, and admits one the record it
    replaces named; `--write-implementation --replace` writes a re-delivered record carrying
@@ -529,7 +528,7 @@ left out — so the file set the review that followed was handed never held them
 14. For R29: `bin/deliver.py --findings` prints, after its counts, every `contested` entry of the
     proof of each task the review record names, whole and under the task's id, and names a proof
     it could not read; `/review-change`'s report states the requirement in the words above, and
-    `/deliver-scope`'s report relays the disagreements the review relayed, each whole — `tests/test_deliver.py` and `tests/test_spec_citations.py`
+    a run under a grant relays the disagreements the review relayed, each whole — `tests/test_deliver.py` and `tests/test_spec_citations.py`
     prove each.
 15. Over the next consumer deliveries the measurement in the scope above is repeated: tests per
     criterion, covered share per review, and the count of nodes decided by a test. A covered share
@@ -537,8 +536,7 @@ left out — so the file set the review that followed was handed never held them
 16. For R30: `/implement-task`'s red-suite file sends a `test` diagnosis on a test the delivery
     wrote to the test author, once, where the stop sat before, and keeps the stop for a second red
     on that test and for a test the author returns under `contested`; `agents/test-author.md`
-    names the input that carries it, and `/deliver-scope`'s stop list holds `producers` to those
-    two — `tests/test_skill_contract.py` proves each.
+    names the input that carries it, and SPEC-008 R21 holds `producers` to those two — `tests/test_skill_contract.py` proves each.
 17. For R31: `bin/run.py` records the toplevel, `HEAD` and the changed and untracked paths' digests
     of a run in a repository, null where no repository holds the working directory, and never a
     path under the delivery root's `run/` — `tests/test_run.py`; `bin/trace.py --bind-record`
@@ -549,8 +547,7 @@ left out — so the file set the review that followed was handed never held them
     re-delivery wrote to a task implementer handed it as the red it must answer, holds the tree
     with `--red-guard` before the spawn and checks it after each return, then the build and the
     implementation record rewritten whole, once; its red-suite file and
-    `agents/task-implementer.md` name the same input, and `/deliver-scope`'s prove step commits
-    what that re-delivery wrote under the prove message — `tests/test_skill_contract.py` proves
+    `agents/task-implementer.md` name the same input, and a run under a grant commits what that re-delivery wrote under the prove message `siegard <slug>: prove <task>` — `tests/test_skill_contract.py` proves
     each. `bin/deliver.py --red-guard` accepts a source change and a held test left as held,
     refuses a declared test changed, added or deleted since the hold — another task's or the
     test author's own — and restores each to its held or `HEAD` state —

@@ -146,8 +146,7 @@ enforces mechanically.
   and an entry per node would restate the specification, but a node the specification gains
   after authoring has the log as its only index, and a work root is not kept. Where a delivery
   hands the material route (`/analyse`) beside the decided-fact route, the choice between them is
-  the person's outside an orchestrating run, because either is a door no fact decides; in an
-  orchestrating run SPEC-008 R8 takes the decision.
+  the person's outside a run under a grant, because either is a door no fact decides; in a run under a grant SPEC-008 R8 takes the decision.
 - **R17** — A planning note that finds a task's criteria contradicting one another, or a criterion
   exceeding what a node states, is the cut's to answer before it is a person's: the task goes back
   to be cut again with the note whole, at most twice, and the note stands for a person only where
@@ -288,6 +287,6 @@ enforces mechanically.
    leads its state with their count and hands the analysis as a door, and `--render` refuses the
    record once the count changed — `tests/test_handoff.py` proves it. The analyse skill states the
    requirement, and `tests/test_skill_contract.py` holds its sentence; the same test holds the
-   analyse skill and the deliver-scope skill stating that the ledger is committed with the
+   analyse skill stating that the ledger is committed with the
    specification it accounts for while it is in use and removed by the commit that closes it, and
    the analyse skill naming the ledger to `--prepare` only where it was kept.

@@ -49,8 +49,8 @@
  "src/claude/bin/door.py": {
   "the session": 1
  },
- "src/claude/bin/goal.py": {
-  "the session": 5
+ "src/claude/bin/grant.py": {
+  "the session": 3
  },
  "src/claude/bin/handoff.py": {
   "the session": 1
@@ -75,6 +75,9 @@
   "the caller": 10,
   "the session": 2
  },
+ "src/claude/hooks/rules.md": {
+  "the session": 1
+ },
  "src/claude/schemas/certification-return.json": {
   "the caller": 1
  },
@@ -84,6 +87,9 @@
  "src/claude/schemas/delivery-node.json": {
   "the caller": 1,
   "this invocation": 1
+ },
+ "src/claude/schemas/grant.json": {
+  "the session": 1
  },
  "src/claude/schemas/plan-node.json": {
   "the caller": 1
@@ -119,9 +125,6 @@
  "src/claude/skills/clarify-request/SKILL.md": {
   "the session": 2
  },
- "src/claude/skills/deliver-scope/SKILL.md": {
-  "the session": 1
- },
  "src/claude/skills/implement-task/SKILL.md": {
   "the session": 2
  },
@@ -150,8 +153,8 @@
  "src/claude/skills/siegard-config/SKILL.md": {
   "this invocation": 9
  },
- "src/claude/skills/siegard-goal/SKILL.md": {
-  "the session": 1
+ "src/claude/skills/siegard-grant/SKILL.md": {
+  "the session": 2
  },
  "src/claude/skills/siegard-standard/SKILL.md": {
   "this invocation": 8

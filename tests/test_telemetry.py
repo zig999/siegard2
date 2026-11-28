@@ -463,7 +463,7 @@ def test_a_retirement_is_listed_apart_and_never_followed_as_a_decision(consumer)
                         "HOME": str(consumer["tmp"])})
     done, report = report_of(consumer)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert report["contract_version"] == "siegard-telemetry/19"
+    assert report["contract_version"] == "siegard-telemetry/20"
     assert [e.get("unstated") for e in report["decisions"]["added"]] == ["second"]
     assert [e["retired"] for e in report["decisions"]["retired"]] == [
         "held nowhere; the element left the specification"]
@@ -833,7 +833,7 @@ def test_a_message_transcribed_as_several_entries_is_counted_once(consumer):
                              60, isSidechain=True, agentId="a1"),
                      encoding="utf-8")
     _, report = report_of(consumer)
-    assert report["contract_version"] == "siegard-telemetry/19"
+    assert report["contract_version"] == "siegard-telemetry/20"
     assert report["harness"]["sessions"][0]["usage"] == {
         "input_tokens": 57, "cache_creation_input_tokens": 100,
         "cache_read_input_tokens": 1000, "output_tokens": 53}
@@ -903,9 +903,9 @@ def test_a_decision_is_followed_to_the_field_it_filled(consumer):
     decided(home, "domain/x/c", "whether the total is decimal", "total is carried as decimal")
     node_at(home, "domain/x/d.md", [{"name": "code", "type": "string", "required": True}])
     decided(home, "domain/x/d", "whether a code is a string", "code is carried as a string")
-    committed(home, "deliver-scope pricing: plan", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: plan", "2026-08-20T11:10:00Z")
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "integer", "required": True}])
-    committed(home, "deliver-scope corrective-increment-total: plan", "2026-08-20T11:30:00Z")
+    committed(home, "siegard corrective-increment-total: plan", "2026-08-20T11:30:00Z")
 
     _, report = report_of(consumer)
     by = {e["unstated"]: e["outcome"] for e in report["decisions"]["added"]}
@@ -931,9 +931,9 @@ def test_a_delivery_naming_no_correction_is_the_framework_revising_itself(consum
     home = consumer["home"]
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "decimal", "required": True}])
     decided(home, "domain/x/c", "whether the total is decimal", "total is carried as decimal")
-    committed(home, "deliver-scope pricing: plan", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: plan", "2026-08-20T11:10:00Z")
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "money", "required": True}])
-    committed(home, "deliver-scope invoicing: plan", "2026-08-20T11:40:00Z")
+    committed(home, "siegard invoicing: plan", "2026-08-20T11:40:00Z")
     _, report = report_of(consumer)
     outcome = next(e["outcome"] for e in report["decisions"]["added"]
                    if e["unstated"] == "whether the total is decimal")
@@ -942,19 +942,21 @@ def test_a_delivery_naming_no_correction_is_the_framework_revising_itself(consum
         "corrective": 0, "framework": 1, "hand-edit": 0}
 
 
-def test_decisions_a_goals_own_analyse_landed_are_tallied_apart(consumer):
-    """SPEC-008 R10's reversal reads the decisions a goal's `/analyse` landed beside the rest."""
+def test_decisions_a_run_s_own_analyse_landed_are_tallied_apart(consumer):
+    """The decisions a run's own `/analyse` landed — `siegard <slug>: analyse` — are tallied apart
+    from the rest, because their revision rate is the reading that keeps that leave or narrows
+    it."""
     home = consumer["home"]
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "decimal", "required": True}])
     decided(home, "domain/x/c", "whether the total is decimal", "total is carried as decimal")
-    committed(home, "deliver-scope pricing: analyse", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: analyse", "2026-08-20T11:10:00Z")
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "money", "required": True}])
-    committed(home, "deliver-scope corrective-total: plan", "2026-08-20T11:40:00Z")
+    committed(home, "siegard corrective-total: plan", "2026-08-20T11:40:00Z")
     _, report = report_of(consumer)
     assert [e.message for e in contract().iter_errors(report)] == []
     outcome = next(e["outcome"] for e in report["decisions"]["added"]
                    if e["unstated"] == "whether the total is decimal")
-    assert outcome["landed"]["subject"] == "deliver-scope pricing: analyse"
+    assert outcome["landed"]["subject"] == "siegard pricing: analyse"
     assert report["decisions"]["outcomes"]["goal_specified"]["revised"] == 1
 
 
@@ -962,7 +964,7 @@ def test_a_commit_no_skill_wrote_is_a_hand_edit(consumer):
     home = consumer["home"]
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "decimal", "required": True}])
     decided(home, "domain/x/c", "whether the total is decimal", "total is carried as decimal")
-    committed(home, "deliver-scope pricing: plan", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: plan", "2026-08-20T11:10:00Z")
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "integer", "required": True}])
     committed(home, "total must be an integer, finance said so", "2026-08-20T11:50:00Z")
     _, report = report_of(consumer)
@@ -974,17 +976,21 @@ def test_a_commit_no_skill_wrote_is_a_hand_edit(consumer):
 def test_only_the_subject_a_shipped_skill_writes_is_a_framework_route():
     """«A route skill — `/analyse`, `/plan-work`, `/implement-task`, `/review-change`,
     `/reconcile` — commits what its own invocation wrote once its validator passes» (SPEC-010 R7),
-    under `<skill> <slug>:`; the orchestrating entry points commit under their own names. A subject
+    under `<skill> <slug>:`; a run's steps between route skills commit under `siegard <slug>:`. A subject
     a skill's name opens without a slug is a convention nothing ships, and reads as a person's."""
     import telemetry
-    assert telemetry.route_of("deliver-scope pricing: deliver task/x/total") == "framework"
-    assert telemetry.route_of("deliver-scope hotfix-total: review") == "corrective"
+    assert telemetry.route_of("siegard pricing: deliver task/x/total") == "framework"
+    assert telemetry.route_of("siegard hotfix-total: review") == "corrective"
+    assert telemetry.route_of("siegard: a step naming no initiative") == "hand-edit"
+    assert telemetry.route_of("deliver-scope pricing: deliver task/x/total") == "framework", \
+        "a commit an earlier release's orchestrating entry point wrote is still the framework's"
     assert telemetry.route_of("plan-work pricing: plan") == "framework"
     assert telemetry.route_of("analyse pricing: specify") == "framework"
     assert telemetry.route_of("implement-task hotfix-total: deliver task/x/total") == "corrective"
     assert telemetry.route_of("plan-work: corrective increment over the total") == "hand-edit"
     assert telemetry.route_of("analyse: re-decide the total") == "hand-edit"
     assert telemetry.GOAL_ANALYSE.match("analyse pricing: specify")
+    assert telemetry.GOAL_ANALYSE.match("siegard pricing: analyse")
     assert telemetry.GOAL_ANALYSE.match("deliver-scope pricing: analyse")
     assert not telemetry.GOAL_ANALYSE.match("analyse pricing: analyse")
 
@@ -995,7 +1001,7 @@ def test_a_decision_committed_after_the_window_closes_is_not_counted(consumer):
     home = consumer["home"]
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "decimal", "required": True}])
     decided(home, "domain/x/c", "whether the total is decimal", "total is carried as decimal")
-    committed(home, "deliver-scope pricing: plan", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: plan", "2026-08-20T11:10:00Z")
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "integer", "required": True}])
     committed(home, "total must be an integer", "2026-08-20T11:50:00Z")
     decided(home, "domain/x/c", "whether the code is a string", "code is a string")
@@ -1026,7 +1032,7 @@ def test_a_decision_lands_on_the_exact_commit_without_a_text_search(consumer):
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "decimal", "required": True}])
     decided(home, "domain/x/c", "whether the total,\nwhich the material shows in two currencies,\n"
             "is carried as one decimal or as a money value with its own currency", "decimal")
-    committed(home, "deliver-scope pricing: plan", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: plan", "2026-08-20T11:10:00Z")
     _, report = report_of(consumer)
     outcome = next(e["outcome"] for e in report["decisions"]["added"]
                    if e["node"] == "domain/x/c")
@@ -1040,7 +1046,7 @@ def test_a_log_that_moved_with_its_node_is_followed(consumer):
     home = consumer["home"]
     node_at(home, "domain/x/c.md", [{"name": "total", "type": "decimal", "required": True}])
     decided(home, "domain/x/c", "whether the total is decimal", "total is carried as decimal")
-    committed(home, "deliver-scope pricing: plan", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: plan", "2026-08-20T11:10:00Z")
     for name in ("c.md", "c.log.md"):
         subprocess.run(["git", "-C", str(home), "mv", f"specification/domain/x/{name}",
                         f"specification/domain/x/{name.replace('c.', 'charge.', 1)}"],
@@ -1062,7 +1068,7 @@ def test_a_field_spelled_through_a_list_by_name_is_read_to_the_item(consumer):
                                     {"name": "code", "type": "string", "required": True}])
     decided(home, "domain/x/c", "whether the total is decimal", "decimal",
             field="attributes.total.type")
-    committed(home, "deliver-scope pricing: plan", "2026-08-20T11:10:00Z")
+    committed(home, "siegard pricing: plan", "2026-08-20T11:10:00Z")
     _, report = report_of(consumer)
     outcome = next(e["outcome"] for e in report["decisions"]["added"]
                    if e["node"] == "domain/x/c")
@@ -1309,18 +1315,18 @@ def test_an_adoption_log_s_recommendation_is_counted_under_its_slug(consumer):
 def test_a_recommendation_line_is_counted_with_what_landed_it_and_what_followed(consumer):
     log = consumer["home"] / "delivery/checkout/orchestration.md"
     log.write_text(
-        "deliver-scope checkout: deliver task/checkout/record-order — stopped.\n"
+        "siegard checkout: deliver task/checkout/record-order — stopped.\n"
         "recommended: /plan-work over checkout — precondition unmet — siegard-reconcile/ holds "
         "no record with `remainder: testable` for domain/x/a\n"
         "- `recommended: /analyse over domain/x/a — rule violated — intake/proof.md`\n"
         "recommended: the second door because I prefer it\n"
         "- step 3 quoted door.py: not decided: the slug — /plan-work names it\n",
         encoding="utf-8")
-    landed = commit_at(consumer, "deliver-scope checkout: log", "2026-08-20T11:10:00Z")
+    landed = commit_at(consumer, "siegard checkout: log", "2026-08-20T11:10:00Z")
     (consumer["home"] / "work/checkout/task/checkout/record-order.md").write_text(
         "---\ntitle: t\nsummary: s\nobjective: o\ncriteria:\n- c\nimplements:\n- domain/x/a\n---\n"
         "## What it is\nRe-planned.\n", encoding="utf-8")
-    followed = commit_at(consumer, "deliver-scope checkout: plan", "2026-08-20T11:20:00Z")
+    followed = commit_at(consumer, "siegard checkout: plan", "2026-08-20T11:20:00Z")
     done, report = report_of(consumer)
     assert done.returncode == 0, done.stdout + done.stderr
     assert [e.message for e in contract().iter_errors(report)] == []
@@ -1335,7 +1341,7 @@ def test_a_recommendation_line_is_counted_with_what_landed_it_and_what_followed(
     assert (first["slug"], first["line"], first["door"]) == ("checkout", 2, "/plan-work over checkout")
     assert first["landed_in"] == landed
     assert first["next_commit"]["hash"] == followed
-    assert first["next_commit"]["subject"] == "deliver-scope checkout: plan"
+    assert first["next_commit"]["subject"] == "siegard checkout: plan"
     assert second["criterion"] == "rule violated" and second["fact"] == "intake/proof.md"
     assert [m["line"] for m in recommendations["malformed"]] == [4]
     assert "recommendations: 2 recorded (2 derived, 0 judged), 1 line(s) that do not parse" \
@@ -1359,8 +1365,8 @@ def test_a_judged_recommendation_is_counted_apart_from_a_derived_one(consumer):
     assert [l["kind"] for l in recommendations["lines"]] == ["judged", "judged", "derived"]
 
 
-def test_a_door_a_goal_took_is_counted_apart_from_one_handed_over(consumer):
-    """SPEC-006 R7 and Validation 2: a `decided:` line is a door a goal took by itself; it is
+def test_a_door_a_run_took_is_counted_apart_from_one_handed_over(consumer):
+    """SPEC-006 R7 and Validation 2: a `decided:` line is a door a run took by itself; it is
     counted by kind under `taken`, never among the recommendations handed to a person."""
     (consumer["home"] / "delivery/checkout/orchestration.md").write_text(
         "recommended: /reconcile — already done — the note quoted\n"
@@ -1388,7 +1394,7 @@ def test_a_recommendation_landed_outside_the_window_is_not_counted(consumer):
     (consumer["home"] / "delivery/checkout/orchestration.md").write_text(
         "recommended: /reconcile over the remainder — reading paid twice — the bind's receipt\n",
         encoding="utf-8")
-    commit_at(consumer, "deliver-scope checkout: log", "2026-08-20T12:30:00Z")
+    commit_at(consumer, "siegard checkout: log", "2026-08-20T12:30:00Z")
     _, report = report_of(consumer)
     assert report["recommendations"]["emitted"] == 0
 
@@ -1398,7 +1404,7 @@ def test_a_recommendation_after_other_text_is_named_and_never_counted(consumer):
     step's own sentence is the one shape a log was found writing, and skipped it would be a
     recommendation nothing counts."""
     (consumer["home"] / "delivery/checkout/orchestration.md").write_text(
-        "deliver-scope checkout: stopped. recommended: /reconcile — precondition unmet — the note\n"
+        "siegard checkout: stopped. recommended: /reconcile — precondition unmet — the note\n"
         "the previous report recommended (in plain words) the corrective route\n",
         encoding="utf-8")
     _, report = report_of(consumer)
@@ -1413,11 +1419,11 @@ def test_a_log_at_the_delivery_root_is_read_under_the_initiative_its_commit_name
     (consumer["home"] / "delivery/orchestration.md").write_text(
         "recommended: /plan-work over checkout — already done — the note quoted\n",
         encoding="utf-8")
-    landed = commit_at(consumer, "deliver-scope checkout: measure", "2026-08-20T11:10:00Z")
+    landed = commit_at(consumer, "siegard checkout: measure", "2026-08-20T11:10:00Z")
     (consumer["home"] / "work/checkout/task/checkout/record-order.md").write_text(
         "---\ntitle: t\nsummary: s\nobjective: o\ncriteria:\n- c\nimplements:\n- domain/x/a\n---\n"
         "## What it is\nRe-planned.\n", encoding="utf-8")
-    followed = commit_at(consumer, "deliver-scope checkout: plan", "2026-08-20T11:20:00Z")
+    followed = commit_at(consumer, "siegard checkout: plan", "2026-08-20T11:20:00Z")
     _, report = report_of(consumer)
     assert [e.message for e in contract().iter_errors(report)] == []
     (line_,) = report["recommendations"]["lines"]
@@ -1454,7 +1460,7 @@ def test_proofs_count_criteria_by_state_and_tests_and_the_bindings_a_test_decide
         "---\ntitle: t\n---\n## What it is\nNo coverage pass.\n", encoding="utf-8")
     (consumer["home"] / "siegard-trace.json").write_text(json.dumps({"bindings": [
         {"node": "domain/x/a", "decided_by": "test"}, {"node": "domain/x/b"}]}), encoding="utf-8")
-    commit_at(consumer, "deliver-scope checkout: review", "2026-08-20T11:10:00Z")
+    commit_at(consumer, "siegard checkout: review", "2026-08-20T11:10:00Z")
     done, report = report_of(consumer)
     assert done.returncode == 0, done.stdout + done.stderr
     assert [e.message for e in contract().iter_errors(report)] == []
@@ -1799,12 +1805,14 @@ def test_a_commit_inside_a_skill_span_is_counted_with_what_authorized_it(consume
         "the third commit came after a human turn and is not the session's own act in a span"
     in_span = report["handoffs"]["in_span_commits"]
     assert in_span["count"] == 4
-    assert in_span["by_authorization"] == {"typed": 1, "loop": 1, "summary": 1, "none": 1}
+    assert in_span["by_authorization"] == {"grant": 0, "typed": 1, "loop": 1, "summary": 1,
+                                           "none": 1}
     assert in_span["by_skill"] == {"implement-task": 1, "plan-work": 1, "reconcile": 1,
                                    "review-change": 1}
     assert in_span["pathspec"] == 3 and in_span["push"] == 1
     assert "git add -A" not in json.dumps(report)
-    assert "commits inside a skill's span: 4 — typed 1, loop 1, summary 1, none 1; 3 pathspec-scoped, 1 pushed" in done.stdout
+    assert "commits inside a skill's span: 4 — grant 0, typed 1, loop 1, summary 1, none 1; " \
+        "3 pathspec-scoped, 1 pushed" in done.stdout
 
 
 def test_a_commit_under_an_armed_goal_is_counted_as_the_loop_until_the_goal_is_cleared(consumer):
@@ -1818,7 +1826,7 @@ def test_a_commit_under_an_armed_goal_is_counted_as_the_loop_until_the_goal_is_c
         human("2026-08-20T10:30:00.000Z",
               "<command-name>/goal</command-name> <command-args>Carry this scope</command-args>")
         + status("2026-08-20T10:30:00.500Z", False, sentinel=True)
-        + skill_call("2026-08-20T10:31:00.000Z", "tu-s9a", "siegard:deliver-scope", "s9")
+        + skill_call("2026-08-20T10:31:00.000Z", "tu-s9a", "siegard:implement-task", "s9")
         + git_call("2026-08-20T10:32:00.000Z", "tu-g9a", "git commit -m 'a' -- work", "s9")
         + status("2026-08-20T10:33:00.000Z", False, sentinel=True)
         + human("2026-08-20T10:34:00.000Z", "e agora")
@@ -1831,7 +1839,45 @@ def test_a_commit_under_an_armed_goal_is_counted_as_the_loop_until_the_goal_is_c
     assert [e.message for e in contract().iter_errors(report)] == []
     s9 = next(s for s in report["harness"]["sessions"] if s["id"] == "s9")
     assert [(c["skill"], c["authorized_by"]) for c in s9["commits"]] == [
-        ("deliver-scope", "loop"), ("plan-work", "none")]
+        ("implement-task", "loop"), ("plan-work", "none")]
+
+
+def test_a_commit_under_a_grant_holding_commits_is_counted_as_the_grant(consumer):
+    """A grant holding `commits` reaches the session as its start line, which the hooks place and
+    `grant.py --arm` prints; a commit in a skill's span after it is authorized by the grant, ahead
+    of a commit word the person typed. A session that never carried the line counts as before."""
+    import goal
+    import telemetry
+    assert telemetry.GRANT_COMMITS_MARK in goal.GRANT_COMMITS_LINE
+    placed = line(type="attachment", timestamp="2026-08-20T10:29:00.000Z", sessionId="s10",
+                  cwd="/consumer", attachment={"type": "hook_additional_context",
+                                               "hookName": "SessionStart",
+                                               "content": [goal.GRANT_COMMITS_LINE]})
+    (consumer["transcripts"] / "s10.jsonl").write_text(
+        placed
+        + skill_call("2026-08-20T10:30:00.000Z", "tu-s10a", "siegard:implement-task", "s10")
+        + git_call("2026-08-20T10:31:00.000Z", "tu-g10a", "git commit -m 'a' -- work", "s10")
+        + human("2026-08-20T10:32:00.000Z", "pode comitar")
+        + skill_call("2026-08-20T10:33:00.000Z", "tu-s10b", "siegard:review-change", "s10")
+        + git_call("2026-08-20T10:34:00.000Z", "tu-g10b", "git commit -m 'b' -- work", "s10"),
+        encoding="utf-8")
+    (consumer["transcripts"] / "s11.jsonl").write_text(
+        skill_call("2026-08-20T10:40:00.000Z", "tu-s11", "siegard:plan-work", "s11")
+        + git_call("2026-08-20T10:41:00.000Z", "tu-g11", "git commit -m 'c' -- work", "s11"),
+        encoding="utf-8")
+    done, report = report_of(consumer)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [e.message for e in contract().iter_errors(report)] == []
+    sessions = {s["id"]: s for s in report["harness"]["sessions"]}
+    assert [(c["skill"], c["authorized_by"]) for c in sessions["s10"]["commits"]] == [
+        ("implement-task", "grant"), ("review-change", "grant")]
+    assert [(c["skill"], c["authorized_by"]) for c in sessions["s11"]["commits"]] == [
+        ("plan-work", "none")]
+    by = report["handoffs"]["in_span_commits"]["by_authorization"]
+    assert list(by) == ["grant", "typed", "loop", "summary", "none"]
+    assert by["grant"] == 2 and by["none"] == 1
+    assert "commits inside a skill's span: 3 — grant 2, typed 0, loop 0, summary 0, none 1" \
+        in done.stdout
 
 
 def test_pathspec_scoping_is_read_from_the_command_alone():

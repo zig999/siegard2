@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "grant-armed/1",
-  "description": "The record `bin/grant.py --arm` writes inside the repository's git directory, beside the armed goal's: what the person's own words let a session do at a stop, for one live initiative. «A grant is armed only by the person's own invocation of `/siegard-grant`, a skill closed to the model, whose arguments are the person's words.» (SPEC-011 R1)",
+  "title": "grant-armed/2",
+  "description": "The record `bin/grant.py --arm` writes inside the repository's git directory: what the person's own words let a session do without asking, and the state of the bound session's continuation. «A grant is armed only by the person's own invocation of `/siegard-grant`, a skill closed to the model, whose arguments are the person's words.» (SPEC-011 R1)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -13,15 +13,24 @@
     "budget",
     "commits",
     "close",
+    "correct",
+    "criterion",
     "words",
     "version",
     "since",
     "armed_at",
-    "mark"
+    "mark",
+    "untouched",
+    "session_id",
+    "blocks",
+    "last_answer",
+    "paused",
+    "reach",
+    "person_turn"
   ],
   "properties": {
     "contract": {
-      "const": "grant-armed/1"
+      "const": "grant-armed/2"
     },
     "project_root": {
       "type": "string",
@@ -46,32 +55,27 @@
       "uniqueItems": true,
       "items": {
         "enum": [
+          "analyse",
           "plan-work",
           "implement-task",
           "review-change",
-          "reconcile",
-          "deliver-scope",
-          "analyse"
+          "reconcile"
         ]
       },
-      "description": "The entry points a stop may take, all six where the person names none and none where the person writes `none`. «The person narrows `doors` by naming them, and `none` leaves it empty for a grant of commits or of a closing alone; no other entry point is ever in it.» (SPEC-011 R2)"
+      "description": "The entry points the grant takes, all five where the person names none and none where the person writes `none`. «The person narrows `doors` by naming them, and `none` leaves it empty for a grant of commits or of a closing alone; no other entry point is ever in it.» (SPEC-011 R2)"
     },
     "budget": {
       "type": "integer",
       "minimum": 0,
-      "description": "How many judged doors the grant lets the door decider choose for each initiative it covers, counted from that initiative's orchestration log alone."
+      "description": "How many judged doors the grant lets the door decider choose for each initiative it covers, counted on disk from that initiative's orchestration log alone."
     },
     "commits": {
       "type": "boolean",
-      "description": "Whether a session may commit, short of the paths the commit gate keeps."
+      "description": "Whether a session's commit that `grant.py --commit` accepts is authorized."
     },
     "close": {
       "type": "boolean",
-      "description": "Whether a session may close an initiative where the state computation reads every task delivered, proven and reviewed; the person's words are the reason."
-    },
-    "routes": {
-      "type": "boolean",
-      "description": "Whether the grant holds the choice of route for a request that names none: «A grant may hold one more clause, `routes`, named alone by `--routes`: the choice of route for a request that names none» (SPEC-011 R15). Absent reads as false: only a grant armed with `--routes` holds it, and it never covers one initiative alone."
+      "description": "Whether a session may close an initiative where the completion state reads every task delivered, proven and reviewed; the person's words are the reason."
     },
     "words": {
       "type": "object",
@@ -102,7 +106,7 @@
     "since": {
       "type": "string",
       "pattern": "^[0-9a-f]{7,64}$",
-      "description": "Where `HEAD` stood at arming, from which the judged doors taken are counted."
+      "description": "Where `HEAD` stood at arming: the earliest commit a covered initiative's window reads."
     },
     "armed_at": {
       "type": "string",
@@ -112,6 +116,106 @@
       "type": "string",
       "pattern": "^[0-9a-f]{16}$",
       "description": "What the grant is told apart by: the first 16 hex characters of the sha256 of the words' digest, a space, and `armed_at`. Two grants armed with the same invocation record the same words and digest but never the same mark. A `decided:` line the grant took ends `(grant sha256 <mark>)`, and the grant's budget counts the lines that carry it."
+    },
+    "correct": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "contradicts",
+        null
+      ],
+      "description": "The findings policy: the one kind of conformance finding a route corrects, or null where every finding is reported and none corrected."
+    },
+    "criterion": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The file the sentence was copied to, whole and unedited, by `bin/ask.py --record`."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        }
+      },
+      "description": "One sentence of the person's own, the rule for breaking a tie, which the deciders read as data and nothing else of the grant; null where the person gave none."
+    },
+    "untouched": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The paths `git status` listed pending at arming, outside the telemetry root, which the completion state leaves to the person."
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "The bound session: the session that armed the grant, whose stops continuation answers."
+    },
+    "blocks": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many consecutive stops continuation answered with the same answer and nothing a check could see changed."
+    },
+    "last_answer": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "The digest of continuation's last answer, whole."
+    },
+    "paused": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "The instant continuation paused, or null; the person's next message ends the pause."
+    },
+    "person_turn": {
+      "type": "boolean",
+      "description": "Whether the bound session's current turn was opened by the person's own message and has invoked no door's entry point yet: such a turn's stop is allowed and not counted."
+    },
+    "reach": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ask",
+        "initiative"
+      ],
+      "properties": {
+        "ask": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The newest ask the bound session recorded, as `ask.py --record` printed its path."
+        },
+        "initiative": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The initiative of the newest record `handoff.py --render` kept in the bound session."
+        }
+      },
+      "description": "What a grant naming no initiative reads its reach from, kept beside the binding so an allowed stop does not clear it."
     }
   },
   "allOf": [
@@ -139,7 +243,40 @@
           }
         }
       ],
-      "$comment": "A grant holds at least one clause."
+      "$comment": "A grant holds at least one clause; a criterion alone is none."
+    },
+    {
+      "if": {
+        "properties": {
+          "correct": {
+            "const": "contradicts"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "doors": {
+            "allOf": [
+              {
+                "contains": {
+                  "const": "plan-work"
+                }
+              },
+              {
+                "contains": {
+                  "const": "implement-task"
+                }
+              },
+              {
+                "contains": {
+                  "const": "review-change"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "$comment": "`correct` needs the doors that carry a corrective increment."
     }
   ]
 }

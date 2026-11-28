@@ -27,7 +27,10 @@ Spawn one `siegard:unstated-fact-decider` subagent per fact — its judgment liv
   one exists (`<slug>.log.md`);
 - the scope's paths under `intake/`;
 - the specification schema paths — one per class, the files under the plugin root's
-  `schemas/spec/`, the same seven `/analyse` reads.
+  `schemas/spec/`, the same seven `/analyse` reads;
+- where a grant is armed and carries a criterion, its sentence verbatim, read from the file the
+  `criterion:` line of `python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/grant.py --read <project-root>` names —
+  the grant's one input the decider reads.
 
 **Never the skeleton, never the note's own text, never a binder's reasoning**: the decider is blind
 to the cut, so the specification is never bent to fit tasks already written.

@@ -422,8 +422,7 @@ flowchart LR
    atenção no relatório.
 7. **report (relatório)** — commita a raiz da especificação (e o ledger, ou a remoção dele, como
    o `--ledger` mandou) num único commit restrito por pathspec, com a mensagem
-   `analyse <slug ou nome do arquivo de material>: analyse` (sob um goal, o passo se chama
-   `specify`). Depois, entrega o handoff pela sequência `handoff.py --prepare --skill analyse`,
+   `analyse <slug ou nome do arquivo de material>: analyse`. Depois, entrega o handoff pela sequência `handoff.py --prepare --skill analyse`,
    `--save-report`, `--render` (§12). O relatório lista: os nós escritos (criados, alterados e
    removidos à parte), cada um com a contagem `N decided / M declared` que o `--shape` imprimiu; o
    conjunto de impacto lido; as decisões registradas; as tensões sem caso; a saída do `--ledger`;

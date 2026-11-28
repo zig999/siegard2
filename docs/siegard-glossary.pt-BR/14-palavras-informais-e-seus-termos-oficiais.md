@@ -26,12 +26,11 @@ nem flags do framework (exceto onde indicado); eis o termo oficial que cada uma 
 | **porta** (door) | Uma invocação pronta para colar que um relatório entrega. | `door` (definido nos "Terms" de cada skill) |
 | **porta recomendada** | A porta que o relatório indica quando entrega mais de uma, com o motivo, o fato que a decide e o fato que a mudaria. | recomendação `derived` ou `judged` (§12); `recommended:` no log de orquestração |
 | **tomar a porta** | Seguir a porta recomendada sem perguntar, onde a pessoa já autorizou. | uma linha `decided: <door> — <criterion> — <deciding fact>` no log de orquestração |
-| **piloto automático**, **modo autônomo** | Apontar um escopo e só voltar no fim. | um goal armado por `/siegard-goal --arm`, que termina em `state A` ou `state B` |
-| **carta branca** | Deixar o framework tomar as decisões das paradas sem perguntar. | um grant armado por `/siegard-grant` |
+| **piloto automático**, **modo autônomo**, **carta branca** | Apontar um escopo e deixar a sessão seguir sozinha, tomando as decisões das paradas sem perguntar. | um grant armado por `/siegard-grant`, seguido do pedido; a sessão segue (continuação) até não sobrar nada, uma parada com classe ou uma escolha da pessoa |
 | **decidido sozinho** | Um fato que a especificação não dizia, decidido no planejamento ou na entrega e gravado no nó. | a rota *decided-fact* do `/plan-work`; a entrada no decision log (`<slug>.log.md`) |
 | **parou** | Uma rota de ponta a ponta que encontrou algo que só a pessoa resolve. | uma linha `stop: <class> — <fact>` no `orchestration.md` |
-| **retomar** | Invocar de novo uma rota sobre uma iniciativa que já tem plano vivo. | o mesmo slug no `/deliver-scope` |
-| **medição** | A contagem de custo e de fricção que fecha uma execução de ponta a ponta. | `telemetry.py` (precedido de `--probe`), gravado na raiz de telemetria e commitado como `deliver-scope <slug>: measure` |
+| **retomar** | Invocar de novo uma rota sobre uma iniciativa que já tem plano vivo. | sob um grant, um novo pedido nomeando o mesmo slug (o próximo passo vem do `deliver.py --next`) |
+| **medição** | A contagem de custo e de fricção que fecha uma execução de ponta a ponta. | `telemetry.py` (precedido de `--probe`), gravado na raiz de telemetria e commitado como `siegard <slug>: measure` |
 | **sobra** (remainder) | O que resta depois de uma ação parcial: arquivos ainda devidos numa reconciliação, ou o que uma certificação não cobriu. | "the remainder" / `remainder` |
 | **pacote** (pack) | O arquivo com o texto dos nós que um juiz deve ler. | node pack / certification pack |
 

@@ -30,9 +30,8 @@ at their paths, the orchestration log's last line.
 - What a task's state is — delivered, proven, waiting, blocked — and what is deliverable now:
   `deliver.py --outstanding`, which `/siegard-progress` reads.
 - Whether the records hold together: `deliver.py --check`.
-- What the orchestration log holds, and its stop line: `/deliver-scope`'s own file and
-  `specs/goal.md` (SPEC-008 R4).
-- What a goal ends on: `goal.py --state` (SPEC-008 R1).
+- What the orchestration log holds, and its stop line: `specs/goal.md` (SPEC-008 R4, R21).
+- An initiative's completion state: `bin/goal.py` (SPEC-008 R1).
 
 ## Definitions
 

@@ -88,9 +88,9 @@ A missing input is a stop, not a default:
 6. **this review's own name** — names `review/<review-name>.md` under the delivery root, the run
    this review captures, and the reconciliation record its conformance pass writes at
    `siegard-reconcile/<review-name>.md`, at the target's git toplevel. Named by the person, or by
-   `/deliver-scope` under the rule its own file states; where the invocation names none, it is
-   the initiative's slug. A name already taken in any of the three places is a stop, never a
-   suffix: `bin/run.py` refuses a run name that exists, `trace.py --stage` refuses a
+   `deliver.py --next` under a grant, by the rule its help states; where the invocation names
+   none, it is the initiative's slug. A name already taken in any of the three places is a stop,
+   never a suffix: `bin/run.py` refuses a run name that exists, `trace.py --stage` refuses a
    reconciliation slug that exists, and a second review of one initiative names itself.
 
 Run `python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/project.py <project-root>` once, before anything else.

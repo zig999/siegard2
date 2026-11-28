@@ -83,7 +83,7 @@ trabalho feito fora do framework, onde ela existir.
 especificação; duas leituras da mesma evidência (o código está certo ou a especificação?); e se um
 finding importa ou qual rota ele merece. Nesses casos o handoff entrega as portas, não nomeia
 nenhuma, e diz o que cada porta supõe verdadeiro e o que resolveria a escolha. A única exceção é o
-valor de um finding decidido **de antemão** por você, como a política de findings de um goal
+valor de um finding decidido **de antemão** por você, como a política de findings de um grant
 (`--correct contradicts`, abaixo): aí ela é aplicada por classe, nunca julgada. Os revisores
 continuam entregando só evidência, sem veredito, severidade ou ranking.
 **Finding não para nada.** Um finding de revisão nunca é uma parada. O handoff só chama algo de
@@ -102,16 +102,16 @@ recommended: <porta> — <critério> — <fato que decide>
 `decided:` é uma porta tomada; `recommended:` é uma recomendação que um orquestrador repassou sem
 tomar. O nome do critério já diz se ela foi derivada ou julgada.
 **Quando uma porta derivada é tomada.**
-- Dentro do `/deliver-scope`: o pedido que invocou a execução já é o "pode seguir", com ou sem
-  goal. A porta é tomada quando é uma entrada que a rota invoca, o `door.py --check` a aceita e
-  nenhuma linha `decided:` da mesma execução já a tomou sobre a mesma tarefa.
-- Fora de um orquestrador: só quando a **sua** mensagem diz para seguir, o `door.py --check` aceita
+- Na sessão de um grant armado: o grant é o "pode seguir". A porta é tomada quando a entrada dela
+  está nas portas do grant, o `door.py --check` a aceita e a mesma porta não foi tomada nesta
+  execução sobre a mesma tarefa, no mesmo modo.
+- Sem grant (ou noutra sessão): só quando a **sua** mensagem diz para seguir, o `door.py --check` aceita
   a porta e todas as outras estão excluídas. A linha `decided:` vai para o log da execução que ela
   continua, ou, se não houver log, para o corpo do commit seguinte.
 
 **Quando uma porta julgada é tomada.** Só sob um **grant** que você armou (abaixo), como o
-`door-decider` a devolveu (§13), às cegas quanto ao goal e ao grant, e dentro do orçamento do grant
-para aquela iniciativa. Um goal armado sozinho não arma porta julgada nenhuma.
+`door-decider` a devolveu (§13), às cegas quanto ao fim da execução e às demais cláusulas do grant (lê só o
+critério), e dentro do orçamento do grant para aquela iniciativa.
 **Quem confere.** O hook `PreToolUse` do plugin (`hooks/commit_check.py`, abaixo) recusa um
 `git commit` que acrescente a um log de orquestração uma linha `decided:` ou `recommended:` fora
 dessa forma, ou uma `decided:` julgada sem um grant armado que cubra a iniciativa daquele log.
@@ -124,14 +124,14 @@ livre:
 
 ```sh
 handoff.py --prepare --skill <skill> --project <project-root> [--slug <slug>] [--target <key>] [--file <caminho>]... [--ledger <ledger.md>] [--language <en|pt-BR>]
+handoff.py --prepare --route --project <project-root> --slug <slug-novo> --ask <ask.md>   # a rota de um pedido que não nomeia nenhuma
 handoff.py --save-report <caminho>       # relatório completo, lido da entrada padrão
 handoff.py --render <registro>|-         # a mensagem que você lê
 handoff.py --check <mensagem>|-          # confere uma mensagem já escrita como texto livre
 ```
 
 - **`--prepare`** imprime o esqueleto do registro. O estado (`state`) já vem escrito por um script,
-  e `state_from` diz qual: a primeira linha do `goal.py --state` quando há goal armado, senão o
-  segmento do `progress.py` da iniciativa, senão a linha do projeto, senão as palavras fixas para um
+  e `state_from` diz qual: o segmento do `progress.py` da iniciativa, senão a linha do projeto, senão as palavras fixas para um
   projeto sem nada em andamento. Cada porta já vem com a resposta do `door.py --check`, e nenhuma
   vem recomendada. Com `--ledger`, a contagem de linhas ainda abertas do material abre o estado, e a
   própria skill vira uma porta. Na saída de erro, linhas `limits:` dizem a que o `--render` vai
@@ -164,8 +164,8 @@ door.py --check <skill> [--project <dir>] [--target <key>] [--slug <slug>] [--ta
 door.py --check commit [--project <dir>] [--slug <slug>] [--file <caminho>]...
 ```
 
-As portas conferidas são as cinco que um handoff entrega: `implement-task`, `plan-work`,
-`review-change`, `deliver-scope` e `reconcile`. Cada uma é conferida pelas recusas que o próprio
+As portas conferidas são as cinco que um handoff entrega: `analyse`, `implement-task`,
+`plan-work`, `review-change` e `reconcile`. Cada uma é conferida pelas recusas que o próprio
 arquivo da skill declara antes da primeira escrita, rodando o script que decide cada uma
 (`project.py`, `spec.py`, `plan.py --check`, `deliver.py --check`, `deliver.py --outstanding`,
 `deliver.py --standard`, `trace.py`) e citando o que ele imprimiu.
@@ -182,91 +182,28 @@ linha de parada e as execuções capturadas que terminaram `passed`), e um commi
 execução vermelha que nenhum registro nomeia e que nenhuma tentativa posterior respondeu. Se as
 suas palavras autorizam o commit não é decidível por arquivo, e aparece como `not decided:`.
 
-### Goal (`/siegard-goal` e `goal.py`)
-**O que é.** Um *goal* é uma condição que a sessão persegue até ela valer: um escopo (um objetivo
-em prosa, um épico ou um conjunto de tarefas de um plano vivo) levado de ponta a ponta sem que
-ninguém seja consultado no caminho. O fim é decidido por um script, não pela leitura de um modelo.
-**Por que existe.** Uma condição escrita em prosa deixa o fim para uma leitura, e uma leitura que
-não enxerga o fim pede trabalho à sessão sem parar. Aqui a condição nomeia um comando, e a primeira
-linha desse comando é a resposta.
-**Como armar.** Só pela `/siegard:siegard-goal`, e só quando a sua invocação **começa** com
-`--arm`. A skill é fechada ao modelo (abaixo), então os argumentos são as suas palavras:
-
-```
-/siegard:siegard-goal [--arm] [<project-root>] (epic/<n> | task/<epic>/<n> ... | <objetivo em prosa> | --objective-file <caminho>) [--slug <slug>] [--target <key>] [--correct contradicts] [--no-specify]
-```
-
-Sem `--arm`, a skill só **compõe**: confere tudo e entrega a linha `--arm` pronta para você colar.
-Um objetivo que aponta para um texto da conversa ("as partes 2 e 3 acima") é uma **citação**: o
-texto é copiado literalmente para um arquivo, que você lê antes de armar por `--objective-file`.
-**Especificar antes do plano.** Um objetivo em prosa roda o `/analyse` uma vez sobre ele antes do
-plano, a menos que você diga `--no-specify`. Um escopo de épicos ou tarefas nunca especifica.
-**Política de findings.** `--correct contradicts` diz que os findings de conformidade da classe
-`contradicts` são corrigidos por um incremento corretivo. É a única classe que uma rota corrige.
-Sem ela, todo finding é relatado e nenhum é corrigido.
-
-```sh
-goal.py --compose <project-root> --slug <slug> (--scope <id>... | --objective <texto> | --objective-file <file|->) [--target <key>] [--correct contradicts] [--no-specify]
-goal.py --arm <project-root> (os mesmos argumentos)
-goal.py --state <project-root> --slug <slug> --since <commit> --version <versão> [--target <key>] [--scope <id>]... [--untouched <caminho>]...
-goal.py --disarm <project-root>
-```
-
-**Como funciona.** O `--compose` confere o que o `/deliver-scope` recusaria primeiro (especificação
-íntegra, nada pendente nas raízes que a rota escreve, slug não fechado, ids que o plano tem), fixa
-onde o `HEAD` está, a versão do plugin e tudo o que já estava pendente fora dessas raízes (declarado
-`untouched`), e imprime a condição. O `--arm` faz as mesmas verificações, recusa um projeto que já
-tem goal armado e grava `siegard/goal.json` dentro do diretório do git, nunca na árvore. Um goal não
-carrega orçamento: porta julgada só sob grant.
-**Os três estados** (`goal.py --state`, primeira linha):
-- `state A` — toda tarefa do escopo entregue, provada (ou entregue só como substrato) e revisada,
-  a medição commitada depois do último registro, a árvore limpa a não ser pelo que foi declarado
-  `untouched`, todo commit desde o início nomeando uma skill e o slug, nada enviado ao remoto, e o
-  plugin na mesma versão.
-- `state B` — a execução parou num ponto que só uma pessoa move: o log de orquestração termina numa
-  linha de parada de uma das classes conhecidas (`blocking`, `silence`, `contradiction`,
-  `gave-up`, `infrastructure`, `already-met`, entre outras); a versão do plugin mudou; um commit
-  tocou o `siegard.json` ou o standard; um commit não nomeia skill e slug; ou um critério foi
-  registrado como não atendido.
-- `not yet` — nenhum dos dois; as verificações que falharam dizem o que falta.
-
-Em qualquer estado, a verificação `criteria` também nomeia os critérios que as revisões deixaram
-sem cobertura, sem reprovar nada.
-**O hook `Stop`.** A cada parada da sessão, o hook roda o mesmo cálculo. `state A` ou `state B`
-encerra o goal e deixa a sessão parar. `not yet` bloqueia a parada com as verificações que
-falharam, e a sessão responde com o próximo passo da rota. O quarto `not yet` idêntico seguido
-encerra o goal como pausado (`paused`). O goal se liga à primeira sessão cuja parada o alcança; um
-goal encerrado vai para `siegard/goals-ended.jsonl`.
-**O que um goal parado ainda commita.** Depois de uma linha de parada, a execução não commita nada
-além da medição (a raiz de telemetria, o log com a linha de parada e as execuções que terminaram
-`passed`). O resto fica para você.
-**Encerrar.** Só você: `! python3 -B <raiz do plugin>/bin/goal.py --disarm <project-root>`. Nenhuma
-sessão roda `--disarm` sem que você peça.
-**Não confundir com.** O `/goal` do próprio harness, em que um modelo lê a transcrição para decidir
-o fim. A condição composta pode ser colada depois de `/goal`, mas a linha que o relatório entrega é
-a do framework, que termina na resposta do script. E com o **grant**, que não leva nada até o fim:
-só autoriza decisões nas paradas.
-
 ### Grant (`/siegard-grant` e `grant.py`)
-**O que é.** A autorização que você dá **de antemão** para as paradas que o framework devolveria:
-tomar uma porta, commitar o que a rota escreveu, fechar uma iniciativa, sem perguntar a cada parada.
-Vale para o projeto (todas as iniciativas vivas) ou para uma iniciativa (`--slug`), até você
-limpá-lo. É o único lugar em que uma porta julgada é armada, com ou sem goal.
+**O que é.** A autorização que você dá **de antemão** para o framework seguir sem te perguntar:
+escolher a próxima rota ou porta, commitar o que a execução escreveu, fechar uma iniciativa. Vale
+para o projeto (todas as iniciativas vivas) ou para uma iniciativa (`--slug`), até você limpá-lo. É
+a **única** autoridade para seguir: sem grant, todo próximo passo é seu.
 **Como armar.** Só pela `/siegard:siegard-grant`, fechada ao modelo. A sua invocação, tal como
 digitada (flags, valores e uma frase opcional), **é** a autorização, e é gravada literalmente:
 
 ```
-/siegard:siegard-grant [<project-root>] [--clear | [--slug <slug>] [--target <key>] [--doors <skill>,...|none] [--budget <n>] [--commits] [--close] [<uma frase sua>]]
+/siegard:siegard-grant [<project-root>] [--clear | [--slug <slug>] [--target <key>] [--doors <skill>,...|none] [--budget <n>] [--commits] [--close] [--correct contradicts] [--criterion <uma frase>] [<uma frase sua>]]
 ```
 
 Sem argumento nenhum, a skill não arma nada: só mostra o grant armado (`grant.py --read`).
-**As cláusulas** (pelo menos uma):
+**As cláusulas** (pelo menos uma; um critério sozinho não arma):
 
 | Cláusula | O que deixa a sessão fazer |
 |---|---|
-| `doors` | Tomar portas destas entradas: `plan-work`, `implement-task`, `review-change`, `reconcile`, `deliver-scope`, `analyse` (as seis, se você não nomear nenhuma; `none` deixa vazio). Vem com um **orçamento** (`--budget`) de portas julgadas **por iniciativa**, zero se você não disser outro número. |
-| `commits` | Commitar o que a rota escreveu. |
+| `doors` | Tomar portas destas entradas: `analyse`, `plan-work`, `implement-task`, `review-change`, `reconcile` (as cinco, se você não nomear nenhuma; `none` deixa vazio). Vem com um **orçamento** (`--budget`) de portas julgadas **por iniciativa**, zero se você não disser outro número. Com `analyse` ou `plan-work` entre elas, o grant também escolhe a **rota** de um pedido que não nomeia nenhuma. |
+| `commits` | Commitar o que a sessão precisar, fora dos caminhos que são seus (abaixo, `--commit`). Sem ela, sob qualquer grant com portas, os passos entre as skills de rota (o log, a medição, as execuções que passaram) ainda commitam. |
 | `close` | Fechar uma iniciativa quando tudo nela está entregue, provado e revisado, com as suas palavras como motivo do fechamento. |
+| `correct` | Com `--correct contradicts`, a política de findings: cada finding `contradicts` de uma revisão da execução vira um incremento corretivo, entregue e revisado na mesma execução, uma vez. Exige `plan-work`, `implement-task` e `review-change` nas portas. Sem ela, todo finding é relatado e nenhum é corrigido. |
+| `criterion` | Com `--criterion "<uma frase>"`, a sua regra de desempate, numa linha só. O `door-decider` a lê numa escolha julgada; nenhuma outra cláusula do grant chega a ele. |
 
 **A marca (mark).** Cada grant é identificado pelo digest das suas palavras junto com o instante em
 que foi armado, para que dois grants armados com a mesma invocação nunca se confundam. Toda linha
@@ -274,7 +211,7 @@ que foi armado, para que dois grants armados com a mesma invocação nunca se co
 com a marca dele.
 
 ```sh
-grant.py --arm <project-root> [--slug <slug>] [--target <key>] [--doors <skill>[,<skill>...]|none] [--budget <n>] [--commits] [--close] --words-file <file|->
+grant.py --arm <project-root> [--slug <slug>] [--target <key>] [--doors <skill>[,<skill>...]|none] [--budget <n>] [--commits] [--close] [--correct contradicts] [--criterion <frase>] --words-file <file|->
 grant.py --disarm <project-root>                    # o que /siegard-grant --clear roda
 grant.py --read <project-root>
 grant.py --decide <project-root> (--record <file> | --latest <skill> --after <commit>) --slug <slug>
@@ -282,47 +219,102 @@ grant.py --commit <project-root> --file <caminho>...
 grant.py --close <project-root> [--slug <slug>]
 ```
 
-**Numa parada (`--decide`).** Sobre o registro do handoff da parada, responde uma linha por
-decisão:
-- `stop: <por quê>` — a escolha é sua (a decisão traz `settles`), nenhuma porta se qualifica, a
-  porta está fora de `doors`, não foi conferida, ou o orçamento acabou;
+**A sessão segue sozinha (continuação).** O grant se prende à sessão que o armou (o
+`--arm` grava o id da sessão). Nessa sessão, a cada parada, o hook `Stop` (`stop.py`, abaixo) lê
+o registro da parada — o relatório que a skill acabou de renderizar, ou, se não houve, o que o
+`deliver.py --next` imprime (§7) — e pergunta ao `grant.py --decide`. Um `take` ou um `judge` é uma
+porta que a sessão toma e segue; um passo que não é porta (a linha `run:`, um commit
+`siegard <slug>: <passo>`, a medição) é entregue como o comando pronto. Você pede o trabalho com as
+suas palavras; um pedido que nomeia uma iniciativa viva (o slug, ou um `epic/`/`task/` dela)
+começa por ela; um que afirma um fato que a especificação não tem começa por `/analyse` sobre o
+pedido gravado. A sessão **para**:
+- quando o `--next` responde o fim do escopo, sem nada a tomar;
+- quando o log da iniciativa termina numa linha de stop com classe (§7);
+- quando a porta é uma que o grant não tem, uma julgada encontra o orçamento gasto, ou a mesma porta
+  sobre a mesma tarefa, no mesmo modo, já foi tomada nesta execução;
+- quando o turno foi aberto por uma mensagem sua e nenhuma skill de rota rodou nele;
+- quando a mesma resposta vem pela quarta vez seguida sem nada mudado: a continuação **pausa** até o
+  instante da sua próxima mensagem;
+- quando o grant não nomeia iniciativa e o pedido mais recente não nomeia nenhuma (ou nomeia duas):
+  a parada pede `/siegard-grant --slug`.
+
+Uma parada de outra sessão do mesmo projeto é respondida como sem grant, e o início dela traz uma
+linha dizendo a qual sessão o grant está preso; armar de novo noutra sessão move o grant para ela.
+Cada resposta — porta seguida, passo entregue, parada permitida com o motivo, pausa — é uma linha
+de `siegard/grant-checks.jsonl`.
+**Numa parada (`--decide`).** Sobre o registro, responde uma linha por decisão:
+- `stop: <por quê>` — a escolha é sua (a decisão traz `settles`), a decisão é sobre uma iniciativa
+  que o grant não cobre, nenhuma porta se qualifica, a porta está fora de `doors`, não foi
+  conferida, o orçamento acabou, ou o grant está preso a outra sessão;
 - `take: <porta> — precondition unmet — <fato>` — sobrou exatamente uma porta depois das recusas,
   ela está em `doors` e o `door.py` a aceitou;
 - `judge:` — a porta recomendada foi aceita ao lado de outra porta aberta: as portas, o orçamento
-  que resta e os fatos vão para o `door-decider` (§13), que escolhe às cegas.
+  que resta, os fatos e o seu critério vão para o `door-decider` (§13), que escolhe às cegas.
 
-O orçamento que resta é o do grant menos as linhas `decided:` julgadas que o log daquela iniciativa
-ganhou desde que o grant foi armado, cada iniciativa contada à parte. O `/deliver-scope` pergunta ao
-`--decide --latest` antes de encerrar numa parada, e as regras de sessão mandam qualquer sessão
-perguntar ao `--decide` sobre o registro do handoff antes de entregar uma decisão a você. A mesma
-porta sobre a mesma tarefa é tomada uma vez só numa execução.
+Abaixo da linha que nomeia o grant, uma linha `carry:` diz o que cumpre cada tipo de resposta. O
+orçamento que resta é o do grant menos as linhas `decided:` julgadas com a marca dele que o log
+daquela iniciativa ganhou desde que o grant foi armado, cada iniciativa contada à parte; as rotas
+julgadas de pedidos sem rota têm um orçamento contado à parte, no `orchestration.md` da raiz de
+entrega.
 **Os portões (`--commit` e `--close`).** A primeira linha é `accepts` ou `refuses`, seguida de
 linhas `refused:` e `checked:`.
-- `--commit` aceita só se o grant tem `commits` e todo caminho é um que a rota escreve (a raiz de
-  entrega ou de trabalho de uma iniciativa coberta, a raiz de telemetria, `siegard-reconcile/`, o
-  trace, ou um caminho que um registro dessas iniciativas nomeia). Recusa o `siegard.json`, um
-  standard declarado, o `CLAUDE.md`, um arquivo com credenciais, um caminho fora do projeto, um
-  `closure.md` sem a cláusula `close`, e um arquivo da especificação que o `HEAD` já tem e o commit
-  modifica, exceto o decision log.
-- `--close` (com `--slug`) aceita só se o grant tem `close` e o cálculo do goal sobre a iniciativa
-  encontra toda tarefa entregue, provada e revisada, nenhum critério não atendido sem resposta e a
-  especificação íntegra. O fechamento pergunta isso **antes** de escrever o `closure.md`.
+- `--commit` aceita, sob um grant com `commits`, qualquer caminho do projeto, menos o
+  `siegard.json`, um standard declarado, o `CLAUDE.md`, um arquivo com credenciais e um
+  `closure.md` sem a cláusula `close`. Sob qualquer grant com portas e sem `commits`, aceita só um
+  commit cujos caminhos sejam o `orchestration.md` da iniciativa, a raiz de telemetria e as
+  execuções capturadas que terminaram `passed`.
+- `--close` (com `--slug`) aceita só se o grant tem `close` e o estado de conclusão da iniciativa
+  (`goal.py`, abaixo) encontra toda tarefa entregue, provada e revisada, nenhum critério não
+  atendido sem resposta e a especificação íntegra. O fechamento pergunta isso **antes** de escrever
+  o `closure.md`.
 
 Um `refuses` para o commit ou o fechamento, a menos que as suas palavras na sessão nomeiem aquele
 commit ou aquele fechamento: um commit que você nomeia não é uma "tomada".
-**O que o grant nunca toma**, diga o que disser: uma das três escolhas que são só suas, um push,
-uma branch, uma reescrita de histórico, uma edição feita pela sessão fora de uma skill, nada em outro
-projeto, nenhum comando que o registry do projeto não declara, e nada que a verificação da porta
-recuse. Enquanto um grant (ou um goal) está armado, o hook `bounds.py` recusa push, branch e
-reescrita (abaixo).
-**Quando termina.** Quando você o limpa (`/siegard:siegard-grant <project-root> --clear`), quando a
-versão do plugin deixa de ser a que ele foi armado, e, se nomeia uma iniciativa, quando o `HEAD`
-dessa iniciativa passa a ter `closure.md`. Um grant encerrado vai, com o motivo, para
-`siegard/grants-ended.jsonl`. Armar por cima de um grant que já terminou assim o encerra e arma; armar por cima de um grant que ainda vale o encerra como `replaced`, diz o que ele cobria e arma, sem precisar de `--clear` antes.
-O registro armado fica em `siegard/grant.json`, dentro do diretório do git; as palavras ficam na
-raiz de telemetria, e a medição as commita.
-**Não confundir com.** O **goal**, que leva um escopo até o fim e termina sozinho. O grant não leva
-nada: só decide paradas. Os dois podem estar armados juntos, e só o grant arma portas julgadas.
+**O que o grant nunca toma**, diga o que disser: uma das três escolhas que são só suas (sem uma
+política `--correct`, o valor de um finding), um push, uma branch, uma reescrita de histórico, uma
+edição feita pela sessão fora de uma skill, uma edição do standard ou do `siegard.json`, nada em
+outro projeto, nenhum comando que o registry do projeto não declara, e nada que a verificação da
+porta recuse. As rotas que editam um arquivo direto (comentário e superfície), a rota que um finding
+merece e o `/adopt-scope` nunca são rota de um grant. Enquanto um grant está armado, o hook
+`bounds.py` recusa push, branch e reescrita (abaixo).
+**Quando termina.** Quando você o limpa (`/siegard:siegard-grant <project-root> --clear`) e, se
+nomeia uma iniciativa, quando o `HEAD` dessa iniciativa passa a ter `closure.md`. Uma troca de
+versão do plugin **não** encerra o grant. Um grant encerrado vai, com o motivo, para
+`siegard/grants-ended.jsonl`. Armar por cima de um grant que já terminou assim o encerra e arma; armar por cima de um grant que ainda vale o encerra como `replaced`, diz o que ele cobria e arma, sem precisar de `--clear` antes. No início de uma sessão, o plugin encerra um grant gravado num contrato anterior (`grant-armed/1`) como `contract`, e um goal armado antes da 6.0.0 como `major`, e diz isso numa linha que nomeia o `/siegard-grant`.
+O registro armado fica em `siegard/grant.json`, dentro do diretório do git; as palavras e o
+critério ficam na raiz de telemetria, e a medição os commita.
+
+### Estado de conclusão (`goal.py`)
+**O que é.** Uma biblioteca, com um único comando de consulta, que diz **do disco e do git** em que
+estado uma iniciativa está. A continuação do grant e o portão de fechamento a leem; ninguém a roda à
+mão.
+
+```sh
+goal.py --state <project-root> --slug <slug> --since <commit> [--target <key>] [--scope <id>]... [--untouched <caminho>]...
+```
+
+**Os três estados** (primeira linha):
+- `state A` — toda tarefa do escopo entregue, provada (ou entregue só como substrato) e revisada,
+  a medição commitada depois do último registro, a árvore limpa a não ser pelo que o grant gravou
+  como pendente ao ser armado, todo commit da janela nomeando uma skill (ou `siegard`) e o slug, e
+  nada enviado ao remoto.
+- `state B` — a execução parou num ponto que só uma pessoa move: o log de orquestração termina numa
+  linha de parada de uma das classes conhecidas (`blocking`, `silence`, `contradiction`,
+  `gave-up`, `infrastructure`, `already-met`, entre outras, §7); um commit tocou o `siegard.json`
+  ou o standard; um commit não nomeia skill (nem `siegard`) e o slug; ou um critério foi registrado
+  como não atendido.
+- `not yet` — nenhum dos dois; as verificações que falharam dizem o que falta.
+
+A **janela** são os commits desde o mais recente entre o arme do grant e a linha `run:` da
+iniciativa. Em qualquer estado, a verificação `criteria` também nomeia os critérios que as revisões
+deixaram sem cobertura, sem reprovar nada. O mesmo arquivo guarda as formas das linhas do log
+(`run:`, `decided:`, `recommended:`, `stop:`) que o `deliver.py --log`, o `commit_check.py`, o
+`door.py`, o `handoff.py` e a telemetria leem.
+**O que uma execução parada ainda commita.** Depois de uma linha de parada, a execução não commita
+nada além da medição (a raiz de telemetria, o log com a linha de parada e as execuções que
+terminaram `passed`). O resto fica para você.
+**Não confundir com.** O `/goal` do próprio Claude Code, em que um modelo lê a transcrição para
+decidir o fim; o Siegard não compõe nem arma um, e a telemetria só conta o que o harness registrou.
 
 ### Pedido gravado (`ask.py`)
 Uma compactação guarda um resumo do que a pessoa disse, nunca as palavras dela. O `ask.py` grava as
@@ -360,13 +352,13 @@ arquivo (§4). Também liga ou desliga a linha de progresso na barra de status, 
 (`progress.py --install`, abaixo).
 
 **Skills fechadas ao modelo.** `/siegard-config`, `/siegard-archive`, `/clarify-request`,
-`/siegard-goal` e `/siegard-grant` só podem ser invocadas por uma pessoa
+`/enrich-request` e `/siegard-grant` só podem ser invocadas por uma pessoa
 (`disable-model-invocation: true`): o modelo não as dispara por conta própria, nem de dentro de
 outra skill. Quando uma skill precisa de uma delas, entrega a invocação pronta para a pessoa colar.
 O critério é quem consegue declarar a entrada: em todas as cinco, só a pessoa. O
 `/siegard-standard` é aberto à sessão com a trava dentro: invocado por ela, só escreve o que um
-pedido gravado com `ask.py --record` nomeia. No `/siegard-goal` e
-no `/siegard-grant`, as palavras digitadas são a própria autorização.
+pedido gravado com `ask.py --record` nomeia. No `/siegard-grant`, as palavras digitadas são a
+própria autorização.
 
 ### `/clarify-request` — reescrever um pedido como uma instrução validada
 **O que é.** Uma skill que recebe um pedido em linguagem natural ("olha essa implementação e vê se
@@ -514,10 +506,9 @@ memória da conversa.
 
 **O que entrega.** Uma forma curta (no máximo 8 linhas como renderizadas, um registro de kind
 `report`) e o status completo em arquivo. Uma raiz com alteração pendente é um ato devido, e a
-linha nomeia as skills que se recusam a começar sobre ela (a especificação trava `/analyse`,
-`/plan-work` e `/deliver-scope`; a raiz de trabalho, `/plan-work` e `/deliver-scope`; a raiz de
-entrega, `/implement-task`, `/review-change` e `/deliver-scope`; a raiz de código de um target,
-`/implement-task` e `/deliver-scope`). Drift, findings e a falta de revisão nunca são devidos. Um
+linha nomeia as skills que se recusam a começar sobre ela (a especificação trava `/analyse` e
+`/plan-work`; a raiz de trabalho, `/plan-work`; a raiz de entrega, `/implement-task` e
+`/review-change`; a raiz de código de um target, `/implement-task`). Drift, findings e a falta de revisão nunca são devidos. Um
 par que um `/reconcile` anterior já julgou e nenhum bind fechou (`reported` no `--owed`) aparece
 como decisão sua, com as duas portas — `/plan-work` corretivo se o nó está certo, `/analyse` se o
 código está — e nenhuma recomendação. A invocação de `/reconcile` vem do `--reconcile-set`, com o
@@ -589,7 +580,7 @@ transcrições só saem contagens, nomes, instantes, um digest de cada prompt de
 comando dos scripts do framework, nunca texto. `--since last` continua de onde o relatório anterior
 parou. Saída: `<telemetry_root>/<carimbo>.json` e um relatório Markdown ao lado.
 
-O contrato atual é `siegard-telemetry/19`. Cada versão acrescentou uma contagem; um relatório
+O contrato atual é `siegard-telemetry/20`, em que o `authorized_by` dos commits conta `grant` à parte. Cada versão acrescentou uma contagem; um relatório
 antigo continua sendo a contagem que era, e a ausência de um campo nele não significa zero. Entre as
 seções:
 
@@ -627,14 +618,15 @@ O plugin registra hooks no Claude Code (`hooks/hooks.json`). Todos agem só num 
 | Hook | Evento | O que faz |
 |---|---|---|
 | `rules.py` | `SessionStart`, `SubagentStart` | Coloca `hooks/rules.md` literalmente no contexto da sessão e de cada agente (§4). |
-| `drift.py` | `SessionStart` | Coloca na abertura da sessão a contagem de drift por classe (do `trace.py --check`) e o que o `--owed` ainda deve, como contagem e nunca como lista. Com um goal armado, avisa quando a versão do plugin carregada é outra ou quando o goal está ligado a outra sessão. |
-| `goal_stop.py` | `Stop` | Com um goal armado, responde a cada parada pelo `goal.py --state` (acima). Sem goal, ou quando o goal acabou de terminar, passa a parada primeiro ao grant e depois ao `handoff_stop.py`. Uma parada liberada apaga o registro de turno da sessão. |
+| `drift.py` | `SessionStart` | Coloca na abertura da sessão a contagem de drift por classe (do `trace.py --check`) e o que o `--owed` ainda deve, como contagem e nunca como lista. Encerra um grant de contrato anterior (`contract`) ou um goal de antes da 6.0.0 (`major`), dizendo isso numa linha; numa sessão que não é a do grant, diz a qual sessão ele está preso; e, com um grant cujas portas têm `analyse` ou `plan-work`, avisa que um pedido sem rota é roteado. |
+| `stop.py` | `Stop` | Na sessão de um grant armado, responde a parada pela continuação (acima): o próximo passo que o `deliver.py --next` lê e o grant decide. Fora dela, cobra uma vez a obrigação de grant não cumprida e depois passa a parada ao `handoff_stop.py`. Uma parada liberada apaga o registro de turno da sessão. |
+| `next_step.py` | `UserPromptSubmit` | Grava o instante da sua mensagem, que retoma uma continuação pausada. |
 | `after_tool.py` | `PostToolUse` (Bash, `Skill`, `Agent`) | Grava o registro de turno da sessão em `siegard/turn/<sessão>.json`, no diretório do git: o instante em que uma skill que termina num render foi invocada (a `route` do turno) e, com grant armado, as obrigações que o grant respondeu e quem as cumpriu. |
-| `handoff_stop.py` | (chamado pelo `goal_stop.py`) | Mede a mensagem em que a sessão parou com as funções do `handoff.py --check` e acrescenta uma linha a `siegard/handoff-checks.jsonl`, no diretório do git, com `route` e `rendered` lidos do registro de turno. Por padrão só mede; com `SIEGARD_HANDOFF_STOP=enforce`, bloqueia uma vez o turno que rodou uma skill de rota e não guardou nenhum render. A forma da mensagem (tamanho, abertura, recomendação) é medida e nunca bloqueia. |
+| `handoff_stop.py` | (chamado pelo `stop.py`) | Mede a mensagem em que a sessão parou com as funções do `handoff.py --check` e acrescenta uma linha a `siegard/handoff-checks.jsonl`, no diretório do git, com `route` e `rendered` lidos do registro de turno. Por padrão só mede; com `SIEGARD_HANDOFF_STOP=enforce`, bloqueia uma vez o turno que rodou uma skill de rota e não guardou nenhum render. A forma da mensagem (tamanho, abertura, recomendação) é medida e nunca bloqueia. |
 | `commit_check.py` | `PreToolUse` (Bash) | Num `git commit`, recusa uma linha `decided:` ou `recommended:` fora da forma, uma `decided:` julgada sem grant que cubra aquela iniciativa, e um commit que registra uma parada levando mais que a medição. |
-| `bounds.py` | `PreToolUse` (Bash, `Write`, `Edit`, `MultiEdit`) | Com goal ou grant armado, recusa `git push`, criar, renomear ou apagar branch, `rebase`, `commit --amend`, `reset --hard`, `filter-branch`, `filter-repo`, `stash` (exceto `list` e `show`), e `add`/`commit` de tudo o que é rastreado (`-A`, `-u`, `.`, `-a`). Em qualquer estado, recusa uma escrita à mão de `siegard-trace.json`, do `plan.json` de uma iniciativa, do `delivery.json` de uma entrega e de qualquer coisa em `run/`, que são arquivos de script. |
+| `bounds.py` | `PreToolUse` (Bash, `Write`, `Edit`, `MultiEdit`) | Com grant armado, recusa `git push`, criar, renomear ou apagar branch, `rebase`, `commit --amend`, `reset --hard`, `filter-branch`, `filter-repo`, `stash` (exceto `list` e `show`), e `add`/`commit` de tudo o que é rastreado (`-A`, `-u`, `.`, `-a`). Em qualquer estado, recusa uma escrita à mão de `siegard-trace.json`, do `plan.json` de uma iniciativa, do `delivery.json` de uma entrega e de qualquer coisa em `run/`, que são arquivos de script. |
 
-Fora de um goal ou grant, push, branch e reescrita dependem só das suas palavras na sessão.
+Sem grant, push, branch e reescrita dependem só das suas palavras na sessão.
 
 #### O que responde a uma parada
 Cada parada passa pelas verificações abaixo, nesta ordem; a primeira que bloqueia responde, e
@@ -642,8 +634,8 @@ uma parada com trabalho em segundo plano em andamento não é lida.
 
 | Verificação | Quando age | Bloqueia? | Onde registra | Controle |
 |---|---|---|---|---|
-| Goal (`goal.py --state`) | goal armado para esta sessão | `not yet`: sim, até três vezes; `state A`, `state B` ou pausado: não, e a parada segue para a checagem do handoff | registro do goal | nenhum |
-| Obrigação do grant | grant armado e um `take:` ou `judge:` impresso e não cumprido | uma vez | `grant-checks.jsonl`, com `mode` | `SIEGARD_GRANT_STOP` (padrão `enforce`; `measure` só registra) |
+| Continuação do grant | grant armado e preso a esta sessão | sim, com a porta ou o comando do próximo passo; não, quando nada sobra, a parada tem classe, a porta não é do grant, o orçamento acabou ou a resposta se repetiu pela quarta vez (pausa) | `grant-checks.jsonl` | nenhum |
+| Obrigação do grant | grant armado, outra sessão, e um `take:` ou `judge:` impresso e não cumprido | uma vez | `grant-checks.jsonl`, com `mode` | `SIEGARD_GRANT_STOP` (padrão `enforce`; `measure` só registra) |
 | Checagem do handoff | toda parada que entrega decisão ou cujo turno rodou uma skill de rota | uma vez, só se a rota não guardou render | `handoff-checks.jsonl`, com `mode`, `route` e `rendered` | `SIEGARD_HANDOFF_STOP` (padrão `measure`; `enforce` bloqueia) |
 
 As variáveis ficam no `env` das configurações do Claude Code do projeto, por exemplo em

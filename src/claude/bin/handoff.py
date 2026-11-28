@@ -20,10 +20,8 @@ failure, and nothing is printed for the person to read.
 
 **`--prepare` writes what the session must not.** «The state a handoff carries is a script's
 line, never the session's» (SPEC-006 R10). It prints the record's skeleton as JSON: `state`
-already written, and `state_from` naming where it was read — the first line of `goal.py --state`
-over the goal armed through the framework (`siegard/goal.json` under the repository's git common
-directory), else the segment `progress.py` prints for the initiative named, else the line it
-prints for the project, else the fixed words `x-labels` holds for a project with nothing live.
+already written, and `state_from` naming where it was read — the segment `progress.py` prints
+for the initiative named, else the line it prints for the project, else the fixed words `x-labels` holds for a project with nothing live.
 Given `--ledger`, a material ledger the skill answered, the count of the lines it leaves open
 leads that line under `x-labels`' `open_lines` — «the count of open lines leads the state the
 analysis's handoff carries, beside a door back to the analysis» (SPEC-001 R16) — and the skill
@@ -55,10 +53,10 @@ blank: «without all four, none is named» (SPEC-006 R2).
 one its invocation opens with, and a door of `others` that carries an `entry` and no `check` gets
 its check» (SPEC-006 R9). A door that takes a slug is checked over the slug `state_from` or the
 invocation names, else the one live initiative, which the check carries as `inferred_slug`. A door
-that takes a target is checked over the one the armed goal names where none is named and the check
-runs over the goal's own initiative: «A door that takes a target and is checked with none named is
-checked over the target the armed goal names, where the check runs over that goal's own
-initiative» (SPEC-006 R9). A door
+that takes a target is checked over the one the armed grant names where none is named and the check
+runs over an initiative the grant covers: «A door that takes a target and is checked with none
+named is checked over the target the armed grant names, where the check runs over an initiative the
+grant covers» (SPEC-006 R9). A door
 recommended with no entry, in a decision carrying no `invocation`, is refused where a grant
 covering the initiative stands, and noted on standard error otherwise. Where the project holds an armed grant, `--render` also
 prints what `grant.py --decide` answers over the record's decisions on standard error, after the
@@ -84,8 +82,8 @@ refusal, so a message a session stops on is held to what they decide alone. `tel
 `reading` and `violations` from here, so a handoff is measured by the same definition it is held
 to.
 
-Declared dependencies: jsonschema; PyYAML for `--prepare` and for a `state_from` naming `goal.py`
-(this script imports goal.py, progress.py and door.py, its siblings, only there).
+Declared dependencies: jsonschema; PyYAML for `--prepare` (this script imports goal.py,
+progress.py, grant.py and door.py, its siblings, only there).
 
 Usage:  handoff.py --prepare --skill <name> --project <root> [--slug <slug>] [--target <key>] [--file <path>]... [--ledger <ledger.md>] [--language <en|pt-BR>]
         handoff.py --prepare --route --project <root> --slug <new-slug> --ask <ask.md> [--language <en|pt-BR>]
@@ -97,6 +95,10 @@ Usage:  handoff.py --prepare --skill <name> --project <root> [--slug <slug>] [--
                                              printed, the skill's next doors each checked, the
                                              report's path. --file is the file set a door that
                                              takes one is checked over
+        handoff.py --prepare --scope-end --project <root> --slug <slug> [--target <key>] [--language <en|pt-BR>]
+                                             the skeleton at a scope's end, which takes no
+                                             --skill: the initiative's own stale files to
+                                             reconcile, else its closing; report `scope-end`
         handoff.py --save-report <path>      write the full report read from standard input to
                                              the path the skeleton's `report` names
         handoff.py --render <record.json>    render the record, or refuse it
@@ -135,7 +137,7 @@ CLOSING = (".", "!", "?", ":", "…")
 REPORT_HEADING = re.compile(r"^(#{2,3}) (?:\d+\. )?(?:Report\b|The report\b)", re.M)
 REFERENCE_REPORT = re.compile(r"# (?:Report\b|The report\b)")
 NEXT_DOOR = re.compile(r"`/([a-z][\w-]*)` invocation ready to paste")
-STATE_SCRIPTS = ("goal.py", "progress.py")
+STATE_SCRIPTS = ("progress.py",)
 INVOCATION_ENTRY = re.compile(r"^[ \t]*`?/(?:siegard:)?([a-z][\w-]*)(?=[ \t`]|$)")
 INVOCATION_SLUG = re.compile(r"--slug[ \t]+(\S+)")
 UNNAMED_SLUG = "takes a slug, and none was named"
@@ -146,8 +148,7 @@ COMMAND = re.compile(r"^\s*`?(?:/|[a-z0-9_.-]+/|python3?\s|[a-z0-9_.-]+\s+-)")
 UNNAMED_TASK = "no task named, and the deliverable set does not hold exactly one"
 ROUTE = "route"
 STATUS = "siegard-status"
-DELIVER = "deliver-scope"
-SCOPE_END = "deliver-scope-end"
+SCOPE_END = "scope-end"
 NOTHING_STALE = ("no file of the reconcile set of target", "the reconcile set of target")
 UNNAMED_TARGET = "takes a target, and none was named"
 OWN_FILES = " — the initiative's own: "
@@ -285,27 +286,14 @@ def cut(line: str, contract: dict) -> str:
     return line if len(line) <= ceiling else line[:ceiling - 1] + "…"
 
 
-def armed_goal(project: Path) -> dict | None:
-    """The goal armed through the framework over this project's repository, or None."""
+def armed_grant(project: Path) -> dict | None:
+    """The grant armed over this project's repository, of the contract `grant.py` reads, or None."""
     import goal
+    import grant
     try:
-        return goal.read_armed(goal.armed_path(project))
+        return grant.live_grant(goal.armed_path(project).parent)
     except (goal.Refused, OSError):
         return None
-
-
-def goal_line(project: Path) -> str:
-    import goal
-    record = armed_goal(project)
-    if record is None:
-        return "goal.py: no goal is armed in this project"
-    try:
-        fields = goal.resolve(Path(record["project_root"]), record.get("target"))
-        first, _ = goal.state(fields, record["slug"], record["since"], record["version"],
-                              list(record.get("scope") or []), list(record.get("untouched") or []))
-    except (goal.Refused, KeyError, OSError) as broken:
-        return f"goal.py --state cannot run: {broken}".splitlines()[0]
-    return first
 
 
 def progress_line(project: Path, slug: str | None, language: str, contract: dict) -> str:
@@ -337,10 +325,7 @@ def state_now(source: dict, language: str, contract: dict) -> str:
     the count of lines a material ledger it names leaves open: «the count of open lines leads the
     state the analysis's handoff carries» (SPEC-001 R16)."""
     project = Path(source["project"])
-    if source["script"] == "goal.py":
-        line = goal_line(project)
-    else:
-        line = progress_line(project, source.get("slug"), language, contract)
+    line = progress_line(project, source.get("slug"), language, contract)
     count = open_count(source.get("ledger"))
     if count:
         line = contract["x-labels"][language]["open_lines"].format(n=count) + " · " + line
@@ -348,12 +333,9 @@ def state_now(source: dict, language: str, contract: dict) -> str:
 
 
 def state_source(project: Path, slug: str | None, ledger: str | None = None) -> dict:
-    """Which script the state is read from: the armed goal where one is, else progress; and the
-    material ledger whose open lines lead it, where the skill names one."""
+    """Which script the state is read from, `progress.py`; and the material ledger whose open
+    lines lead it, where the skill names one."""
     held = {"ledger": str(Path(ledger).resolve())} if ledger else {}
-    if armed_goal(project) is not None:
-        return {"script": "goal.py", "project": str(project), **({"slug": slug} if slug else {}),
-                **held}
     return {"script": "progress.py", "project": str(project), **({"slug": slug} if slug else {}),
             **held}
 
@@ -394,14 +376,14 @@ def next_doors(skill: str) -> list[str]:
 
 
 def goal_target(project: Path, slug: str | None) -> str | None:
-    """The target the armed goal names, for a check that names none: «A door that takes a target
-    and is checked with none named is checked over the target the armed goal names, where the check
-    runs over that goal's own initiative» (SPEC-006 R9). A check over another initiative, or over
-    none, takes nothing from the goal."""
-    record = armed_goal(project)
-    if record is None or not isinstance(record.get("target"), str):
+    """The target the armed grant names, for a check that names none: «A door that takes a target
+    and is checked with none named is checked over the target the armed grant names, where the
+    check runs over an initiative the grant covers» (SPEC-006 R9). A check over an initiative the
+    grant does not cover takes nothing from it."""
+    held = armed_grant(project)
+    if held is None or not isinstance(held.get("target"), str):
         return None
-    return record["target"] if slug is None or slug == record.get("slug") else None
+    return held["target"] if held.get("slug") in (None, slug) else None
 
 
 def check_door(name: str, project: Path, slug: str | None, target: str | None,
@@ -683,15 +665,13 @@ def live_slug(project: Path) -> str | None:
 def check_as_it_stands(entry: str, project: Path, source: dict, invocation: str,
                        check_of=check_door, infer: bool = True) -> dict:
     """The check of a door named by its entry, run now: over the slug the record's `state_from`
-    names, else the one its invocation names, else the armed goal's where the state is the goal's,
-    else the one live initiative, which the check marks `inferred_slug` so that what read it is
+    names, else the one its invocation names, else the one live initiative, which the check marks `inferred_slug` so that what read it is
     told it was not named. A routing record's door takes no initiative it does not name."""
     import door
     name = entry.removeprefix("/")
     invoked = [] if INVOCATION_ENTRY.match(invocation) and \
         INVOCATION_ENTRY.match(invocation).group(1) == "reconcile" else INVOCATION_SLUG.findall(invocation)
-    slug = source.get("slug") or next(iter(invoked), None) \
-        or (goal_initiative(project, source) if infer and name in door.NAMED_SLUG else None)
+    slug = source.get("slug") or next(iter(invoked), None)
     inferred = None
     if slug is None and name in door.NAMED_SLUG and infer:
         slug = inferred = live_slug(project)
@@ -871,7 +851,7 @@ def report_skill(record: dict) -> str | None:
 
 
 def is_scope_end(record: dict) -> bool:
-    """Whether a record is a scope's end `--prepare --skill deliver-scope --scope-end` wrote."""
+    """Whether a record is a scope's end `--prepare --scope-end` wrote."""
     found = REPORT_SKILL.search(str(record.get("report") or ""))
     return bool(found) and found.group(1) == SCOPE_END
 
@@ -1051,34 +1031,18 @@ def report_path(project: Path, skill: str) -> Path | None:
 
 def record_initiative(project: Path, source: dict | None) -> str | None:
     """The initiative a record is over: «The record's initiative is the one its `state_from`
-    names, else the armed goal's where the state is the goal's, else the one live initiative»
-    (SPEC-006 R11). `--prepare` and `--render` read it from the same `state_from`, so the two
+    names, else the one live initiative» (SPEC-006 R11). `--prepare` and `--render` read it from the same `state_from`, so the two
     never disagree on which initiative a grant covers."""
     source = source if isinstance(source, dict) else {}
     if isinstance(source.get("slug"), str):
         return source["slug"]
-    return goal_initiative(project, source) or live_slug(project)
+    return live_slug(project)
 
 
 def slug_doors() -> tuple[str, ...]:
     """The doors whose entry point takes a slug, as `door.py` names them."""
     import door
     return tuple(door.NAMED_SLUG)
-
-
-def goal_initiative(project: Path, source: dict | None) -> str | None:
-    """The armed goal's initiative where the record's state is the goal's, else None: the one the
-    person named when arming it."""
-    if not isinstance(source, dict) or source.get("script") != "goal.py":
-        return None
-    held = armed_goal(project)
-    if held is None or not isinstance(held.get("slug"), str):
-        return None
-    try:
-        same = Path(held["project_root"]).resolve() == project.resolve()
-    except (KeyError, TypeError, OSError):
-        same = False
-    return held["slug"] if same else None
 
 
 def prepare(skill: str, project: Path, slug: str | None, target: str | None, files: list[str],
@@ -1089,7 +1053,7 @@ def prepare(skill: str, project: Path, slug: str | None, target: str | None, fil
     ledger leaving lines open hands the skill itself as the first door — «beside a door back to
     the analysis, so an analysis with lines open is never handed as complete» (SPEC-001 R16)."""
     source = state_source(project, slug, ledger)
-    names = next_doors(skill)
+    names = [] if scope_end else next_doors(skill)
     if skill == STATUS and not grant_covers(project, record_initiative(project, source)):
         names = []
     if open_count(source.get("ledger")):
@@ -1106,7 +1070,7 @@ def prepare(skill: str, project: Path, slug: str | None, target: str | None, fil
                                           *(["--name", review] if review else []),
                                           *[part for task in tasks or [] for part in ("--task", task)],
                                           *[part for path in files for part in ("--file", path)]])
-    if skill == DELIVER and scope_end:
+    if scope_end:
         end = scope_end_check(project, slug, target or goal_target(project, slug))
         ends = [{"reply_word": "", "what_it_does": "", "entry": "/reconcile", "check": end}] \
             if end["answer"] == "accepts" else []
@@ -1115,7 +1079,7 @@ def prepare(skill: str, project: Path, slug: str | None, target: str | None, fil
         closing = closing_check(project, slug) if empty else None
         if closing is not None:
             ends = [{"reply_word": "", "what_it_does": "", "entry": "/plan-work", "check": closing}]
-    initiative = slug or goal_initiative(project, source)
+    initiative = slug
     owned = record_initiative(project, source) if skill == "implement-task" else None
     doors = ends + [{"reply_word": "", "what_it_does": "", "entry": f"/{name}",
               "check": (implement_reconcile_check(project, owned, target, "")
@@ -1130,7 +1094,7 @@ def prepare(skill: str, project: Path, slug: str | None, target: str | None, fil
         record["decisions"] = [{"ask": "", "others": doors, "if_none": ""}
                                | ({"relation": ""} if len(doors) > 1 else {})
                                | ({"invocation": resume_invocation} if resume_invocation else {})]
-    path = report_path(project, SCOPE_END if skill == DELIVER and scope_end else skill)
+    path = report_path(project, SCOPE_END if scope_end else skill)
     if path is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
         record["report"] = str(path)
@@ -1540,13 +1504,16 @@ def main_prepare(args: list[str], contract: dict) -> int:
     if route:
         return main_prepare_route(args, contract, skill, project, slug, target, files, ledger,
                                   language, ask)
+    if scope_end and not skill:
+        skill = SCOPE_END
     if args or not skill or not project or ask:
-        print("cannot run: --prepare takes --skill <name> and --project <root>"
+        print("cannot run: --prepare takes --skill <name> and --project <root>, or --scope-end "
+              "with --project <root> and --slug <slug>"
               + (f"; not understood: {' '.join(args)}" if args else "")
               + ("; --ask belongs to --route" if ask else ""), file=sys.stderr)
         return CANNOT_RUN
     skill = skill.removeprefix("/").removeprefix("siegard:")
-    if not (SKILLS / skill / "SKILL.md").is_file():
+    if skill != SCOPE_END and not (SKILLS / skill / "SKILL.md").is_file():
         print(f"cannot run: {skill} is no skill of this plugin", file=sys.stderr)
         return CANNOT_RUN
     if language not in contract["x-labels"] or language == "description":

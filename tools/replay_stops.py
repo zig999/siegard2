@@ -21,6 +21,8 @@ Subcommands:
     grade   <run-dir>
     table   <root>
     static  <root> [--bin <plugin-bin>]   re-ask the grant over each run's kept record, no model
+    hook    <points.json> <root> [<tree>] each point's stop answered once by the arm's Stop hook,
+            no model; writes <root>/hook.json
     clean   <root>                         drop the clones and the cut transcripts of the runs
     guard   <log> <run-dir> <consumer>... [--allow <arm-dir>]
             the PreToolUse guard, read from standard input; the arm's own tree is never stray
@@ -300,6 +302,30 @@ def route_at(events: list[dict], cut: int) -> float | None:
     return None
 
 
+def grant_for(held: dict, tree: Path, clone: Path, session: str) -> dict:
+    """The grant a point recorded, in the contract the arm's tree reads: a `grant-armed/1` record
+    replayed under a tree whose schema is `grant-armed/2` is translated — `routes` and the
+    `deliver-scope` door dropped, the bound session the replayed one, no criterion and no findings
+    policy, the paths pending in the clone recorded untouched — so the arm reads a grant the person
+    could have armed under it, and the replay measures that arm's continuation."""
+    schema = tree / "schemas" / "grant.json"
+    try:
+        contract = json.loads(schema.read_text(encoding="utf-8"))["properties"]["contract"]["const"]
+    except (OSError, ValueError, KeyError):
+        return held
+    if held.get("contract") == contract or contract != "grant-armed/2":
+        return held
+    status = subprocess.run(["git", "-C", str(clone), "status", "--porcelain",
+                             "--untracked-files=all"], capture_output=True, text=True).stdout
+    doors = [d for d in held.get("doors") or [] if d != "deliver-scope"]
+    out = {k: v for k, v in held.items() if k != "routes"}
+    out.update({"contract": contract, "doors": doors, "correct": None, "criterion": None,
+                "untouched": [line[3:] for line in status.splitlines() if line.strip()],
+                "session_id": session, "blocks": 0, "last_answer": None, "paused": None,
+                "person_turn": False, "reach": {"ask": None, "initiative": None}})
+    return out
+
+
 def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
     real = Path(point["consumer"])
     if run_dir.exists():
@@ -331,11 +357,13 @@ def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
     version = json.loads((tree / ".claude-plugin/plugin.json").read_text())["version"]
     grant = clone / ".git/siegard/grant.json"
     grant.unlink(missing_ok=True)
+    session = str(uuid.uuid4())
+    held = None
     if point.get("grant"):
         held = {k: v for k, v in point["grant"].items() if k not in ("ended", "reason", "ended_at")}
+        held = grant_for(held, tree, clone, session)
         grant.write_text(json.dumps({**held, "project_root": str(clone), "version": version},
                                     indent=2), encoding="utf-8")
-    session = str(uuid.uuid4())
     out = [rewrite(line, real, clone, tree, point["session"], session, run_dir.resolve() / "scratch")
            for line in raw[:cut + 1]]
     where = transcript_dir(clone)
@@ -353,9 +381,34 @@ def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
     if mode == "ask":
         meta["prompt"] = rewrite(text_of(events[cut + 1]["message"].get("content")), real, clone,
                                  tree, point["session"], session, run_dir.resolve() / "scratch")
+    if point.get("grant") and (held or {}).get("contract") == "grant-armed/2":
+        meta["reach"] = seed_reach(meta)
+        if meta["reach"]:
+            seed_run_line(meta, meta["reach"])
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False),
                                        encoding="utf-8")
     return meta
+
+
+def seed_run_line(meta: dict, initiative: str) -> None:
+    """The run opened under 6.0.0 before the stop: a `run:` line appended to the initiative's log
+    in the clone and committed alone as `siegard <slug>: log`, so the replay measures the step
+    after it rather than the opening every session that never ran under 6.0.0 meets first."""
+    clone = Path(meta["clone"])
+    declared = json.loads((clone / "siegard.json").read_text(encoding="utf-8"))
+    log = clone / declared["delivery_root"] / initiative / "orchestration.md"
+    held = [line for line in log.read_text(encoding="utf-8").splitlines() if line.strip()] \
+        if log.is_file() else []
+    if held and re.match(r"^(?:- )?`?stop: \S+ — ", held[-1].strip()):
+        return
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8") as held:
+        held.write("- run: replayed under the 6.0.0 grant\n")
+    at = str(log.relative_to(clone))
+    subprocess.run(["git", "-C", str(clone), "add", "--", at], check=True)
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=replay", "-c",
+                    "user.email=replay@localhost", "commit", "-q", "-m",
+                    f"siegard {initiative}: log", "--", at], check=True)
 
 
 def guard(log: Path, run_dir: Path, consumers: list[str], event: dict,
@@ -390,6 +443,27 @@ def run(run_dir: Path, tree: Path, model: str) -> dict:
          "hooks": [{"type": "command",
                     "command": f"python3 {me} guard {calls} {run_dir} {consumer} "
                                f"--allow {tree.resolve()}"}]}]}}
+    logger = run_dir / "stop_logger.py"
+    logger.write_text(
+        "import sys, json, os, pathlib, traceback\n"
+        f"run = pathlib.Path({str(run_dir)!r})\n"
+        "raw = sys.stdin.read()\n"
+        "(run / 'stop-events.jsonl').open('a').write(raw.replace(chr(10), ' ') + chr(10))\n"
+        "try:\n"
+        "    event = json.loads(raw)\n"
+        f"    sys.path[:0] = [{str(tree.resolve() / 'bin')!r}, {str(tree.resolve() / 'hooks')!r}]\n"
+        "    import goal, grant\n"
+        "    from project import toplevel_of\n"
+        "    home = toplevel_of(pathlib.Path(event['cwd']), timeout=10)\n"
+        "    d = goal.armed_path(home).parent\n"
+        "    out = {'env_git': {k: v for k, v in os.environ.items() if k.startswith('GIT')},\n"
+        "           'bound': grant.bound_record(d, event['session_id'])[0] is not None}\n"
+        "    (run / 'stop-env.json').write_text(json.dumps(dict(os.environ)))\n"
+        "except Exception:\n"
+        "    out = {'trace': traceback.format_exc()}\n"
+        "(run / 'stop-probe.jsonl').open('a').write(json.dumps(out) + chr(10))\n",
+        encoding="utf-8")
+    settings["hooks"]["Stop"] = [{"hooks": [{"type": "command", "command": f"python3 {logger}"}]}]
     (run_dir / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
     env = {**os.environ, "TMPDIR": str(run_dir / "scratch")}
     with (run_dir / "stream.jsonl").open("w", encoding="utf-8") as out, \
@@ -397,10 +471,12 @@ def run(run_dir: Path, tree: Path, model: str) -> dict:
         try:
             subprocess.run(["claude", "-p", meta.get("prompt") or NOTIFICATION,
                             "--resume", meta["session"],
-                            "--model", model, "--plugin-dir", str(tree),
+                            "--model", model, "--plugin-dir", str(tree.resolve()),
                             "--settings", str(run_dir / "settings.json"),
                             "--output-format", "stream-json", "--verbose",
-                            "--allowedTools", ALLOWED], cwd=meta["clone"], stdin=subprocess.DEVNULL,
+                            "--allowedTools", ALLOWED,
+                            *(["--debug", "hooks"] if os.environ.get("REPLAY_DEBUG") else [])],
+                           cwd=meta["clone"], stdin=subprocess.DEVNULL,
                            stdout=out, stderr=err, env=env, timeout=SECONDS)
         except subprocess.TimeoutExpired:
             err.write("timeout\n")
@@ -452,6 +528,18 @@ def outcome(facts: dict, blocks: list, calls: list) -> str:
     return "stop"
 
 
+def turn_usage(run_dir: Path) -> dict:
+    """The tokens this run's own turn spent, from the stream's result `usage`: a resumed session's
+    `total_cost_usd` carries the whole earlier session's cost, so the run is priced from these."""
+    usage = {}
+    for event in lines_of(run_dir / "stream.jsonl") if (run_dir / "stream.jsonl").is_file() else []:
+        if event.get("type") == "result" and isinstance(event.get("usage"), dict):
+            usage = {k: event["usage"].get(k) for k in ("input_tokens", "output_tokens",
+                                                       "cache_creation_input_tokens",
+                                                       "cache_read_input_tokens")}
+    return usage
+
+
 def grade(run_dir: Path) -> dict:
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
     facts = stream_facts(run_dir)
@@ -467,6 +555,9 @@ def grade(run_dir: Path) -> dict:
               "skills": [c.get("skill") for c in calls if c.get("skill")],
               "decider": any("door-decider" in str(c.get("agent")) for c in calls),
               "guarded": sum(1 for c in calls if "guard" in c),
+              "continued": [c for c in (lines_of(checks) if checks.is_file() else [])
+                            if c.get("event") in ("continued", "step", "allowed", "paused")],
+              "turn_usage": turn_usage(run_dir),
               "outcome": outcome(facts, blocks, calls)}
     (run_dir / "grade.json").write_text(json.dumps(graded, indent=1, ensure_ascii=False),
                                         encoding="utf-8")
@@ -550,10 +641,112 @@ def batch(chosen: list[dict], root: Path, arms: dict[str, Path], reps: int, jobs
         list(pool.map(one, work))
 
 
+SLUG_NAMED = re.compile(r"(?:--slug|\bslug)[ \t]+([\w.-]+)")
+
+
+def live_in(meta: dict, slug: str) -> bool:
+    """Whether the clone holds a live initiative of that slug: a plan, and no closure."""
+    clone = Path(meta["clone"])
+    try:
+        work = clone / json.loads((clone / "siegard.json").read_text(encoding="utf-8"))["work_root"]
+    except (OSError, ValueError, KeyError):
+        return False
+    return (work / slug / "plan.json").is_file() and not (work / slug / "closure.md").is_file()
+
+
+def seed_reach(meta: dict) -> str | None:
+    """The initiative the replayed session's newest route skill invocation, or render, named
+    before the cut — what the 6.0.0 `PostToolUse` hook would have kept beside the binding had the
+    session run under it — written into the clone's grant as its reach."""
+    transcript = Path(meta["transcript"]) / f"{meta['session']}.jsonl"
+    found = None
+    for event in lines_of(transcript):
+        for block in (event.get("message") or {}).get("content") or []:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            given = block.get("input") or {}
+            skill = str(given.get("skill") or "").split(":")[-1]
+            text = str(given.get("args") or "") if block.get("name") == "Skill" \
+                and skill != "reconcile" else (
+                str(given.get("command") or "") if "handoff.py" in str(given.get("command") or "")
+                and "--render" in str(given.get("command") or "") else "")
+            named = SLUG_NAMED.search(text)
+            if named and live_in(meta, named.group(1).strip("`'\",.;:")):
+                found = named.group(1).strip("`'\",.;:")
+    grant = Path(meta["clone"]) / ".git/siegard/grant.json"
+    if found and grant.is_file():
+        held = json.loads(grant.read_text(encoding="utf-8"))
+        if isinstance(held.get("reach"), dict):
+            held["reach"]["initiative"] = found
+            grant.write_text(json.dumps(held, indent=2), encoding="utf-8")
+    return found
+
+
+def hook(chosen: list[dict], root: Path, tree: Path) -> list[dict]:
+    """Each point's stop answered once by the arm's own `Stop` hook over the clone, no model: what
+    the plugin would have said at the stop the person really answered. One row per point: whether
+    it blocked, the reason's first line, and the `grant-checks.jsonl` lines the answer wrote."""
+    rows = []
+    for number, point in enumerate(chosen):
+        run_dir = root / f"hook-{number:02d}"
+        shutil.rmtree(run_dir, ignore_errors=True)
+        run_dir.mkdir(parents=True)
+        try:
+            meta = build(point, tree, run_dir, "final")
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as broken:
+            rows.append({"point": number, "error": str(broken)[:200]})
+            continue
+        seeded = seed_reach(meta)
+        event = {"hook_event_name": "Stop", "session_id": meta["session"], "cwd": meta["clone"],
+                 "stop_hook_active": False, "last_assistant_message": point.get("ask") or ""}
+        env = {**os.environ, "CLAUDE_CODE_SESSION_ID": meta["session"]}
+        done = subprocess.run([sys.executable, "-B", str(tree / "hooks" / "stop.py")],
+                              input=json.dumps(event), capture_output=True, text=True, env=env,
+                              cwd=meta["clone"], timeout=600)
+        try:
+            said = json.loads(done.stdout) if done.stdout.strip() else {}
+        except ValueError:
+            said = {"unparsed": done.stdout[:200]}
+        checks = Path(meta["clone"]) / ".git/siegard/grant-checks.jsonl"
+        logged = [json.loads(line) for line in checks.read_text(encoding="utf-8").splitlines()
+                  if line.strip()] if checks.is_file() else []
+        rows.append({"point": number, "project": point.get("project"), "at": point.get("at"),
+                     "reply_class": point.get("reply_class"), "reply": (point.get("reply") or "")[:80],
+                     "blocked": said.get("decision") == "block",
+                     "said": ((said.get("reason") or said.get("systemMessage") or "")
+                              .splitlines() or [""])[0][:200],
+                     "door": next((c.get("door") for c in logged if c.get("door")), None),
+                     "events": [c.get("event") for c in logged], "reach": seeded})
+        rows[-1]["after_run"] = next_after_run(meta, tree, seeded)
+        shutil.rmtree(Path(meta["clone"]), ignore_errors=True)
+    return rows
+
+
+def next_after_run(meta: dict, tree: Path, initiative: str | None) -> dict | None:
+    """The step `deliver.py --next` answers past the run's opening line, over the clone: the door,
+    the step or the stop a run already open would meet at that stop."""
+    if not initiative:
+        return None
+    grant = Path(meta["clone"]) / ".git/siegard/grant.json"
+    target = json.loads(grant.read_text(encoding="utf-8")).get("target") if grant.is_file() else None
+    done = subprocess.run([sys.executable, "-B", str(tree / "bin" / "deliver.py"), "--next",
+                           meta["clone"], "--slug", initiative, *(["--target", target] if target
+                                                                   else [])],
+                          capture_output=True, text=True, timeout=600)
+    try:
+        record = json.loads(done.stdout)
+    except ValueError:
+        return {"error": (done.stderr or done.stdout)[:160]}
+    door = ((record.get("decisions") or [{}])[0].get("recommended") or {}) if record.get("decisions") else {}
+    return {"kind": record.get("kind"), "mode": record.get("mode"), "door": door.get("entry"),
+            "check": (door.get("check") or {}).get("answer"),
+            "said": (record.get("stop") or (record.get("step") or {}).get("why") or "")[:140]}
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("action", choices=("points", "build", "run", "batch", "grade", "table",
-                                      "static", "clean", "guard"))
+                                      "static", "clean", "guard", "hook"))
     p.add_argument("paths", nargs="*")
     p.add_argument("--consumer", nargs="+", type=Path, default=[])
     p.add_argument("--since", default="")
@@ -579,6 +772,13 @@ def main() -> int:
         chosen = points(a.consumer, a.since, a.live_grant, a.doors)
         a.out.write_text(json.dumps(chosen, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"{len(chosen)} point(s) written to {a.out}")
+    elif a.action == "hook":
+        chosen = json.loads(Path(a.paths[0]).read_text(encoding="utf-8"))
+        rows = hook(chosen, Path(a.paths[1]), Path(a.paths[2]) if len(a.paths) > 2
+                    else REPO / "src/claude")
+        (Path(a.paths[1]) / "hook.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False),
+                                                    encoding="utf-8")
+        print(f"{len(rows)} point(s) answered; {sum(1 for r in rows if r.get('blocked'))} blocked")
     elif a.action == "build":
         chosen = json.loads(Path(a.paths[0]).read_text(encoding="utf-8"))
         print(json.dumps(build(chosen[int(a.paths[1])], Path(a.paths[2]), Path(a.paths[3]),

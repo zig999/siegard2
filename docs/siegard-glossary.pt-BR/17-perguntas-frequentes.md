@@ -73,25 +73,27 @@ sobrescrevê-lo apagaria essa justificativa. Para execuções repetidas de um me
 **Quem faz os commits?**
 Cada skill de rota (`/analyse`, `/plan-work`, `/implement-task`, `/review-change`, `/reconcile`)
 commita, ao final, o que ela mesma escreveu: um commit, restrito por pathspec às pastas que ela
-encontrou limpas, com a mensagem `<skill> <slug>: <step>`. `/deliver-scope` e `/adopt-scope`
-commitam também o próprio log e a medição. Fora disso, uma sessão só commita com as palavras da
-pessoa naquela sessão. `push`, branch, `stash` e reescrita de histórico nunca são de uma skill; com
-um goal ou um grant armado, um hook os recusa. O `/siegard-archive` não commita nada: entrega os
+encontrou limpas, com a mensagem `<skill> <slug>: <step>`. O `/adopt-scope`
+commita também o próprio log e a medição; sob um grant com portas, os passos entre as skills de
+rota (o log, a medição) commitam como `siegard <slug>: <passo>`. Fora disso, uma sessão só commita
+sob um grant com `--commits` ou com as palavras da pessoa naquela sessão. `push`, branch, `stash` e
+reescrita de histórico nunca são de uma skill; com um grant armado, um hook os recusa. O `/siegard-archive` não commita nada: entrega os
 comandos git prontos, e quem os roda é a pessoa.
 
 **Posso deixar o Siegard trabalhando sozinho?**
-Sim, com `/siegard-goal --arm` sobre um escopo (um objetivo em prosa, um épico ou tarefas de um
-plano vivo). Antes de armar, o `goal.py` confere tudo o que o `/deliver-scope` recusaria. O goal
-sempre termina: um script lê do disco `state A` (entregue, provado, revisado e medido) ou
-`state B` (parado onde só você resolve). Para acompanhar, `/siegard-progress`; para interromper,
-`goal.py --disarm`, rodado por você.
+Sim: arme um grant com `/siegard-grant` (por exemplo `--budget 5 --commits --close`) e, na mesma
+sessão, peça o trabalho com as suas palavras — um objetivo em prosa, ou um épico ou tarefas de um
+plano vivo. A sessão em que você armou o grant segue sozinha: a cada parada, o hook `Stop` lê do
+disco o próximo passo (`deliver.py --next`) e o grant decide. Uma porta que um fato em disco decide
+(*derived*) é tomada; uma que depende de julgamento (*judged*) só dentro do orçamento
+(`--budget`), lendo o seu critério (`--criterion`). Ela para quando não sobra nada a tomar, numa
+linha de stop com classe, numa porta que o grant não tem, com o orçamento gasto, ou na mesma
+resposta pela quarta vez (pausa até a sua próxima mensagem). Para acompanhar, `/siegard-progress`;
+para interromper, `/siegard-grant --clear`. O `/siegard-grant` é fechado ao modelo: só você o arma.
 
-**Qual a diferença entre goal e grant?**
-O goal diz **o que** levar até o fim e quando acabou. O grant diz **quais decisões** o framework
-pode tomar sem perguntar numa parada: portas, commits do que a rota escreveu, o fechamento da
-iniciativa. Uma porta que um fato em disco decide (*derived*) uma rota de ponta a ponta já toma
-sozinha; uma porta que depende de julgamento (*judged*) só é tomada sob um grant com orçamento
-(`--budget`). Os dois são independentes e fechados ao modelo: só você os arma.
+**E sem grant?**
+Todo próximo passo é seu. Cada skill para no fim e entrega as portas, com a recomendada; uma
+*derived* você pode mandar seguir ("siga"), uma *judged* é decisão sua.
 
 **O Siegard decidiu um fato que eu nunca disse. Posso discordar?**
 Pode, e é esperado que você leia. Um fato que a especificação não dizia é decidido por um contexto
@@ -109,7 +111,7 @@ supõe e o que decidiria, sem recomendar. Fora delas, ele recomenda, e diz se a 
 **A sessão foi compactada no meio de uma rota. O que muda?**
 As regras de sessão voltam ao contexto pelos hooks, mas o resumo da conversa não autoriza commit
 nenhum. Antes do próximo commit, a autorização é relida das suas palavras gravadas pelo `ask.py`
-(`ask.py --read`), vem de um goal armado que nomeia a rota, ou é pedida de novo a você.
+(`ask.py --read`), vem do grant armado, ou é pedida de novo a você.
 
 **Como sei em que pé está o projeto?**
 Pergunte ao disco, nunca à conversa: `/siegard-status` sobre o projeto inteiro (iniciativas vivas,

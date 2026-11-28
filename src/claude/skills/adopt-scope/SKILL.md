@@ -68,7 +68,7 @@ opening line, which names where `HEAD` stood when the run began.
 
 Writing the specification from adopted source is this route — «Source no delivery wrote is
 adopted, never re-delivered: its facts reach the specification as material» (SPEC-005 R1) — so
-this skill invokes `/analyse` where `/deliver-scope` never does. What stands in for the review a
+this skill invokes `/analyse`. What stands in for the review a
 person would give the diff before it is committed is disclosure, mechanical and complete: every
 fact line of the material lands in a node or is left out with a reason the ledger records,
 «Every fact line of the material lands in a node or is left out with a stated reason» (SPEC-005 R8),
@@ -76,8 +76,7 @@ every decided value is an entry of the decision log beside its node, the validat
 the report below lists all of it. A person reviews the commit range afterwards, and
 disagreeing with a node is an ordinary `/analyse` change.
 
-What this skill never invokes is `/plan-work`, `/implement-task`, `/review-change` or
-`/deliver-scope`: «Adoption changes no source» (SPEC-005 R6). A behavior the adoption finds
+What this skill never invokes is `/plan-work`, `/implement-task` or `/review-change`: «Adoption changes no source» (SPEC-005 R6). A behavior the adoption finds
 wrong is a `contradicts` in the record, relayed whole; the corrective increment is a new ask.
 
 ## Read the contract
@@ -197,7 +196,7 @@ Then stop. The commit range is the review, and it belongs to a person.
 
 ## What you never do
 
-- Invoke `/plan-work`, `/implement-task`, `/review-change` or `/deliver-scope` — the adoption
+- Invoke `/plan-work`, `/implement-task` or `/review-change` — the adoption
   changes no source, and a wrong behavior it finds is a new ask.
 - Invoke `/analyse` over anything but the material this run's survey wrote — the documentation is
   the increment after the adoption, and a person hands it to `/analyse` on its own.
