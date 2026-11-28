@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.0.1 — 2026-11-28
+
+`--correct contradicts` now acts: `deliver.py --next` hands the corrective `/plan-work` over the first `contradicts` finding of the run's first review, once per file, where the finding's correction offers one way and changes no specification or binding; the others are listed in the stop that ends the run (SPEC-011 R20). (`01af073`)
+
 ## 6.0.0 — 2026-11-28
 
 The grant is the one authority a session goes on under: with a grant armed, the session that armed it continues from stop to stop as `deliver.py --next` answers and the grant decides; without one, every next step is the person's. `/siegard-goal` and `/deliver-scope` are removed; `grant-armed/1` records and armed goals end at the first session start, and re-arming is the migration (README, "Across a major"). (`f8eb346`)
