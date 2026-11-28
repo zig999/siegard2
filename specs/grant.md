@@ -238,10 +238,19 @@ bound a script on disk decides.
   and a `stop:` line whose class is not one of the classes SPEC-008 R21 holds; its help and its
   refusal print those classes. It reads the same line forms the commit check reads.
 - **R20** — Under a grant holding `correct contradicts`, each conformance finding of kind
-  `contradicts` a review of the run returns is answered by one corrective increment over the file
-  it names, delivered and reviewed in the same run, once. A door's once-ness is held per door, task
-  and mode — `deliver`, `proof-only` or `corrective` — so a proof-only re-delivery and a findings
-  correction are never the same door taken twice.
+  `contradicts` of the run's first review — the first review record committed since the run's
+  `run:` line — is answered by one corrective increment over the file it names, delivered and
+  reviewed in the same run, once: what a later review finds, that increment's own review among
+  them, is reported and never corrected again. `bin/deliver.py --next` hands the increment as the
+  `/plan-work` door in mode `corrective`, its `decided:` line naming the file and the mode, and its
+  intake the review record and the reconciliation record it names, by path and never as the
+  finding's account of the code. A finding is the grant's only where its `correction` offers one way
+  and changes no specification and no binding; one that offers two ways, or names the specification
+  or a binding, is the person's — the route a finding deserves being one of the choices SPEC-006 R3
+  reserves — and is listed, with its reason, in the stop that ends the run. A finding already
+  answered, by a `decided:` line over its file in mode `corrective`, is not answered twice. A door's
+  once-ness is held per door, task and mode — `deliver`, `proof-only` or `corrective` — so a
+  proof-only re-delivery and a findings correction are never the same door taken twice.
 
 ### The gates
 
@@ -352,8 +361,13 @@ bound a script on disk decides.
    last route skill or render named, the one live initiative, and the allowed stop with none or
    two — `tests/test_deliver_next.py`.
 13. For R19 and R20: tests hold `--log` to the forms the commit check refuses and to the classes of
-   SPEC-008 R21, and continuation to one corrective increment per `contradicts` finding and to the
-   once-ness per door, task and mode — `tests/test_deliver_next.py`, `tests/test_continuation.py`.
+   SPEC-008 R21; `--next` under `correct contradicts` to the corrective `/plan-work` door over the
+   first `contradicts` finding of the run's first review, to no door where the grant holds no
+   `correct`, to a finding whose correction offers two ways or names the specification or a binding
+   listed in the closing stop and never handed, to a finding already answered by a `decided:` line
+   skipped, to a later review's findings never answered, and to one door per file; and continuation
+   to the once-ness per door, task and mode — `tests/test_deliver_next.py`,
+   `tests/test_continuation.py`.
 
 ## Readings
 
@@ -706,3 +720,18 @@ bound a script on disk decides.
   as sources of reach: a session records with `ask.py` only words that authorize, so a request to
   deliver may never reach the ask a grant naming no initiative read, and every observed grant names
   none.
+
+- 2026-11-28 (6.0.1) — R20 implemented, with a restriction the maintainer chose over the plain
+  text. Read from the sales consumers' review records since 2026-11-14: 107 reviews held 166
+  `kind: contradicts` findings (configurator 46, inventory 72, productorder 44, productcatalog 4),
+  about 1.5 a review, and 7 of 105 goals armed through the framework had named the findings policy.
+  The measurement that had made `--correct` look idle (0 of 6 stops avoided, 2026-11-23) counted
+  stops, which a finding never causes, and is corrected here. One real finding offers its correction
+  as "either bind the node to this file, or have the published schema take its values from the one
+  declaration": choosing between a specification change and a code change is the route a finding
+  deserves, so the grant answers only a finding whose correction offers one way and leaves the
+  specification and the bindings alone; the others go to the person, each with its reason. The test
+  is a conservative reading of the finding's own words (`deliver.correctable`), never a judgment of
+  whether the correction is right. Reversal: a corrective increment taken under this clause that
+  the person reverts more often than they keep, or findings left to the person that they correct by
+  hand in the same run, read from a consumer's history.

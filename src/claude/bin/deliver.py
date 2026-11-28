@@ -4194,11 +4194,12 @@ def door_of(name: str, project: Path, args: dict, invocation: str, what: str) ->
             "invocation": invocation, "check": check}
 
 
-def decision_record(slug: str, door: dict, mode: str) -> dict:
+def decision_record(slug: str, door: dict, mode: str, subject: str | None = None) -> dict:
     return {"kind": "decision", "slug": slug, "mode": mode,
             "state_from": {"script": "deliver.py --next", "slug": slug},
             "decisions": [{"ask": door["what_it_does"], "recommended": door, "others": [],
-                           "invocation": door["invocation"]}]}
+                           "invocation": door["invocation"],
+                           **({"subject": subject} if subject else {})}]}
 
 
 def step_record(slug: str, command: str, why: str) -> dict:
@@ -4241,8 +4242,77 @@ def log_command(project: Path, slug: str, line: str, home: Path, path: Path) -> 
             f"{shlex.quote(f'siegard {slug}: log')} -- {at}")
 
 
+ALTERNATION = re.compile(r"\b(either|or|ou|alternatively|otherwise|ou então)\b", re.I)
+SPEC_SIDE = re.compile(r"\b(bind|rebind|specification|specified|spec|node|nodes|constraint|"
+                       r"analyse|especifica\w*|vincul\w*|nó)\b", re.I)
+CORRECTIVE_LABEL = re.compile(r"^decided: /plan-work (\S+) \(corrective\) — ")
+
+
+def correctable(finding: dict) -> str | None:
+    """Why a `contradicts` finding is the person's and no grant's, or None where one corrective
+    increment answers it: a finding whose `correction` offers two ways, or one that changes the
+    specification or a binding, leaves the choice of route to the person, the route a finding
+    deserves being one of the three choices the framework never makes for them. This is a
+    conservative reading of the finding's own words, never a judgment of whether the correction is
+    right."""
+    if finding.get("pass") != "conformance" or finding.get("kind") != "contradicts":
+        return "not a conformance finding of kind contradicts"
+    if not isinstance(finding.get("file"), str) or not finding["file"].strip():
+        return "names no file"
+    correction = str(finding.get("correction") or "")
+    if not correction.strip():
+        return "carries no correction"
+    if ALTERNATION.search(correction):
+        return "its correction offers more than one way"
+    if SPEC_SIDE.search(correction):
+        return "its correction changes the specification or a binding"
+    return None
+
+
+def first_review_record(fields: dict, delivery: Path, window: str) -> Path | None:
+    """The first review record committed in the window: the run's own review, whose findings a
+    findings policy answers; what a later review finds, the corrective increment's own among them,
+    is reported and never corrected again."""
+    import goal
+    added = goal.git(fields["home"], "log", "--reverse", "--diff-filter=A", "--format=",
+                     "--name-only", f"{window}..HEAD", "--", goal.relative(fields, delivery / "review"))
+    for name in added.splitlines():
+        path = fields["home"] / name
+        if name.endswith(".md") and path.is_file():
+            return path
+    return None
+
+
+def corrective_candidates(fields: dict, slug: str, window: str, log: Path) -> tuple[list[dict], list[str]]:
+    """The findings of the run's first review a findings policy answers, not yet answered, and the
+    reasons the others are left to the person: [(finding, record path)], [reason lines]. A finding
+    is answered where the log holds a `decided: /plan-work <file> (corrective)` line."""
+    import goal
+    delivery = fields["delivery_root"] / slug
+    record = first_review_record(fields, delivery, window)
+    if record is None:
+        return [], []
+    answered = {m.group(1) for m in (CORRECTIVE_LABEL.match(goal.log_line(line))
+                                     for line in log_lines(log)) if m}
+    mine, left = [], []
+    seen = set()
+    for finding in goal.front_of(record).get("findings") or []:
+        if not isinstance(finding, dict) or finding.get("pass") != "conformance" \
+                or finding.get("kind") != "contradicts":
+            continue
+        why = correctable(finding)
+        file = str(finding.get("file") or "")
+        if why:
+            left.append(f"{file or 'a finding'}: {why}")
+        elif file not in answered and file not in seen:
+            seen.add(file)
+            mine.append({**finding, "_record": goal.relative(fields, record)})
+    return mine, left
+
+
 def next_record(project: Path, slug: str, target: str | None = None, ask: str | None = None,
-                since: str | None = None, untouched: list[str] | None = None) -> dict:
+                since: str | None = None, untouched: list[str] | None = None,
+                correct: str | None = None) -> dict:
     """The one step an initiative takes next, from disk and git alone: «`bin/deliver.py --next
     <project-root> --slug <slug>` answers, from disk and git alone, the one step an initiative
     takes next, as a record `bin/grant.py --decide` reads» (SPEC-011 R17). It writes nothing."""
@@ -4344,6 +4414,21 @@ def next_record(project: Path, slug: str, target: str | None = None, ask: str | 
                            f"target {target}, slug {slug}",
                            f"re-deliver the proof of {task}, which the review left testable")
             return decision_record(slug, door, "proof-only")
+    left: list[str] = []
+    if correct == "contradicts" and found["prove"][0]:
+        mine, left = corrective_candidates(fields, slug, window, log)
+        if mine:
+            finding = mine[0]
+            reconciled = handoff_reconciliation(fields, finding["_record"])
+            where = str(finding.get("where") or "").strip()
+            invocation = (f"/siegard:plan-work {project} target {target} slug {slug} — corrective "
+                          f"increment over {finding['file']} ({where}); intake: the review record "
+                          f"{finding['_record']}"
+                          + (f" and its reconciliation record {reconciled}" if reconciled else ""))
+            door = door_of("plan-work", project, {"target": target, "slug": slug}, invocation,
+                           f"correct {finding['file']}, which the run's review found contradicting "
+                           f"the specification — one corrective increment, once")
+            return decision_record(slug, door, "corrective", finding["file"])
     stale = handoff.scope_end_check(project, slug, target)
     if stale["answer"] == "accepts":
         files = list(stale.get("files") or [])
@@ -4363,7 +4448,8 @@ def next_record(project: Path, slug: str, target: str | None = None, ask: str | 
                               f"closing", "check": closing}
         return decision_record(slug, door, "deliver") | {"scope_end": True}
     return {"kind": "end", "slug": slug, "mode": "end",
-            "stop": f"{slug}: nothing is left to take — delivered, reviewed and measured",
+            "stop": f"{slug}: nothing is left to take — delivered, reviewed and measured"
+                    + (f"; findings left for the person: {'; '.join(left)}" if left else ""),
             "state_from": {"script": "deliver.py --next", "slug": slug}}
 
 
@@ -4390,6 +4476,13 @@ def stop_answered(fields: dict, slug: str, log: Path) -> bool:
         if named and named.group(1) in skills:
             return True
     return False
+
+
+def handoff_reconciliation(fields: dict, review: str) -> str | None:
+    """The reconciliation record a review record names, as a path from the project root, or None."""
+    import goal
+    named = goal.front_of(fields["home"] / review).get("reconciliation")
+    return named if isinstance(named, str) and (fields["home"] / named).is_file() else None
 
 
 def script_out(*args: str) -> tuple[int, str]:

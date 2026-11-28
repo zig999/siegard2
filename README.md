@@ -41,7 +41,7 @@ and not trusted.
   `analyse` or `plan-work` is among them, the commits (`--commits`; the steps between routes — the
   log, the measure — commit under any grant with doors), the closing of an initiative once
   everything in it is delivered, proven and reviewed (`--close`, your words being the reason), and,
-  with `--correct contradicts`, one corrective increment per contradicting finding. It stops where
+  with `--correct contradicts`, one corrective increment per contradicting finding of the run's first review, where the correction offers one way and changes neither the specification nor a binding. It stops where
   nothing is left, where a stop is classed, where it does not hold the door, or after the same
   answer four times running, which pauses it until your next message. A contradiction, two
   readings of one piece of evidence, a finding's worth without a policy, a standard,

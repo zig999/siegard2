@@ -6,10 +6,9 @@ grant's continuation takes the corrective door an `outside-task` stop or a findi
 The behavior answers to no criterion any task holds: the task that wrote the file was delivered and
 reviewed before anybody saw it. **The person names this in the invocation, or a grant's door
 names it from a record; it is never inferred from the tree.** The invocation names two things:
-the wrong behavior, and the file it lives in. Under a grant, they come from a record alone: «The
+the wrong behavior, and the file it lives in. Under a grant they come from a record alone: «The
 corrective `/plan-work` an `outside-task` stop hands is a grant's door where the stopping report
-names the file, once per task, its intake the captured red run by path, the files the report named
-and the failing assertion verbatim, never the session's account» (SPEC-011 R8).
+names the file, once per task» (SPEC-011 R8).
 
 The correction comes through the plan rather than by hand because by hand one context writes the
 fix and its test, which then agree by construction, and nothing binds, so `siegard-trace.json`
@@ -27,11 +26,11 @@ is a scope, and the ordinary route is what it gets.
 
 **The scope under `intake/` is the person's and nothing else**: the behavior as they described it,
 the reproduction, and the file by path. Where a grant's findings policy named the finding in
-advance, the intake holds three things from the review's record: the node the finding names, as what
-the code must do; the file; and the record, by path — never the finding's account of what the code
-does. Nothing you read in the source goes there: the decider reads `intake/` as the one place a fact
-may already be stated, and a description of the code there would make what the code does a stated
-fact.
+advance, the intake holds what the invocation names: the file, the finding's `where` and the review
+and reconciliation records by path. The node comes from the reconciliation record's entries that do
+not conform — never the finding's account of what the code does. Nothing you read in the source
+goes there: the decider reads `intake/` as the one place a fact may already be stated, and a
+description of the code there would make what the code does a stated fact.
 
 **The binder runs, per task, as it always does.** It decides which nodes the correction answers to,
 and returns a classified note where the fix contradicts the specification or meets a silence — the

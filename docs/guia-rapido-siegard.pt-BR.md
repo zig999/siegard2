@@ -346,7 +346,7 @@ encerra. **Sem grant, todo próximo passo é seu:** cada skill para e te entrega
 | `--budget <n>` | Quantas decisões **judged** por iniciativa | **0** (sem orçamento, uma decisão de custo para até você escrever uma) |
 | `--commits` | Autoriza a sessão a commitar o que precisar, fora dos caminhos que são seus (`siegard.json`, standard, `CLAUDE.md`, credenciais) | Nenhum: os passos entre as skills de rota (o log, a medição) ainda commitam sob qualquer grant com portas |
 | `--close` | Autoriza **fechar** a iniciativa quando tudo estiver entregue, provado e revisado (suas palavras são o motivo do fechamento) | Nenhum |
-| `--correct contradicts` | Política de achados: cada achado `contradicts` de uma revisão da execução vira **um** incremento corretivo, entregue e revisado na mesma execução, uma vez. Exige `plan-work`, `implement-task` e `review-change` nas portas | Nenhum achado é corrigido: todos são só relatados |
+| `--correct contradicts` | Política de achados: cada achado `contradicts` da **primeira revisão** da execução vira **um** incremento corretivo (`/plan-work` em modo corretivo, entregue e revisado), uma vez por arquivo. Só vale quando a `correction` do achado oferece **uma** saída e não muda a especificação nem um vínculo; os outros ficam com você, cada um listado com o motivo onde a execução termina. O que uma revisão posterior achar é relatado e nunca corrigido de novo |
 | `--criterion "<uma frase>"` | A regra de desempate que o decisor de portas (`door-decider`) lê numa decisão *judged*. Uma frase, numa linha; sozinho não arma nada | Nenhuma |
 | frase | Qualquer texto seu | Opcional: as flags já são o grant |
 

@@ -115,7 +115,9 @@ its own fenced block, the line that ends the grant: `/siegard:siegard-grant <pro
 - the route of a request that names none, where `analyse` or `plan-work` is among the doors;
 - the commits, short of the paths the commit gate keeps (the project file, standards, `CLAUDE.md`, credentials);
 - the closing of an initiative, once everything in it is delivered, proven and reviewed;
-- with `--correct contradicts`, one corrective increment per contradicting finding a review returns.
+- with `--correct contradicts`, one corrective increment per contradicting finding of the run's first
+  review — a finding whose correction offers one way and changes neither the specification nor a
+  binding; the others stay yours, each listed with its reason where the run ends.
 
 Where `analyse` is among the doors, the specification it writes is disclosed and the person reads it
 afterwards. The report also says what the grant never takes, whatever the words say: a choice only

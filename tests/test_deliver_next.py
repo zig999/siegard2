@@ -423,3 +423,106 @@ def test_a_stop_line_stands_until_a_route_skill_commits_after_it(project):
     assert not record.get("decisions"), record
     assert record["kind"] == "stop" or "measure" in record["step"]["command"], record
     assert "run:" not in str(record.get("step")), "no run opens past an unanswered stop"
+
+
+# ------------------------------------------------------- R20: the findings policy
+
+
+def reviewed_with(project: dict, findings: list[dict]) -> None:
+    """The run delivered and reviewed, the review's record carrying the findings given; measured
+    after, as a run ends."""
+    import test_goal
+    one_task(project)
+    log(project, "- run: over the initiative the grant reaches")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+    deliver(project)
+    test_goal.review(project)
+    path = project["home"] / "deliveries" / SLUG / "review" / "first.md"
+    record = path.read_text(encoding="utf-8")
+    head, body = record.split("---\n", 2)[1:3]
+    held = yaml.safe_load(head)
+    held["findings"] = findings
+    path.write_text("---\n" + yaml.safe_dump(held, sort_keys=False) + "---\n" + body, encoding="utf-8")
+    commit(project["home"], f"review-change {SLUG}: first", "deliveries")
+
+
+ONE_WAY = {"pass": "conformance", "file": "src/orders/place.ts", "where": "line 12", "kind": "contradicts",
+           "evidence": "x", "cost": "y",
+           "correction": "Take the status values from the one declaration in place.ts."}
+
+
+def nxt_correct(project: dict) -> dict:
+    home = project["home"]
+    return deliver_script.next_record(home, SLUG, None, None, project["since"], [], "contradicts")
+
+
+def test_a_finding_with_one_code_only_way_is_the_corrective_plan_work_door(project):
+    """«answered by one corrective increment over the file it names» (SPEC-011 R20): the door is
+    `/plan-work` in mode `corrective`, its subject the file, its intake the record by path."""
+    reviewed_with(project, [ONE_WAY])
+    record = nxt_correct(project)
+    assert record["kind"] == "decision" and record["mode"] == "corrective", record
+    assert entry(record) == "/plan-work"
+    assert record["decisions"][0]["subject"] == "src/orders/place.ts"
+    assert "deliveries/s/review/first.md" in invocation(record) or "review/first.md" in invocation(record)
+
+
+def test_without_a_findings_policy_no_corrective_door_is_handed(project):
+    reviewed_with(project, [ONE_WAY])
+    record = deliver_script.next_record(project["home"], SLUG, None, None, project["since"], [], None)
+    assert record.get("mode") != "corrective"
+
+
+@pytest.mark.parametrize("correction,why", [
+    ("Either bind the node to this file, or take the values from the one declaration.",
+     "more than one way"),
+    ("Take the values from the declaration, or keep both lists.", "more than one way"),
+    ("Bind domain/orders/status to this file so the list is a declaration the bind claims.",
+     "specification or a binding"),
+    ("Change the specification node so it holds the second list.", "specification or a binding"),
+    ("", "no correction")])
+def test_a_finding_offering_two_ways_or_touching_the_specification_is_the_persons(project, correction, why):
+    """The route a finding deserves is one of the choices SPEC-006 R3 reserves: such a finding is
+    never handed as a door, and the closing stop lists it with its reason."""
+    reviewed_with(project, [{**ONE_WAY, "correction": correction}])
+    record = nxt_correct(project)
+    assert record.get("mode") != "corrective", record
+    mine, left = deliver_script.corrective_candidates(
+        goal.resolve(project["home"], None), SLUG, project["since"],
+        project["home"] / "deliveries" / SLUG / "orchestration.md")
+    assert mine == [] and any(why.split()[0] in line or why in line for line in left), left
+
+
+def test_an_answered_finding_is_not_answered_twice(project):
+    """A `decided: /plan-work <file> (corrective)` line answers the finding that names the file."""
+    reviewed_with(project, [ONE_WAY])
+    log(project, f"- decided: /plan-work src/orders/place.ts (corrective) — precondition unmet — "
+                 f"the handoff hands no other door and its own check accepted")
+    commit(project["home"], f"siegard {SLUG}: log", "deliveries")
+    assert nxt_correct(project).get("mode") != "corrective"
+
+
+def test_one_door_per_file_and_a_later_reviews_findings_are_never_answered(project):
+    """Two findings on one file are one door; a review committed after the first is reported."""
+    import test_goal
+    reviewed_with(project, [ONE_WAY, {**ONE_WAY, "where": "line 40"}])
+    fields = goal.resolve(project["home"], None)
+    mine, _ = deliver_script.corrective_candidates(
+        fields, SLUG, project["since"], project["home"] / "deliveries" / SLUG / "orchestration.md")
+    assert [m["file"] for m in mine] == ["src/orders/place.ts"]
+    later = project["home"] / "deliveries" / SLUG / "review" / "second.md"
+    first = (project["home"] / "deliveries" / SLUG / "review" / "first.md").read_text(encoding="utf-8")
+    later.write_text(first.replace("src/orders/place.ts\n  where", "src/orders/other.ts\n  where"),
+                     encoding="utf-8")
+    commit(project["home"], f"review-change {SLUG}: second", "deliveries")
+    mine, _ = deliver_script.corrective_candidates(
+        fields, SLUG, project["since"], project["home"] / "deliveries" / SLUG / "orchestration.md")
+    assert [m["file"] for m in mine] == ["src/orders/place.ts"], "the second review is only reported"
+
+
+def test_the_closing_stop_lists_the_findings_left_to_the_person(project):
+    reviewed_with(project, [{**ONE_WAY, "correction": "Either bind it or rewrite it."}])
+    measure(project)
+    record = nxt_correct(project)
+    if record["kind"] == "end":
+        assert "findings left for the person" in record["stop"] and "src/orders/place.ts" in record["stop"]

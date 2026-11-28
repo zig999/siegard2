@@ -417,8 +417,8 @@ def door_label(skill: str | None, door: dict, decision: dict, mode: str | None) 
     mode» (SPEC-011 R20)."""
     import handoff
     invocation = str(door.get("invocation") or decision.get("invocation") or "")
-    task = next(iter(handoff.INVOCATION_TASK.findall(invocation)), None)
-    label = f"/{skill}" + (f" {task.removesuffix('.md')}" if task else "")
+    task = decision.get("subject") or next(iter(handoff.INVOCATION_TASK.findall(invocation)), None)
+    label = f"/{skill}" + (f" {str(task).removesuffix('.md')}" if task else "")
     return label + (f" ({mode})" if mode and mode not in ("deliver", "step", "stop", "end") else "")
 
 
@@ -1094,7 +1094,8 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
         if record is None or not record.get("decisions"):
             ask = (held.get("reach") or {}).get("ask")
             record = deliver.next_record(project_root, initiative, held["target"], ask,
-                                         held["since"], list(held.get("untouched") or []))
+                                         held["since"], list(held.get("untouched") or []),
+                                         held.get("correct"))
         lines, _ = decide(project_root, record, initiative, session)
         kind = answer_kind(lines)
     except (goal.Refused, OSError, KeyError, ValueError) as broken:
@@ -1107,7 +1108,7 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
     decided = next((line.strip() for line in lines if line.strip().startswith("decided: ")), "")
     label = decided[len("decided: "):].split(" — ", 1)[0] if decided else door.get("entry")
     import handoff
-    task = next(iter(handoff.INVOCATION_TASK.findall(str(invocation or ""))), None)
+    task = decision.get("subject") or next(iter(handoff.INVOCATION_TASK.findall(str(invocation or ""))), None)
     record_digest = hashlib.sha256(json.dumps(record, sort_keys=True, default=str)
                                    .encode("utf-8")).hexdigest()[:16]
     facts = {"initiative": initiative, "door": door.get("entry"), "task": task,
