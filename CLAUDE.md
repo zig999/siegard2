@@ -209,24 +209,26 @@ Five bounds hold it, and giving up any of them is a proposal, never a change:
   edits their own file, or a session writes an entry the person's own words name — the package or
   the step, by name — once `bin/ask.py` has recorded those words, and commits it alone,
   pathspec-scoped, under a message citing the ask's digest. Words that name no entry approve none,
-  and no agent, skill or goal writes the registry unasked.
+  and no agent, skill or grant writes the registry unasked.
 - **Every route skill commits what its own invocation wrote, and only under bounds.** Once its
   validator passes, a skill commits the files that invocation wrote — pathspec-scoped to them, one
   commit per invocation, under a message naming the skill and the slug — and never a file it found
   pending, a sweep, a branch, a push or a rewrite. A path it would commit that holds a change the
-  invocation did not make is a stop, and the commit is never widened to take it. `/deliver-scope`
-  and `/adopt-scope` commit their own logs and measures the same way, one per step.
-  `/adopt-scope` invokes `/analyse`, because writing the specification from adopted source is its
-  route; `/deliver-scope` invokes it over the person's own words where SPEC-008 R10 or the
-  contradiction bound below says so. A specification `/analyse` commits is disclosed by its ledger,
-  its decision log and its report rather than reviewed before the commit, and the person reviews
-  it after the fact. A session's own commit, made outside a skill, commits only under the person's
-  own words in that session — a commit word, a go-ahead naming the next step, or an ask
-  `bin/ask.py` recorded verbatim; the same holds for the one write a session makes itself: the
-  registry entry the bound above admits. A push, a branch or a history rewrite is never a skill's,
-  a goal's or a grant's: where a goal or a grant is armed, the plugin's `PreToolUse` hook refuses
-  it; outside them, a session runs one only where the person's own words in that session name it.
-  A route that stops commits what its own invocation wrote before the stop as work in progress —
+  invocation did not make is a stop, and the commit is never widened to take it. `/adopt-scope`
+  commits its own logs and measures the same way, one per step, and invokes `/analyse`, because
+  writing the specification from adopted source is its route. Under a grant the person armed whose
+  doors are not empty, the steps between route skills — the orchestration log, the measure, a
+  stopped delivery's passed runs — are committed pathspec-scoped under `siegard <slug>: <step>`, one
+  commit per step, whether or not the grant holds `commits`. A specification `/analyse` commits is
+  disclosed by its ledger, its decision log and its report rather than reviewed before the commit,
+  and the person reviews it after the fact. A session's own commit, made outside a skill, commits
+  only under a grant the person armed holding `commits`, which `bin/grant.py --commit` accepts over
+  its paths, or under the person's own words in that session — a commit word, a go-ahead naming the
+  next step, or an ask `bin/ask.py` recorded verbatim; the same holds for the one write a session
+  makes itself: the registry entry the bound above admits. A push, a branch or a history rewrite is
+  never a skill's or a grant's: where a grant is armed, the plugin's `PreToolUse` hook refuses it;
+  outside one, a session runs one only where the person's own words in that session name it. A route
+  that stops commits what its own invocation wrote before the stop as work in progress —
   pathspec-scoped to those files, one commit, under `<skill> <slug>: wip <task>`, naming any run
   that ended red — so the next route opens on a clean tree and nothing the stop left is lost; the
   task's next delivery builds on it.
@@ -246,18 +248,19 @@ deliberately, after measurement showed the stop guarded a species that never occ
 
 Three bounds hold it, and giving up any of them is a proposal, never a change:
 
-- **The decision is made blind.** The context that decides never sees the task cut that
-  surfaced the fact — a decision made where the cut is visible is the specification bent
-  to fit it.
+- **The decision is made blind.** The context that decides never sees the task cut that surfaced the
+  fact — a decision made where the cut is visible is the specification bent to fit it. A grant's
+  `criterion` — one sentence of the person's own, recorded verbatim under its digest — is handed to
+  the deciding context as data: it is the person's rule for breaking a tie, and it carries no cut.
 - **Every decision is disclosed, and disclosure is never a gate.** The decided value lands
   in the specification and its entry in the node's decision log; a human reviews after the fact,
   and disagreement is an ordinary change. A decided fact with no log entry is invention.
-- **A contradiction is never decided.** A node stating the opposite turns the route back
-  into the standing stop — the scope and the specification disagreeing is the one thing
-  only a person settles, and the only fact planning or a delivery finds that stops a task. A
-  contradiction the person's own words state is not one: where a goal condition's objective states the fact a
-  node contradicts, the objective is `/analyse`'s material and the node changes as any analysed
-  change does, before the plan reads it.
+- **A contradiction is never decided.** A node stating the opposite turns the route back into the
+  standing stop — the scope and the specification disagreeing is the one thing only a person
+  settles, and the only fact planning or a delivery finds that stops a task. A contradiction the
+  person's own words state is not one: where the recorded ask a run carries states the fact a node
+  contradicts, the ask is `/analyse`'s material and the node changes as any analysed change does,
+  before the plan reads it.
 
 ## Recommendation authority
 
@@ -273,31 +276,30 @@ decides and the choice is one of cost or of reading the ask — by the first run
 one ladder that separates the doors.
 
 Which route a request takes is a recommendation like any other door: derived where a fact decides
-it, judged where none does, and taken under the same arming. A grant the person armed may hold the
-choice of route as it holds the choice of door; without one, the route is the person's to name or
-to accept. The route a finding deserves stays the person's, as SPEC-006 R3 reserves it, save where
-a findings policy the person stated applies. A grant's choice of route never supplies the words an
-end-to-end route or a corrective increment requires of the person.
+it, judged where none does, and taken under the same arming. A grant the person armed holds the
+choice of route as it holds the choice of door; without one, the route is the person's to name or to
+accept. The route a finding deserves stays the person's, as SPEC-006 R3 reserves it, save where a
+findings policy the grant holds applies. A corrective increment over a red no change to the task's
+own files answers is a door a grant may take, once per task; `/adopt-scope` is never a grant's
+route.
 
 Three bounds hold it, and giving up any of them is a proposal, never a change:
 
 - **A recommendation carries its reason and its reversal.** The door, why it, and the fact that
   would change it; a judged one says it is a judgment, and a goal it serves is quoted from the
   ask or its intake, never supplied.
-- **Three questions are never recommended over.** A contradiction between scope and
-  specification, two readings of one piece of evidence, and a finding's worth are the person's
-  — a finding's worth decided by the person in advance where a goal condition states a
-  findings policy, and then applied by class, never judged;
-  the handoff says what decides each side, and the reviewing agents stay evidence-only.
-- **A recommendation is taken only where the person armed it.** A derived one is taken wherever
-  the person's own message names the route or says to proceed, once `bin/door.py --check`
-  accepts the door and every other door is excluded; a judged one is taken only under a grant the
-  person armed. Outside both, the door stays the person's, and `/deliver-scope` relays doors
-  whole with the recommendation and its kind beside them. Under a goal condition naming the route — the person's own words, which the
-  harness repeats after every compaction — a derived recommendation is taken; a judged one only
-  under a grant the person armed with `/siegard-grant`, as the door decider returned it, blind to
-  the condition and to the grant, within the grant's budget for that initiative; each taken door
-  is one `decided:` line in the run's orchestration log.
-  Whether a taken door held is a person's reading of the commit that followed: taken judged
-  doors read as reverted outnumbering those that held is the criterion that narrows the grant
-  back to derived ones, and a reverted derived one is a defect in the fact that decided it.
+- **Three questions are never recommended over.** A contradiction between scope and specification,
+  two readings of one piece of evidence, and a finding's worth are the person's — a finding's worth
+  decided by the person in advance where the grant holds a findings policy, and then applied by
+  class, never judged; the handoff says what decides each side, and the reviewing agents stay
+  evidence-only.
+- **A recommendation is taken only where the person armed it.** Under a grant the person armed with
+  `/siegard-grant`, a derived recommendation is taken once `bin/door.py --check` accepts the door,
+  and a judged one as the door decider returned it — reading the grant's `criterion` and nothing
+  else of the grant — within the grant's budget for that initiative; each taken door is one
+  `decided:` line in the run's orchestration log. Without a grant, every door is the person's: a
+  derived recommendation is taken only where the person's own message names the route or says to
+  proceed and every other door is excluded, and a judged one never. Whether a taken door held is a
+  person's reading of the commit that followed: taken judged doors read as reverted outnumbering
+  those that held is the criterion that narrows the grant back to derived ones, and a reverted
+  derived one is a defect in the fact that decided it.
