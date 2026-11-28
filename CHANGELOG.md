@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.0.0 — 2026-11-28
+
+The grant is the one authority a session goes on under: with a grant armed, the session that armed it continues from stop to stop as `deliver.py --next` answers and the grant decides; without one, every next step is the person's. `/siegard-goal` and `/deliver-scope` are removed; `grant-armed/1` records and armed goals end at the first session start, and re-arming is the migration (README, "Across a major"). (`f8eb346`)
+
 ## 5.162.0 — 2026-11-27
 
 A grant holding `commits` lets a session commit what it needs: the gate no longer refuses an existing specification file or a path outside the route's roots, and keeps refusing the project file, standards, `CLAUDE.md`, credentials, a `closure.md` without `close` and the routing log without `routes` (SPEC-011 R7). (`a373263`)
