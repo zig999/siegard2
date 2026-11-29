@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.1.2 — 2026-11-29
+
+`--decide` answers `stop` for every decision while the turn the person's message opened has invoked no door, so a report that answers a question hands its recommendation to the person; `--next` reads a `wip` commit over the whole history, so a run that opens after a stopped task does not hand it again (SPEC-011 R9, R17). (`e0e4269`)
+
 ## 6.1.1 — 2026-11-29
 
 The invocation that arms a grant is the person's message, so the stop that ends its turn starts nothing; the `--log` command a step hands, and the reason of a door, name the `--target`, so a project of two targets runs it at its first try (SPEC-011 R16, R17). (`dacd68e`)
