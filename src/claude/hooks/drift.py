@@ -152,7 +152,7 @@ def bound_line(root: Path, session: object) -> str:
         return ""
     return (f"Siegard: the grant armed at {held.get('armed_at', 'an unrecorded time')} is bound to "
             f"another session ({bound}), whose stops it continues; this session's are answered as "
-            f"without a grant, and `/siegard-grant` armed here moves the binding.")
+            f"without a grant until a message you type here moves the binding.")
 
 
 def grant_line(root: Path) -> str:

@@ -11,7 +11,7 @@ You arm one grant and stop. «A grant is armed only by the person's own invocati
 `bin/grant.py` records the words, checks every bound and writes every file; this skill reads the
 invocation, hands the script exactly what the person said, and reports what the script printed.
 
-With a grant armed, the session the person armed it in goes on by itself: at each stop, the
+With a grant armed, the session the person last wrote in goes on by itself: at each stop, the
 plugin's `Stop` hook reads the next step the initiative takes and the grant decides it — «A grant
 binds to the session that armed it» (SPEC-011 R16). The person asks for the work in their own
 words; the grant says how far the session goes without asking.
@@ -124,7 +124,7 @@ afterwards. The report also says what the grant never takes, whatever the words 
 the person makes — a contradiction between the ask and the specification, two readings of one piece
 of evidence, a finding's worth without a policy —, an edit of a standard or of the project file, a
 push, a branch, an edit by a session outside a skill, `CLAUDE.md`, and anything outside this
-project; and that another session in this project goes on as without a grant.
+project; and that another session in this project goes on as without a grant, until the person writes in it, which moves the grant there and leaves the first.
 
 **Refused.** `body`: nothing was armed, how many reasons the script gave, and that each is below.
 Then the script's reasons, verbatim, in one fenced block.

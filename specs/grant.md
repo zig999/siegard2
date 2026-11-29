@@ -191,7 +191,7 @@ bound a script on disk decides.
 
 - **R16** — A grant binds to the session that armed it: `grant.py --arm` records the session id
   the harness sets in the command's environment, `CLAUDE_CODE_SESSION_ID`, and arming again in
-  another session moves the binding, its ended-log line naming the session it left, and arming again in the bound session keeps the reach R18 holds. Only the bound session's stops are
+  another session moves the binding, its ended-log line naming the session it left, and arming again in the bound session keeps the reach R18 holds. A message the person types in another session moves the binding to that session, one line of `grant-checks.jsonl` naming the one it left; a background task's notice is no message of the person's, and moves nothing. The plugin's `UserPromptSubmit` hook makes the move. Only the bound session's stops are
   answered by continuation; a stop of another session is answered as without a grant, and its
   start carries one line naming the bound session. A stop is allowed where `--next` answers the
   scope's end with nothing left to take; where the initiative's log ends on a stop line R4 of
@@ -370,6 +370,14 @@ bound a script on disk decides.
    `tests/test_continuation.py`.
 
 ## Readings
+
+- 2026-11-28 — grounds for the binding following the person's message. Since 6.0.0, four consumer
+  sessions opened with `/clear`, and in the two that held a grant the session the grant was bound
+  to had ended: productcatalog and salese2e went on answering every stop as without a grant, the
+  person typing "Siga" at stops no grant answered. Of twelve sessions in four projects, two
+  overlapped another of their project. Reversal: a message typed in a side session taking the
+  continuation from a run in progress, read from `rebound` lines in `grant-checks.jsonl`, more often than
+  `/clear` ending the bound session did.
 
 - 2026-11-28 — grounds for the 6.0.2 reach and project-budget statements, read in the first two
   6.0.0 sessions (configurator, productorder). A grant armed from a session working in another

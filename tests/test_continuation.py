@@ -117,7 +117,7 @@ def test_another_session_s_stop_is_answered_as_without_a_grant(project):
     assert grant_script.continuation(gate_dir(project), "another", {}) is None
     started = session_start(project, "another")
     assert BOUND in started["systemMessage"] and "bound to another session" in started["systemMessage"]
-    assert "/siegard-grant" in started["systemMessage"]
+    assert "a message you type here" in started["systemMessage"]
     own = session_start(project, BOUND)
     assert "bound to another session" not in json.dumps(own)
 
@@ -270,11 +270,35 @@ def test_the_user_prompt_hook_records_the_person_s_message_beside_the_binding(pr
                           input=json.dumps(event), capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert record_of(project)["person_turn"] is True
-    other = dict(event, session_id="another")
-    grant_script.note_prompt(gate_dir(project), "another")
+
+
+def test_the_person_s_message_in_another_session_moves_the_binding_there(project):
+    """«a message the person types in another session moves the binding to that session, one line
+    of `grant-checks.jsonl` naming the one it left» (SPEC-011 R16)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    event = {"hook_event_name": "UserPromptSubmit", "session_id": "another",
+             "cwd": str(project["home"]), "prompt": "go on"}
+    done = subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")],
+                          input=json.dumps(event), capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    held = record_of(project)
+    assert held["session_id"] == "another" and held["person_turn"] is True
+    moved = [line for line in checks(project) if line["event"] == "rebound"]
+    assert len(moved) == 1 and moved[0]["left"] == BOUND and moved[0]["session_id"] == "another"
+    assert grant_script.continuation(gate_dir(project), BOUND, {}) is None
+    assert "bound to another session" in json.dumps(session_start(project, BOUND))
+
+
+def test_a_notice_in_another_session_moves_nothing(project):
+    """«a background task's notice is no message of the person's» (SPEC-011 R16)."""
+    ready(project, "--doors", "plan-work,implement-task")
+    event = {"hook_event_name": "UserPromptSubmit", "session_id": "another",
+             "cwd": str(project["home"]),
+             "prompt": "<task-notification>\n<task-id>x</task-id>\n</task-notification>"}
     subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")],
-                   input=json.dumps(other), capture_output=True, text=True)
+                   input=json.dumps(event), capture_output=True, text=True)
     assert record_of(project)["session_id"] == BOUND
+    assert [line for line in checks(project) if line["event"] == "rebound"] == []
 
 
 # ------------------------------------------------------------------- the pause (R16)

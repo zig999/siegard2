@@ -1005,14 +1005,20 @@ def bound_record(siegard_dir: Path, session: str) -> tuple[dict | None, Path]:
 
 
 def note_prompt(siegard_dir: Path, session: str) -> None:
-    """The person's message in the bound session: it ends a pause and opens a turn the person's
-    message opened — «allowed and not counted» where no door's entry point is invoked in it
-"""
-    held, path = bound_record(siegard_dir, session)
-    if held is None:
+    """The person's message in a session: where the grant is bound to another session, the binding
+    moves here — the person is talking to this session now — and the move is one line of
+    `grant-checks.jsonl` naming the one it left; then, in the bound one, the message ends
+    a pause and opens a turn the person's message opened — «allowed and not counted» where no
+    door's entry point is invoked in it."""
+    held = live_grant(siegard_dir)
+    if held is None or not session:
         return
+    left = held.get("session_id")
+    if left != session:
+        held["session_id"] = session
+        gate_log(siegard_dir, session, "rebound", gate_mode(os.environ), left=left)
     held.update({"paused": None, "blocks": 0, "last_answer": None, "person_turn": True})
-    goal.write_armed(path, held)
+    goal.write_armed(siegard_dir / ARMED_FILE, held)
 
 
 def note_tool(siegard_dir: Path, session: str, tool: str, given: dict, output: str) -> None:

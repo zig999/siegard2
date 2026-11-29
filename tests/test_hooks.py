@@ -830,7 +830,7 @@ def test_a_grant_bound_to_another_session_is_said_at_the_start(siegard_project):
     said = json.loads(started(siegard_project, "here").stdout)
     line = said["systemMessage"]
     assert "\n" not in line and "2026-11-01T10:00:00Z" in line and "(elsewhere)" in line
-    assert "`/siegard-grant` armed here moves the binding" in line
+    assert "a message you type here moves the binding" in line
     assert line in said["hookSpecificOutput"]["additionalContext"]
     assert started(siegard_project, "elsewhere").stdout == ""
     assert started(siegard_project, None).stdout == ""
@@ -1025,9 +1025,10 @@ def test_the_persons_message_in_the_bound_session_ends_a_pause_and_opens_their_t
     paused = {"paused": "2026-11-28T10:00:00Z", "blocks": 3, "last_answer": "0123456789abcdef"}
     armed(siegard_project, session_id="s1", **paused)
     prompted(siegard_project, "s2")
-    assert {k: grant_held(siegard_project)[k] for k in paused} == paused, \
-        "another session's message is not the bound session's"
+    assert grant_held(siegard_project)["session_id"] == "s2", \
+        "a message the person types in another session moves the binding there"
     prompted(siegard_project, "s1")
+    assert grant_held(siegard_project)["session_id"] == "s1"
     held = grant_held(siegard_project)
     assert (held["paused"], held["blocks"], held["last_answer"], held["person_turn"]) == \
         (None, 0, None, True)
