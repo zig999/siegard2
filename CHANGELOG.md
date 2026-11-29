@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.1.3 — 2026-11-29
+
+The same door over the same task in the same mode is taken once in a run, the run opening at the initiative's newest `run:` line and not at the grant's arming, so a door taken in an earlier run is taken again in a later one (SPEC-011 R10, R16). (`7ccf1af`)
+
 ## 6.1.2 — 2026-11-29
 
 `--decide` answers `stop` for every decision while the turn the person's message opened has invoked no door, so a report that answers a question hands its recommendation to the person; `--next` reads a `wip` commit over the whole history, so a run that opens after a stopped task does not hand it again (SPEC-011 R9, R17). (`e0e4269`)
