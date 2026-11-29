@@ -637,6 +637,10 @@ def decide(project_root: Path, record: dict, slug: str | None = None,
                   for number in range(1, len(decisions) + 1)] or \
                  ["stop: the grant is bound to another session"]
         return lines, 0
+    if held.get("person_turn") and decisions:
+        lines += [f"decision {number}: stop: the turn the person's message opened invoked no door"
+                  for number in range(1, len(decisions) + 1)]
+        return lines, 0
     step = record.get("step")
     if isinstance(step, dict) and step.get("command"):
         lines.append(f"step: {step['command']}")

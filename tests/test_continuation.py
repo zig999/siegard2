@@ -27,12 +27,7 @@ def arm(project: dict, *flags: str, person_turn: bool = False, **more):
     """The grant armed as `test_grant.arm` arms it, and the turn that armed it gone: a door's entry
     point was invoked after it, which is what leaves the stop to continuation (SPEC-011 R16).
     `person_turn=True` keeps the arming turn, the person's own message."""
-    done = armed_by_the_person(project, *flags, **more)
-    if done.returncode == 0 and not person_turn:
-        held = json.loads(armed(project).read_text(encoding="utf-8"))
-        held["person_turn"] = False
-        armed(project).write_text(json.dumps(held), encoding="utf-8")
-    return done
+    return armed_by_the_person(project, *flags, person_turn=person_turn, **more)
 
 
 REPO = Path(__file__).resolve().parent.parent

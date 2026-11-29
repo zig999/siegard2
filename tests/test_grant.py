@@ -159,12 +159,25 @@ def next_free_second(home: Path) -> None:
         time.sleep(0.05)
 
 
+def end_the_arming_turn(home: Path) -> None:
+    """The turn that armed the grant gone — a door's entry point was invoked after it — so a
+    stop or a render is answered as the grant answers it (SPEC-011 R16)."""
+    path = home / ".git" / "siegard" / "grant.json"
+    if path.is_file():
+        held = json.loads(path.read_text(encoding="utf-8"))
+        held["person_turn"] = False
+        path.write_text(json.dumps(held), encoding="utf-8")
+
+
 def arm(project: dict, *flags: str, words: str = WORDS, slug: str | None = SLUG,
-        session: str | None = BOUND):
+        session: str | None = BOUND, person_turn: bool = False):
     named = ["--slug", slug] if slug else []
     next_free_second(project["home"])
-    return grant("--arm", str(project["home"]), *named, *flags, "--words-file", "-", stdin=words,
+    done = grant("--arm", str(project["home"]), *named, *flags, "--words-file", "-", stdin=words,
                  session=session)
+    if done.returncode == 0 and not person_turn:
+        end_the_arming_turn(project["home"])
+    return done
 
 
 def armed(project: dict) -> Path:
@@ -207,7 +220,8 @@ def with_recommended(entry: str, answer: str, *others: dict) -> dict:
 
 
 def test_arming_records_the_words_verbatim_under_their_digest(project):
-    result = arm(project, "--doors", "plan-work,implement-task", "--budget", "2", "--commits")
+    result = arm(project, "--doors", "plan-work,implement-task", "--budget", "2", "--commits",
+                 person_turn=True)
     assert result.returncode == 0, result.stdout + result.stderr
     held = record_of(project)
     assert held["contract"] == "grant-armed/2" and held["slug"] == SLUG
@@ -568,6 +582,24 @@ def test_arming_over_a_grant_armed_1_record_ends_it_as_contract(project):
     assert record_of(project)["contract"] == "grant-armed/2"
     [gone] = ended_grants(project)
     assert gone["ended"] == "contract" and gone["mark"] == old["mark"]
+
+
+def test_a_turn_the_person_s_message_opened_takes_no_door_at_a_render(project, tmp_path):
+    """«where the turn was opened by the person's own message and no door's entry point was
+    invoked in it, allowed and not counted» (SPEC-011 R16): a question answered by a report hands
+    its recommendation to the person, and `--decide` takes nothing over it."""
+    assert arm(project, "--doors", "plan-work,reconcile", "--budget", "2",
+               person_turn=True).returncode == 0
+    record = handoff(with_recommended("/plan-work", "accepts"),
+                     with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts")))
+    out = decide(project, record, tmp_path).stdout
+    for number in (1, 2):
+        assert f"decision {number}: stop: the turn the person's message opened invoked no door" in out
+    assert "take:" not in out and "judge:" not in out
+    assert grant_script.obligations_from(out) == []
+    end_the_arming_turn(project["home"])
+    again = decide(project, record, tmp_path).stdout
+    assert "take:" in again
 
 
 def test_decide_outside_the_bound_session_stops_every_decision(project, tmp_path):

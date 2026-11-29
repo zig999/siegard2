@@ -145,7 +145,7 @@ bound a script on disk decides.
 
 ### Where a run meets it
 
-- **R9** — `bin/handoff.py --render` keeps the record it rendered, as JSON beside the report its `report` names, so that the run that receives a stop can ask the grant over the doors it handed. `bin/grant.py --decide --latest <skill> --after <commit>` answers over the newest record kept for that skill after that commit, and refuses where none was, so that a run never answers over the report of an earlier stop. `--render` asks the grant over the doors of the decision it rendered and prints its answer on standard error — the `grant:` line and one line per decision, and, where a decision's recommended door carries no `entry` (refused first where the decision carries no `invocation`, SPEC-006 R9), or went unchecked because it takes a slug and none was named, or because it is an `/implement-task` naming no task among several, a `note:` saying so — so that the answer reaches the session at the stop and not at the memory of a rule; nothing is printed where no grant is armed, and a grant armed under another version answers the stop as one armed under this version does. A `judge` line over a door whose check ran over an `inferred_slug` says so beside the door. Where the grant is bound to another session, `--decide` answers every decision `stop: the grant is bound to another session`, and no obligation is recorded.
+- **R9** — `bin/handoff.py --render` keeps the record it rendered, as JSON beside the report its `report` names, so that the run that receives a stop can ask the grant over the doors it handed. `bin/grant.py --decide --latest <skill> --after <commit>` answers over the newest record kept for that skill after that commit, and refuses where none was, so that a run never answers over the report of an earlier stop. `--render` asks the grant over the doors of the decision it rendered and prints its answer on standard error — the `grant:` line and one line per decision, and, where a decision's recommended door carries no `entry` (refused first where the decision carries no `invocation`, SPEC-006 R9), or went unchecked because it takes a slug and none was named, or because it is an `/implement-task` naming no task among several, a `note:` saying so — so that the answer reaches the session at the stop and not at the memory of a rule; nothing is printed where no grant is armed, and a grant armed under another version answers the stop as one armed under this version does. A `judge` line over a door whose check ran over an `inferred_slug` says so beside the door. Where the grant is bound to another session, `--decide` answers every decision `stop: the grant is bound to another session`, and no obligation is recorded. While the turn the person's own message opened has invoked no door, it answers every decision `stop: the turn the person's message opened invoked no door`, so a report that answers a question hands its recommendation to the person.
 - **R10** — Where the project holds an armed grant, the plugin's `Stop` hook answers a stop of the
   bound session (R16): it reads the newest render the session kept since its last stop, or else
   runs `bin/deliver.py --next` over the initiative R18 names, and asks `bin/grant.py --decide` over
@@ -215,7 +215,8 @@ bound a script on disk decides.
   owes once, the reconciliation and the closing at the scope's end, and the measure; or the stop
   line the initiative's log ends on. It writes nothing. A `<skill> <slug>: wip <task>` commit after
   a task's last records is that task's stop: `--next` answers its stop line, never the delivery
-  again. A step that is no entry point — the `run:` and `stop:` lines, the pathspec commit
+  again, over the whole history: a run that opens after a `wip` commit does not lift it, a later
+  delivery of the task does. A step that is no entry point — the `run:` and `stop:` lines, the pathspec commit
   `siegard <slug>: <step>`, the probe and the measure — is printed as its command ready to run, a `--log` command naming the `--target`;
   continuation hands it as its block reason verbatim, whatever `doors` holds, and it draws on no
   budget. The review is named the slug where `review/<slug>.md` and `run/<slug>` under the delivery
@@ -371,6 +372,15 @@ bound a script on disk decides.
    `tests/test_continuation.py`.
 
 ## Readings
+
+- 2026-11-29 — grounds for `--decide` honouring the person's turn and for `wip` read over the whole
+  history. In configurator, session 339ea859, a question — is the module ready to rejoin salese2e —
+  was answered by `/siegard-status`, whose render handed `/plan-work`, and the grant answered `take`:
+  the session replanned an initiative the person never asked it to touch. In productorder, session
+  c14c9487, a task that stopped at 00:57 with a `wip` commit was handed again after a later run
+  opened, and the once-per-door guard stopped it with no line saying why; the person waited 23
+  minutes. Reversal: a person who means `siga` after a report to take its recommendation without
+  another door.
 
 - 2026-11-29 — grounds for the arming turn being the person's and for the step command naming the
   target. In productcatalog, session 785f6cb3 armed a grant at 10:35:05 and went on by itself within

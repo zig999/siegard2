@@ -303,6 +303,34 @@ def test_a_wip_commit_is_the_tasks_stop_and_never_its_delivery_again(project):
     assert TASK in record["stop"] and wip[:7] in record["stop"]
 
 
+def test_a_wip_commit_before_the_run_opened_is_still_the_tasks_stop(project):
+    """«A `<skill> <slug>: wip <task>` commit after a task's last records is that task's stop:
+    `--next` answers its stop line, never the delivery again» (SPEC-011 R17): a run that opens
+    after the stop does not lift it."""
+    home = project["home"]
+    (home / "target" / "src").mkdir(exist_ok=True)
+    (home / "target" / "src" / "half.ts").write_text("export {}\n", encoding="utf-8")
+    commit(home, f"implement-task {SLUG}: wip {TASK}", "target/src/half.ts")
+    (home / "target" / "src" / "other.ts").write_text("export {}\n", encoding="utf-8")
+    later = commit(home, "a commit the next run opens after", "target/src/other.ts")
+    run_line(project)
+    record = nxt(project, since=later)
+    assert record["kind"] == "stop", record
+    assert TASK in record["stop"]
+
+
+def test_a_delivery_after_a_wip_commit_lifts_the_stop(project):
+    home = project["home"]
+    (home / "target" / "src").mkdir(exist_ok=True)
+    (home / "target" / "src" / "half.ts").write_text("export {}\n", encoding="utf-8")
+    commit(home, f"implement-task {SLUG}: wip {TASK}", "target/src/half.ts")
+    leaf = TASK.rsplit("/", 1)[-1]
+    (home / "target" / "src" / "half.ts").write_text("export const done = 1\n", encoding="utf-8")
+    commit(home, f"implement-task {SLUG}: deliver {leaf}", "target/src/half.ts")
+    run_line(project)
+    assert entry(nxt(project, since=project["since"])) == "/implement-task"
+
+
 def test_a_wip_commit_of_another_slug_is_not_this_tasks_stop(project):
     home = project["home"]
     run_line(project)

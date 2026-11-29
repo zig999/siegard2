@@ -4179,6 +4179,7 @@ def print_reach(named: str, for_paths: list[str]) -> int:
 
 NEXT_REPLY = "1"
 WIP = re.compile(r"^\S+ ([a-z-]+) (\S+): wip (task/\S+|\S+)")
+DELIVERED = re.compile(r"^\S+ implement-task (\S+): deliver (\S+)")
 
 
 def door_of(name: str, project: Path, args: dict, invocation: str, what: str) -> dict:
@@ -4533,17 +4534,22 @@ def review_name(fields: dict, delivery: Path, slug: str) -> str:
 
 
 def wip_after(fields: dict, slug: str, task: str, delivery: Path, window: str | None) -> str | None:
-    """A `<skill> <slug>: wip <task>` commit in the window, which is that task's stop: «`--next`
-    answers its stop line, never the delivery again» (SPEC-011 R17)."""
+    """The `<skill> <slug>: wip <task>` commit that is that task's stop: «`--next` answers its
+    stop line, never the delivery again» (SPEC-011 R17). It is read over the whole history, not the
+    run's window, because a run that opens after the stop does not lift it: the newest commit that
+    names the task decides, a `wip` one stops it and a delivery after it does not."""
     import goal
-    if window is None:
-        return None
-    log = goal.git(fields["home"], "log", "--format=%h %s", f"{window}..HEAD")
+    leaf = task.removeprefix("task/").rsplit("/", 1)[-1]
+    log = goal.git(fields["home"], "log", "--format=%h %s", f"--grep=: wip |: deliver ",
+                   "--extended-regexp")
     for line in log.splitlines():
         found = WIP.match(line)
-        if found and found.group(2) == slug and found.group(3).removeprefix("task/") == \
-                task.removeprefix("task/"):
+        if found and found.group(2) == slug and \
+                found.group(3).removeprefix("task/").rsplit("/", 1)[-1] == leaf:
             return line.split()[0]
+        delivered = DELIVERED.match(line)
+        if delivered and delivered.group(1) == slug and delivered.group(2).rsplit("/", 1)[-1] == leaf:
+            return None
     return None
 
 

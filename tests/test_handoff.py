@@ -1104,6 +1104,8 @@ def arm_grant(home: Path) -> None:
                            str(home), "--budget", "2", "--words-file", "-"],
                           input="siga a recomendação", capture_output=True, text=True, cwd=home)
     assert done.returncode == 0, done.stdout + done.stderr
+    from test_grant import end_the_arming_turn
+    end_the_arming_turn(home)
 
 
 def test_a_status_with_no_grant_standing_prepares_a_report(project):
@@ -1253,6 +1255,8 @@ def arm(home: Path, slug: str | None = SLUG, target: str = "app") -> dict:
                            "--words-file", "-"],
                           input="siga a recomendação", capture_output=True, text=True, cwd=home)
     assert done.returncode == 0, done.stdout + done.stderr
+    from test_grant import end_the_arming_turn
+    end_the_arming_turn(home)
     import grant
     import jsonschema
     record = json.loads(grant.grant_path(home).read_text(encoding="utf-8"))
