@@ -1094,11 +1094,12 @@ def kept_render(siegard_dir: Path, since: float | None) -> dict | None:
 def taken_in_run(fields: dict, held: dict, initiative: str, label: str) -> bool:
     """Whether the run's log already holds a `decided:` line this grant took over the same door,
     task and mode: «The same door over the same task in the same mode is taken once in a run»
-    (SPEC-011 R10)."""
+    (SPEC-011 R10). The run opens at its newest `run:` line, not at the grant's arming, so a
+    door taken in an earlier run is taken again in a later one."""
     import deliver
     log = fields["delivery_root"] / initiative / "orchestration.md"
     mark = f"{goal.GRANT_MARK}{mark_of(held)})"
-    for line in deliver.added_since(fields, log, held["since"]):
+    for line in deliver.added_since(fields, log, goal.window_since(fields, initiative, held["since"])):
         read = goal.log_line(line)
         if read.startswith(f"decided: {label} — ") and mark in read:
             return True

@@ -270,6 +270,20 @@ def test_the_same_door_over_the_same_task_in_the_same_mode_is_taken_once_in_a_ru
     assert checks(project)[-1]["event"] == "allowed"
 
 
+def test_a_door_taken_in_an_earlier_run_is_taken_again_in_a_later_one(project):
+    """«The same door over the same task in the same mode is taken once in a run» (SPEC-011 R10):
+    the run opens at its newest `run:` line, so a later run takes the door again."""
+    ready(project, "--doors", "plan-work,implement-task")
+    mark = record_of(project)["mark"]
+    log_line(project, f"decided: /implement-task {TASK} — precondition unmet — the handoff hands no other "
+                      f"door and its own check accepted (grant sha256 {mark})")
+    assert answer(stop(project)).get("decision") != "block"
+    log_line(project, "run: deliver again, after the cause was fixed")
+    held = answer(stop(project))
+    assert held.get("decision") == "block", held
+    assert f"/implement-task" in held["reason"]
+
+
 # ---------------------------------------------------------- the person's turn (R16)
 
 

@@ -197,7 +197,8 @@ bound a script on disk decides.
   scope's end with nothing left to take; where the initiative's log ends on a stop line R4 of
   SPEC-008 classes, save an `outside-task` line R8 lets the grant take; where the door is one the
   grant does not hold, a judged door meets its budget spent, or the same door over the same task in
-  the same mode was taken in the run; where the turn was opened by the person's own message and no
+  the same mode was taken in the run, which opens at the newest `run:` line of the initiative's
+  log and not at the grant's arming; where the turn was opened by the person's own message and no
   door's entry point was invoked in it, allowed and not counted, the invocation that arms the grant
   being that message; and where the same answer comes a
   fourth time running with nothing a check could see changed, which pauses continuation until the
@@ -372,6 +373,13 @@ bound a script on disk decides.
    `tests/test_continuation.py`.
 
 ## Readings
+
+- 2026-11-29 — grounds for the run, and not the grant's arming, bounding the once-per-door guard. In
+  productorder, session c14c9487, `/implement-task` over a task was refused as "already taken over
+  this task in this mode in the run" at 10:46, by `decided:` lines of the day before: the guard read
+  the log from the grant's arming, not from the run's `run:` line. Three of the twenty-four stops
+  the grant let pass from 6.0.0 to that morning were this guard's, all in that project. Reversal: a
+  task handed again in a new run that failed again for the cause it failed on, read from its log.
 
 - 2026-11-29 — grounds for `--decide` honouring the person's turn and for `wip` read over the whole
   history. In configurator, session 339ea859, a question — is the module ready to rejoin salese2e —
