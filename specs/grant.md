@@ -198,7 +198,8 @@ bound a script on disk decides.
   SPEC-008 classes, save an `outside-task` line R8 lets the grant take; where the door is one the
   grant does not hold, a judged door meets its budget spent, or the same door over the same task in
   the same mode was taken in the run; where the turn was opened by the person's own message and no
-  door's entry point was invoked in it, allowed and not counted; and where the same answer comes a
+  door's entry point was invoked in it, allowed and not counted, the invocation that arms the grant
+  being that message; and where the same answer comes a
   fourth time running with nothing a check could see changed, which pauses continuation until the
   instant of the person's next message, recorded beside the binding by the plugin's
   `UserPromptSubmit` hook. A stop while the session holds background work in flight is allowed and
@@ -215,7 +216,7 @@ bound a script on disk decides.
   line the initiative's log ends on. It writes nothing. A `<skill> <slug>: wip <task>` commit after
   a task's last records is that task's stop: `--next` answers its stop line, never the delivery
   again. A step that is no entry point — the `run:` and `stop:` lines, the pathspec commit
-  `siegard <slug>: <step>`, the probe and the measure — is printed as its command ready to run;
+  `siegard <slug>: <step>`, the probe and the measure — is printed as its command ready to run, a `--log` command naming the `--target`;
   continuation hands it as its block reason verbatim, whatever `doors` holds, and it draws on no
   budget. The review is named the slug where `review/<slug>.md` and `run/<slug>` under the delivery
   root and `siegard-reconcile/<slug>.md` and `siegard-reconcile/<slug>.returns/` at the target's
@@ -370,6 +371,13 @@ bound a script on disk decides.
    `tests/test_continuation.py`.
 
 ## Readings
+
+- 2026-11-29 — grounds for the arming turn being the person's and for the step command naming the
+  target. In productcatalog, session 785f6cb3 armed a grant at 10:35:05 and went on by itself within
+  seconds: the person's message hooks run before the grant exists, so the turn it opened was
+  recorded as no message of theirs, and the first stop continued over the one live initiative. The
+  step it handed, `deliver.py --log` with no `--target`, failed at its first try in a project of two
+  targets. Reversal: a person arming a grant in order for the session to start work at once.
 
 - 2026-11-28 — grounds for the binding following the person's message. Since 6.0.0, four consumer
   sessions opened with `/clear`, and in the two that held a grant the session the grant was bound

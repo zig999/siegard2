@@ -18,9 +18,22 @@ import pytest
 
 import goal
 import grant as grant_script
-from test_grant import (BOUND, SESSION, SLUG, arm, armed, bound_session, commit,  # noqa: F401
+from test_grant import (BOUND, SESSION, SLUG, arm as armed_by_the_person, armed, bound_session, commit,  # noqa: F401
                         declare_no_standard, deliver, gate_dir, measure, one_task_plan, project,
                         record_of, review)
+
+
+def arm(project: dict, *flags: str, person_turn: bool = False, **more):
+    """The grant armed as `test_grant.arm` arms it, and the turn that armed it gone: a door's entry
+    point was invoked after it, which is what leaves the stop to continuation (SPEC-011 R16).
+    `person_turn=True` keeps the arming turn, the person's own message."""
+    done = armed_by_the_person(project, *flags, **more)
+    if done.returncode == 0 and not person_turn:
+        held = json.loads(armed(project).read_text(encoding="utf-8"))
+        held["person_turn"] = False
+        armed(project).write_text(json.dumps(held), encoding="utf-8")
+    return done
+
 
 REPO = Path(__file__).resolve().parent.parent
 HOOKS = REPO / "src/claude/hooks"
@@ -84,11 +97,23 @@ def ready(project: dict, *flags: str) -> None:
 # ------------------------------------------------------------------ the binding (R16)
 
 
-def test_the_grant_binds_at_arming_and_continues_the_bound_session_s_stop(project):
-    """«A grant binds to the session that armed it» (SPEC-011 R16): the first stop after arming
-    hands the step that opens the run's log, as its command."""
-    assert arm(project, "--doors", "plan-work,implement-task").returncode == 0
+def test_arming_opens_a_turn_of_the_person_s_and_its_stop_is_allowed(project):
+    """«where the turn was opened by the person's own message and no door's entry point was
+    invoked in it, allowed and not counted» (SPEC-011 R16): the invocation that arms the grant is
+    that message, so the stop that ends its turn starts nothing."""
+    assert arm(project, "--doors", "plan-work,implement-task", person_turn=True).returncode == 0
     assert record_of(project)["session_id"] == BOUND
+    assert record_of(project)["person_turn"] is True
+    assert answer(stop(project)) == {}
+    [line] = checks(project)
+    assert line["event"] == "allowed" and "invoked no door" in line["reason"]
+
+
+def test_the_step_after_the_arming_turn_opens_the_run_as_a_command(project):
+    """«A step that is no entry point … is printed as its command ready to run; continuation
+    hands it as its block reason verbatim» (SPEC-011 R17): once a door's entry point was invoked
+    in the turn, the stop is the continuation's."""
+    assert arm(project, "--doors", "plan-work,implement-task").returncode == 0
     held = answer(stop(project))
     assert held["decision"] == "block"
     assert "the run's next step, which is no door" in held["reason"]
@@ -96,6 +121,23 @@ def test_the_grant_binds_at_arming_and_continues_the_bound_session_s_stop(projec
     assert f"siegard {SLUG}: log" in held["reason"]
     [line] = checks(project)
     assert line["event"] == "step" and line["session_id"] == BOUND and line["mode"] == "enforce"
+
+
+def test_a_step_command_names_the_target_where_the_project_declares_two(project):
+    """«`bin/deliver.py --log <project-root> --slug <slug> --line <text>` … [--target <key>]»
+    (SPEC-011 R19): the command a step hands runs at its first try in a project of two targets."""
+    manifest = project["home"] / "siegard.json"
+    declared = json.loads(manifest.read_text(encoding="utf-8"))
+    (project["home"] / "second").mkdir()
+    declared["targets"]["second"] = "second"
+    manifest.write_text(json.dumps(declared), encoding="utf-8")
+    commit(project["home"], "a second target")
+    assert arm(project, "--doors", "plan-work,implement-task", "--target", "app").returncode == 0
+    reason = answer(stop(project))["reason"]
+    command = reason.split("step: ", 1)[1].split("\n", 1)[0].split("   why:")[0].strip()
+    assert "--target app" in command
+    done = subprocess.run(["bash", "-c", command], capture_output=True, text=True, cwd=project["home"])
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_a_later_arming_in_another_session_moves_the_binding(project):
@@ -140,6 +182,7 @@ def test_a_take_blocks_with_the_door_and_the_decided_line_written_first(project)
     assert "decision 1: take: " in reason and reason.rstrip().endswith(")")
     assert f"decided: /implement-task {TASK} — precondition unmet" in reason
     assert f"(grant sha256 {record_of(project)['mark']})" in reason
+    assert f"`--target {record_of(project)['target']}`" in reason
     [line] = checks(project)
     assert line["event"] == "continued" and line["door"] == "/implement-task"
     assert line["record_mode"] == "deliver" and line["initiative"] == SLUG

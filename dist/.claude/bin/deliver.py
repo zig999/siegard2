@@ -4232,12 +4232,14 @@ def added_since(fields: dict, path: Path, since: str | None) -> list[str]:
     return added
 
 
-def log_command(project: Path, slug: str, line: str, home: Path, path: Path) -> str:
+def log_command(project: Path, slug: str, line: str, home: Path, path: Path, target: str) -> str:
     """The command that writes one log line and commits the log alone, as the steps between route
-    skills commit: under `siegard <slug>: <step>`, one commit per step."""
+    skills commit: under `siegard <slug>: <step>`, one commit per step. It names the target, so a
+    project of several runs it at its first try."""
     at = shlex.quote(str(path))
     return (f"python3 -B {shlex.quote(str(BIN / 'deliver.py'))} --log {shlex.quote(str(project))} "
-            f"--slug {shlex.quote(slug)} --line {shlex.quote(line)} && git -C "
+            f"--slug {shlex.quote(slug)} --target {shlex.quote(target)} "
+            f"--line {shlex.quote(line)} && git -C "
             f"{shlex.quote(str(home))} add -- {at} && git -C {shlex.quote(str(home))} commit -q -m "
             f"{shlex.quote(f'siegard {slug}: log')} -- {at}")
 
@@ -4331,7 +4333,7 @@ def next_record(project: Path, slug: str, target: str | None = None, ask: str | 
     if since is not None and not unanswered and \
             not any(goal.RUN_LINE.match(goal.log_line(line)) for line in added):
         opened = f"run: {ask or 'over the initiative the grant reaches'}"
-        return step_record(slug, log_command(project, slug, opened, home, log),
+        return step_record(slug, log_command(project, slug, opened, home, log, target),
                            "a run opens its log with a `run:` line, committed alone")
     lines = log_lines(log)
     last = goal.log_line(lines[-1]) if lines else ""

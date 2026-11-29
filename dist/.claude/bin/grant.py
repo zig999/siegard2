@@ -332,7 +332,7 @@ def arm(project_root: Path, slug: str | None, target: str | None, doors: list[st
               "armed_at": armed_at,
               "mark": hashlib.sha256(f"{digest} {armed_at}".encode("utf-8")).hexdigest()[:16],
               "untouched": pending_at_arming(fields), "session_id": session or session_now(),
-              "blocks": 0, "last_answer": None, "paused": None, "person_turn": False,
+              "blocks": 0, "last_answer": None, "paused": None, "person_turn": True,
               "reach": {"ask": None, "initiative": None}}
     if held and held.get("session_id") and held["session_id"] == record["session_id"] \
             and isinstance(held.get("reach"), dict):
@@ -1175,7 +1175,8 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
         entry = str(door.get("entry") or "").lstrip("/")
         reason = ("The grant's continuation answers this stop with the run's next door. Write the "
                   "`decided:` line it prints in the initiative's orchestration log with "
-                  "`deliver.py --log`, commit the log alone under `siegard <slug>: log`, then "
+                  f"`deliver.py --log` with `--target {held.get('target')}`, commit the log alone under "
+                  "`siegard <slug>: log`, then "
                   + ("spawn `siegard:door-decider` as the judge line says" if kind == "judge" else
                      f"invoke the door through the Skill tool — skill `siegard:{entry}`, its "
                      f"arguments those of: {invocation or door.get('entry')}")

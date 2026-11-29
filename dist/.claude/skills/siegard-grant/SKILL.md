@@ -14,7 +14,7 @@ invocation, hands the script exactly what the person said, and reports what the 
 With a grant armed, the session the person last wrote in goes on by itself: at each stop, the
 plugin's `Stop` hook reads the next step the initiative takes and the grant decides it — «A grant
 binds to the session that armed it» (SPEC-011 R16). The person asks for the work in their own
-words; the grant says how far the session goes without asking.
+words, after arming — arming starts nothing; the grant says how far the session goes without asking.
 
 `${CLAUDE_PLUGIN_ROOT}` is set where this skill runs as an installed plugin. Where it is not, the
 plugin root is the directory that holds `schemas/` and `bin/` side by side.

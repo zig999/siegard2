@@ -219,7 +219,7 @@ def test_arming_records_the_words_verbatim_under_their_digest(project):
     assert words.read_text(encoding="utf-8") == WORDS
     assert held["words"]["sha256"] == hashlib.sha256(WORDS.encode()).hexdigest()[:16]
     assert held["session_id"] == BOUND and held["blocks"] == 0 and held["paused"] is None
-    assert held["last_answer"] is None and held["person_turn"] is False
+    assert held["last_answer"] is None and held["person_turn"] is True
     assert held["reach"] == {"ask": None, "initiative": None}
     assert f"bound session: {BOUND}" in result.stdout.splitlines()
 
