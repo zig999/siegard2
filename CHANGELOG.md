@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.1.1 — 2026-11-29
+
+The invocation that arms a grant is the person's message, so the stop that ends its turn starts nothing; the `--log` command a step hands, and the reason of a door, name the `--target`, so a project of two targets runs it at its first try (SPEC-011 R16, R17). (`dacd68e`)
+
 ## 6.1.0 — 2026-11-28
 
 A message the person types in a session the grant is not bound to moves the binding there, one `rebound` line in `grant-checks.jsonl` naming the one it left; a background task's notice moves nothing, so a grant survives `/clear` and a new terminal without arming again (SPEC-011 R16). (`3a08ea3`)
