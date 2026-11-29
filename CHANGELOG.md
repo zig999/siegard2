@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.1.0 — 2026-11-28
+
+A message the person types in a session the grant is not bound to moves the binding there, one `rebound` line in `grant-checks.jsonl` naming the one it left; a background task's notice moves nothing, so a grant survives `/clear` and a new terminal without arming again (SPEC-011 R16). (`3a08ea3`)
+
 ## 6.0.2 — 2026-11-28
 
 A judged choice at a stop that names no initiative, or one with no plan yet, draws on the project's budget instead of answering `stop`; `grant.py --arm` refuses a session working in another project than the root; re-arming in the bound session keeps the reach; an initiative a route named stays the reach until it closes, even with no plan (SPEC-011 R1, R5, R16, R18). (`a2fc4e3`)
