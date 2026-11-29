@@ -179,11 +179,10 @@ def problems_of(goal, log: Path, lines: list[str], delivery: Path,
             elif initiative is not None and granted.get("slug") not in (initiative, None):
                 found.append(f"{log}: `{line}` — a judged door, and the armed grant names "
                              f"{granted.get('slug')}, not {initiative}")
-            elif initiative is None and not any(door in (granted.get("doors") or [])
-                                                for door in ("analyse", "plan-work")):
-                found.append(f"{log}: `{line}` — a judged route in the delivery root's own log, "
-                             f"and the armed grant's doors hold neither /analyse nor /plan-work; "
-                             f"a judged route is taken only under a grant whose doors hold one")
+            elif initiative is None and not granted.get("doors"):
+                found.append(f"{log}: `{line}` — a judged door in the delivery root's own log, "
+                             f"and the armed grant holds no doors; a judged door is taken only "
+                             f"under a grant whose doors name one")
     return found
 
 

@@ -444,3 +444,31 @@ def test_a_background_task_s_notice_opens_no_turn_of_the_person_s(project):
     subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")], input=json.dumps(event),
                    capture_output=True, text=True)
     assert record_of(project)["person_turn"] is True
+
+
+def test_an_initiative_a_route_named_before_it_holds_a_plan_is_still_the_reach(project):
+    """«else over the initiative the bound session's newest route skill invocation or kept render
+    named» (SPEC-011 R18): an `/analyse` over a new slug names an initiative whose plan is next, so
+    it is reached while no `closure.md` closes it."""
+    declare_no_standard(project)
+    assert arm(project, "--doors", "plan-work,implement-task", slug=None).returncode == 0
+    held = record_of(project)
+    held["reach"] = {"ask": None, "initiative": "analysed-but-unplanned"}
+    (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
+                                                                     encoding="utf-8")
+    fields = goal.resolve(project["home"], None)
+    assert grant_script.reach_of(fields, record_of(project)) == "analysed-but-unplanned"
+
+
+def test_a_closed_initiative_a_route_named_is_never_the_reach(project):
+    declare_no_standard(project)
+    assert arm(project, "--doors", "plan-work,implement-task", slug=None).returncode == 0
+    work = project["home"] / "plans" / "finished-run"
+    work.mkdir(parents=True)
+    (work / "closure.md").write_text("closed\n", encoding="utf-8")
+    held = record_of(project)
+    held["reach"] = {"ask": None, "initiative": "finished-run"}
+    (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
+                                                                     encoding="utf-8")
+    fields = goal.resolve(project["home"], None)
+    assert grant_script.reach_of(fields, record_of(project)) != "finished-run"

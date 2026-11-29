@@ -526,3 +526,21 @@ def test_the_closing_stop_lists_the_findings_left_to_the_person(project):
     record = nxt_correct(project)
     if record["kind"] == "end":
         assert "findings left for the person" in record["stop"] and "src/orders/place.ts" in record["stop"]
+
+
+def test_an_initiative_with_no_plan_and_no_recorded_ask_is_a_stop_that_names_the_missing_ask(project):
+    """«A request whose recorded ask names a live initiative, or opens one under R14, is begun by
+    `--next`» (SPEC-011 R17): with no ask recorded, the scope is the person's own words and
+    nothing here composes it, so the answer is a stop that says what is missing."""
+    shutil.rmtree(project["home"] / "plans" / SLUG)
+    record = deliver_script.next_record(project["home"], SLUG, None, None, None, [], None)
+    assert record["kind"] == "stop" and "no recorded ask names its scope" in record["stop"]
+    assert "ask.py --record" in record["stop"]
+
+
+def test_an_initiative_with_no_plan_and_a_recorded_ask_is_the_plan_work_door(project):
+    shutil.rmtree(project["home"] / "plans" / SLUG)
+    record = deliver_script.next_record(project["home"], SLUG, None, "siegard/telemetry/ask-x.md",
+                                        None, [], None)
+    assert record["kind"] == "decision" and entry(record) == "/plan-work"
+    assert "siegard/telemetry/ask-x.md" in invocation(record)

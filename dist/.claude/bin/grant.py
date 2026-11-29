@@ -195,6 +195,24 @@ def session_now() -> str | None:
     return (os.environ.get(SESSION_VARIABLE) or "").strip() or None
 
 
+def elsewhere(home: Path) -> list[str]:
+    """The refusal where the arming runs in another project than the one named: a
+    grant binds to its arming session, and an arming from elsewhere binds a project it
+    never touches — «in another project than the root it names» (SPEC-011 R1). Where the harness names no session, or the directory is no
+    repository, nothing is refused."""
+    if not session_now():
+        return []
+    here = goal.command(["git", "-C", str(Path.cwd()), "rev-parse", "--show-toplevel"])
+    if here[0] != 0 or not here[1].strip():
+        return []
+    mine = Path(here[1].strip()).resolve()
+    if mine == home.resolve():
+        return []
+    return [f"this arming is working in {mine}, and the root named is {home}: a grant binds the "
+            f"session that armed it, so it is armed from a session working in that project — open "
+            f"one there, or name this session's own project"]
+
+
 def pending_at_arming(fields: dict) -> list[str]:
     """The paths `git status` lists pending as the grant arms, outside the telemetry root, which
     the measure commits whole: the completion state leaves them to the person."""
@@ -285,6 +303,7 @@ def arm(project_root: Path, slug: str | None, target: str | None, doors: list[st
                        "recorded as typed, and an invocation with none arms nothing")
     fields, said = fields_of(project_root, target)
     refused += live_initiative(fields, slug) if slug else []
+    refused += elsewhere(fields["home"])
     path = grant_path(fields["home"])
     if refused:
         return refused, None
@@ -315,6 +334,10 @@ def arm(project_root: Path, slug: str | None, target: str | None, doors: list[st
               "untouched": pending_at_arming(fields), "session_id": session or session_now(),
               "blocks": 0, "last_answer": None, "paused": None, "person_turn": False,
               "reach": {"ask": None, "initiative": None}}
+    if held and held.get("session_id") and held["session_id"] == record["session_id"] \
+            and isinstance(held.get("reach"), dict):
+        record["reach"] = {"ask": held["reach"].get("ask"),
+                           "initiative": held["reach"].get("initiative")}
     held_contract = json.loads((BIN.parent / "schemas" / "grant.json").read_text(encoding="utf-8"))
     broken = sorted(error.message for error in Draft202012Validator(held_contract).iter_errors(record))
     if broken:
@@ -369,6 +392,17 @@ def budget_left(fields: dict, held: dict, slug: str | None) -> int:
     path = fields["delivery_root"] / slug / "orchestration.md"
     taken = goal.judged_taken(fields, held["since"], path, mark_of(held)) if path.is_file() else 0
     return max(0, held["budget"] - taken)
+
+
+def project_stop(fields: dict, held: dict, slug: str | None) -> bool:
+    """Whether a judged door's stop is the project's and no initiative's: it names none, or the
+    initiative it names holds no plan yet and no closure, so no initiative's budget is one it can
+    draw on: «A stop that names no initiative, or an initiative that holds no plan nor closure yet, is the
+    project's» (SPEC-011 R5)."""
+    if slug is None:
+        return True
+    work = fields["work_root"] / slug
+    return not (work / "plan.json").is_file() and not (work / "closure.md").is_file()
 
 
 def routing_log(fields: dict) -> Path:
@@ -471,18 +505,20 @@ def decide_one(number: int, decision: dict, held: dict, fields: dict,
         return [f"{head} stop: no recommended door is in the grant's doors"]
     if (recommended.get("check") or {}).get("answer") != "accepts":
         return [f"{head} stop: the recommended door was not accepted by `door.py --check`"]
-    if not routing and (slug is None or slug not in covered(fields, held)):
-        return [f"{head} stop: "
-                + (f"{slug} is no initiative the grant covers" if slug else
-                   "the stop names no initiative, and a judged door draws on one initiative's "
-                   "budget; `--slug` names it")
-                + " — no budget is drawn on, none is spent"]
-    left = routing_budget_left(fields, held) if routing else budget_left(fields, held, slug)
+    project_level = not routing and project_stop(fields, held, slug)
+    if not routing and not project_level and (slug is None or slug not in covered(fields, held)):
+        return [f"{head} stop: {slug} is no initiative the grant covers — no budget is drawn on, "
+                f"none is spent"]
+    left = routing_budget_left(fields, held) if routing or project_level \
+        else budget_left(fields, held, slug)
     if left <= 0:
         return [f"{head} stop: the grant's budget of judged "
-                + ("routes is spent" if routing else f"doors for {slug} is spent")]
+                + ("routes and project stops is spent" if routing or project_level else
+                   f"doors for {slug} is spent")]
     lines = [f"{head} judge: spawn the door decider over these doors, budget left {left}; end the "
-             f"deciding fact of the `decided:` line with `(grant sha256 {mark_of(held)})`"]
+             f"deciding fact of the `decided:` line with `(grant sha256 {mark_of(held)})`"
+             + ("; write the line in the delivery root's own `orchestration.md`, the project's log"
+                if project_level else "")]
     for door in remaining:
         entry = door.get("entry") or "no entry point"
         what = door.get("what_it_does") or door.get("door") or ""
@@ -955,7 +991,7 @@ def reach_of(fields: dict, held: dict) -> str | None:
         if len(matched) > 1:
             return None
     rendered = reach.get("initiative")
-    if rendered in live:
+    if rendered in live or (rendered and not (fields["work_root"] / rendered / "closure.md").is_file()):
         return rendered
     return live[0] if len(live) == 1 else None
 

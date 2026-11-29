@@ -356,15 +356,22 @@ def test_a_judged_route_in_the_root_log_with_no_grant_is_refused(home):
     assert "no grant is armed" in refused(hook(home, f"git add {ROOT_LOG} && git commit -m x"))
 
 
-@pytest.mark.parametrize("doors", [[], ["implement-task", "review-change", "reconcile"]])
-def test_a_judged_route_in_the_root_log_under_a_grant_routing_nothing_is_refused(home, doors):
-    """«a grant whose `doors` holds neither `analyse` nor `plan-work` answers every decision
-    `stop: the grant routes no request`» (SPEC-011 R14): its commit check refuses the line."""
-    grant(home, None, doors=doors, commits=True)
+def test_a_judged_door_in_the_root_log_under_a_grant_with_no_doors_is_refused(home):
+    """A judged line in the delivery root's own log is the project's budget's: a grant holding no
+    doors takes none, so its commit check refuses the line."""
+    grant(home, None, doors=[], commits=True)
     append(home, JUDGED_ROUTE, ROOT_LOG)
     reason = refused(hook(home, f"git add {ROOT_LOG} && git commit -m x"))
-    assert "a judged route in the delivery root's own log" in reason
-    assert "hold neither /analyse nor /plan-work" in reason
+    assert "a judged door in the delivery root's own log" in reason
+    assert "holds no doors" in reason
+
+
+def test_a_judged_door_in_the_root_log_under_a_grant_whose_doors_route_nothing_goes_ahead(home):
+    """«A stop that names no initiative the grant covers draws on the project's budget» (SPEC-011
+    R5): a `/reconcile` chosen there is written in the root log whatever the doors are."""
+    grant(home, None, doors=["implement-task", "review-change", "reconcile"])
+    append(home, JUDGED_ROUTE, ROOT_LOG)
+    allowed(hook(home, f"git add {ROOT_LOG} && git commit -m x"))
 
 
 @pytest.mark.parametrize("doors", [["analyse"], ["plan-work"], ["analyse", "plan-work"]])

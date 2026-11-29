@@ -75,7 +75,7 @@ bound a script on disk decides.
   to the model, whose arguments are the person's words. `bin/grant.py --arm` records the words — the
   invocation as typed, with no sentence needed beside its flags — verbatim under their digest,
   and, where the project holds an armed grant that still stands, ends it and arms the new one (R3);
-  it refuses to arm where the invocation names nothing, where a slug the person names is no live initiative, or where no clause is named.
+  it refuses to arm where the invocation names nothing, where a slug the person names is no live initiative, or where no clause is named, or where the session runs in another project than the root it names (a session with no id is never refused).
   No other component runs it. The person ends it with `/siegard-grant --clear`, which runs
   `bin/grant.py --disarm`, and the project then behaves as it did before the grant: every door is
   the person's again; where none is armed it says so and refuses nothing.
@@ -136,7 +136,7 @@ bound a script on disk decides.
   and the grant's mark among its deciding facts. The budget left is the grant's budget less the
   judged `decided:` lines carrying its mark that the stopped initiative's log holds on disk beyond
   what it held when the grant armed, each covered
-  initiative counted apart, and a judged choice met with it spent is `stop`. A stop that names no initiative the grant covers draws on no budget, and its `stop` says that it names none, never that a budget is spent. «Each door taken is one line of the
+  initiative counted apart, and a judged choice met with it spent is `stop`. A stop that names no initiative, or an initiative that holds no plan nor closure yet, is the project's: a judged choice there draws on the same budget routes draw on, counted in the delivery root's own `orchestration.md`, and the decider's line is written there. A stop that names an initiative the grant does not cover draws on no budget, and its `stop` says so, never that a budget is spent. «Each door taken is one line of the
   run's orchestration log, `decided: <door> — <criterion> — <deciding fact>`, and a door R3
   reserves is never taken.» (SPEC-006 R7)
 - **R6** — The plugin's `PreToolUse` commit check reads an armed grant for a judged `decided:`
@@ -191,7 +191,7 @@ bound a script on disk decides.
 
 - **R16** — A grant binds to the session that armed it: `grant.py --arm` records the session id
   the harness sets in the command's environment, `CLAUDE_CODE_SESSION_ID`, and arming again in
-  another session moves the binding, its ended-log line naming the session it left. Only the bound session's stops are
+  another session moves the binding, its ended-log line naming the session it left, and arming again in the bound session keeps the reach R18 holds. Only the bound session's stops are
   answered by continuation; a stop of another session is answered as without a grant, and its
   start carries one line naming the bound session. A stop is allowed where `--next` answers the
   scope's end with nothing left to take; where the initiative's log ends on a stop line R4 of
@@ -228,7 +228,7 @@ bound a script on disk decides.
 - **R18** — A grant that names no initiative continues only over the one live initiative whose
   slug, or an `epic/` or `task/` reach of it, appears as a whole token in the newest ask the bound
   session recorded; else over the initiative the bound session's newest route skill invocation or
-  kept render named; else over the one live initiative where the project holds exactly one; with
+  kept render named, while it holds no `closure.md` even where it holds no plan yet, which `--next` answers with a `/plan-work` door over the recorded ask, or a stop naming the missing ask; else over the one live initiative where the project holds exactly one; with
   none of these, or with two matched, the stop is allowed and its line names `/siegard-grant
   --slug`. The plugin's `PostToolUse` hook keeps, for the bound session only, the path `ask.py
   --record` printed and the initiative the newest route skill invocation or render named, under
@@ -370,6 +370,13 @@ bound a script on disk decides.
    `tests/test_continuation.py`.
 
 ## Readings
+
+- 2026-11-28 — grounds for the 6.0.2 reach and project-budget statements, read in the first two
+  6.0.0 sessions (configurator, productorder). A grant armed from a session working in another
+  project carried that project's root; a stop that named no initiative answered `stop` because no
+  initiative budget existed to draw on; an initiative a route named before its plan existed was
+  dropped from the reach, and re-arming zeroed the reach. Reversal: judged project-level doors read
+  as reverted more often than initiative-level ones.
 
 - 2026-11-23 — grounds for R3 holding a grant across versions, decided by the person. A version
   change ended every grant: in the 48 hours to 2026-11-23 12:30, five releases shipped, and the

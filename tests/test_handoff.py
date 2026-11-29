@@ -1102,7 +1102,7 @@ def test_with_nothing_live_the_state_is_the_fixed_words_in_the_record_s_language
 def arm_grant(home: Path) -> None:
     done = subprocess.run([sys.executable, "-B", str(REPO / "src/claude/bin/grant.py"), "--arm",
                            str(home), "--budget", "2", "--words-file", "-"],
-                          input="siga a recomendação", capture_output=True, text=True)
+                          input="siga a recomendação", capture_output=True, text=True, cwd=home)
     assert done.returncode == 0, done.stdout + done.stderr
 
 
@@ -1251,7 +1251,7 @@ def arm(home: Path, slug: str | None = SLUG, target: str = "app") -> dict:
     done = subprocess.run([sys.executable, "-B", str(REPO / "src/claude/bin/grant.py"), "--arm",
                            str(home), *(["--slug", slug] if slug else []), "--target", target,
                            "--words-file", "-"],
-                          input="siga a recomendação", capture_output=True, text=True)
+                          input="siga a recomendação", capture_output=True, text=True, cwd=home)
     assert done.returncode == 0, done.stdout + done.stderr
     import grant
     import jsonschema

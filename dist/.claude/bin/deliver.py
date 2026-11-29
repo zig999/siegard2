@@ -4345,9 +4345,14 @@ def next_record(project: Path, slug: str, target: str | None = None, ask: str | 
         return {"kind": "stop", "slug": slug, "mode": "stop", "stop": last,
                 "state_from": {"script": "deliver.py --next", "slug": slug}}
     if not (work / "plan.json").is_file():
-        scope = ask or "<the recorded ask>"
+        if not ask:
+            return {"kind": "stop", "slug": slug, "mode": "stop",
+                    "stop": f"stop: unclassified — {slug} holds no plan, and no recorded ask names "
+                            f"its scope: the scope is the person's own words, recorded whole with "
+                            f"`ask.py --record` before `/plan-work` plans over them",
+                    "state_from": {"script": "deliver.py --next", "slug": slug}}
         door = door_of("plan-work", project, {"target": target, "slug": slug},
-                       f"/siegard:plan-work {project} target {target} slug {slug} — {scope}",
+                       f"/siegard:plan-work {project} target {target} slug {slug} — {ask}",
                        "plan the initiative from the recorded ask")
         return decision_record(slug, door, "deliver")
     closed = (work / "closure.md").is_file()

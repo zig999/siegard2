@@ -141,8 +141,9 @@ def grant(*args: str, stdin: str | None = None,
     env = {key: value for key, value in os.environ.items() if key != SESSION}
     if session is not None:
         env[SESSION] = session
+    root = Path(args[1]) if len(args) > 1 and Path(args[1]).is_dir() else None
     return subprocess.run([sys.executable, "-B", str(BIN / "grant.py"), *args],
-                          input=stdin, capture_output=True, text=True, env=env)
+                          input=stdin, capture_output=True, text=True, env=env, cwd=root)
 
 
 def next_free_second(home: Path) -> None:
@@ -1129,8 +1130,7 @@ def test_the_budget_of_a_project_grant_counts_each_initiative_apart(project, tmp
     """«The budget left is the grant's budget less the judged `decided:` lines the stopped
     initiative's log gained since the grant armed, each covered initiative counted apart»
     (SPEC-011 R5): a door taken in one initiative leaves another's budget whole, and a stop no
-    `--slug` names draws on none. «A stop that names no initiative the grant covers draws on no
-    budget, and its `stop` says that it names none, never that a budget is spent.» (SPEC-011 R5)"""
+    `--slug` names draws on the project's budget, the one routes draw on (SPEC-011 R5)."""
     other = "other-run"
     shutil.copytree(project["home"] / "plans" / SLUG, project["home"] / "plans" / other)
     commit(project["home"], "a second live initiative", "plans")
@@ -1146,12 +1146,11 @@ def test_the_budget_of_a_project_grant_counts_each_initiative_apart(project, tmp
         project, decision, tmp_path, SLUG).stdout
     assert "budget left 1" in decide(project, decision, tmp_path, other).stdout
     unnamed = decide(project, decision, tmp_path).stdout
-    assert ("stop: the stop names no initiative, and a judged door draws on one initiative's "
-            "budget; `--slug` names it — no budget is drawn on, none is spent") in unnamed
-    assert "is spent" not in unnamed.replace("none is spent", "")
+    assert "decision 1: judge:" in unnamed and "budget left 1" in unnamed, unnamed
+    assert "write the line in the delivery root's own `orchestration.md`" in unnamed
     stray = decide(project, decision, tmp_path, "no-such-initiative").stdout
-    assert "stop: no-such-initiative is no initiative the grant covers" in stray
-    assert "is spent" not in stray.replace("none is spent", "")
+    assert "decision 1: judge:" in stray and "budget left 1" in stray, \
+        "an initiative holding no plan and no closure is the project's stop, not a covered one"
 
 def test_the_skill_states_the_defaults_the_script_applies_and_clears_through_the_script():
     text = " ".join((REPO / "src/claude/skills/siegard-grant/SKILL.md").read_text(
@@ -1673,7 +1672,7 @@ def test_a_judged_route_draws_on_the_routing_budget_and_stops_once_it_is_spent(p
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(judged_route_line(record_of(project)["mark"]), encoding="utf-8")
     spent = decide(project, record, tmp_path).stdout
-    assert "decision 1: stop: the grant's budget of judged routes is spent" in spent
+    assert "decision 1: stop: the grant's budget of judged routes and project stops is spent" in spent
 
 
 def test_a_line_of_another_grant_draws_nothing_on_the_routing_budget(project, tmp_path):
@@ -1819,3 +1818,84 @@ def test_a_project_grant_judges_a_stop_within_its_record_s_initiative_budget(pro
     decision = with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts"))
     out = decide(project, progress_record(project, decision, SLUG), tmp_path).stdout
     assert "decision 1: judge: spawn the door decider over these doors, budget left 1" in out, out
+
+
+def test_a_grant_is_not_armed_from_a_session_working_in_another_project(project, tmp_path):
+    """«`grant.py --arm` refuses where the session's own project is another than the root named»
+    (SPEC-011 R1): the harness names a session, and its directory is another repository."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    git(elsewhere, "init", "-q")
+    env = {key: value for key, value in os.environ.items() if key != SESSION}
+    env[SESSION] = BOUND
+    done = subprocess.run([sys.executable, "-B", str(BIN / "grant.py"), "--arm",
+                           str(project["home"]), "--doors", "plan-work", "--words-file", "-"],
+                          input=WORDS, capture_output=True, text=True, env=env, cwd=elsewhere)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "this arming is working in" in done.stdout and "arm" in done.stdout
+    assert not armed(project).exists()
+
+
+def test_a_grant_is_armed_from_a_subdirectory_of_its_own_project(project):
+    sub = project["home"] / "target"
+    sub.mkdir(exist_ok=True)
+    env = {key: value for key, value in os.environ.items() if key != SESSION}
+    env[SESSION] = BOUND
+    next_free_second(project["home"])
+    done = subprocess.run([sys.executable, "-B", str(BIN / "grant.py"), "--arm",
+                           str(project["home"]), "--doors", "plan-work", "--words-file", "-"],
+                          input=WORDS, capture_output=True, text=True, env=env, cwd=sub)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_session_naming_no_session_to_the_script_is_never_refused_for_its_directory(project, tmp_path):
+    """Where the harness names no session, there is none to bind to a wrong project."""
+    env = {key: value for key, value in os.environ.items() if key != SESSION}
+    done = subprocess.run([sys.executable, "-B", str(BIN / "grant.py"), "--arm",
+                           str(project["home"]), "--doors", "plan-work", "--words-file", "-"],
+                          input=WORDS, capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_re_arming_in_the_same_session_keeps_the_reach(project):
+    """A new arming by the session the grant is bound to keeps what the session reached — the ask
+    it recorded and the initiative a route named — so replacing a grant never forgets the work."""
+    assert arm(project, "--doors", "plan-work", slug=None).returncode == 0
+    held = record_of(project)
+    held["reach"] = {"ask": "siegard/telemetry/ask-x.md", "initiative": "some-run"}
+    armed(project).write_text(json.dumps(held), encoding="utf-8")
+    assert arm(project, "--doors", "plan-work", "--budget", "2", slug=None).returncode == 0
+    assert record_of(project)["reach"] == held["reach"]
+
+
+def test_re_arming_from_another_session_forgets_the_reach(project):
+    assert arm(project, "--doors", "plan-work", slug=None).returncode == 0
+    held = record_of(project)
+    held["reach"] = {"ask": "siegard/telemetry/ask-x.md", "initiative": "some-run"}
+    armed(project).write_text(json.dumps(held), encoding="utf-8")
+    assert arm(project, "--doors", "plan-work", slug=None, session="another-session").returncode == 0
+    assert record_of(project)["reach"] == {"ask": None, "initiative": None}
+
+
+def test_a_judged_door_at_a_stop_naming_no_initiative_draws_on_the_project_budget(project, tmp_path):
+    """«A stop that names no initiative the grant covers draws on the project's budget, the one
+    routes draw on» (SPEC-011 R5): the line is written in the delivery root's own log, and a line
+    there spends it."""
+    shutil.copytree(project["home"] / "plans" / SLUG, project["home"] / "plans" / "other-run")
+    commit(project["home"], "a second live initiative", "plans")
+    assert arm(project, "--doors", "plan-work,reconcile", "--budget", "1", slug=None).returncode == 0
+    decision = handoff(with_recommended("/reconcile", "accepts", door("b", "/plan-work", "accepts")))
+    out = decide(project, decision, tmp_path).stdout
+    assert "decision 1: judge:" in out and "budget left 1" in out
+    assert "the delivery root's own `orchestration.md`" in out
+    root_log = project["home"] / "deliveries" / "orchestration.md"
+    root_log.parent.mkdir(parents=True, exist_ok=True)
+    root_log.write_text(judged_route_line(record_of(project)["mark"]), encoding="utf-8")
+    assert "project stops is spent" in decide(project, decision, tmp_path).stdout
+
+
+def test_a_judged_door_over_an_initiative_with_no_plan_yet_is_the_project_s_too(project, tmp_path):
+    assert arm(project, "--doors", "plan-work,reconcile", "--budget", "1", slug=None).returncode == 0
+    decision = handoff(with_recommended("/reconcile", "accepts", door("b", "/plan-work", "accepts")))
+    out = decide(project, decision, tmp_path, "analysed-but-unplanned").stdout
+    assert "decision 1: judge:" in out and "budget left 1" in out

@@ -80,7 +80,7 @@ WORDS
 The record it writes is held to the contract `${CLAUDE_PLUGIN_ROOT}/schemas/grant.json` before it is
 written. Arming while a grant stands ends that grant as `replaced` and arms the new one, bound to
 this session; the person needs no `--clear` first. The script refuses an invocation that names
-nothing, a slug that is not a live initiative, an entry point outside the list, a budget without
+nothing, an arming from a session working in another project than the root, a slug that is not a live initiative, an entry point outside the list, a budget without
 doors, an arming with no clause, a criterion alone, a criterion on more than one line, and
 `--correct` without `plan-work`, `implement-task` and `review-change` among the doors; it prints
 every reason. On success it prints what it recorded — what the grant covers, the doors, the
