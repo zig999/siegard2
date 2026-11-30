@@ -960,8 +960,10 @@ def stop_answer(siegard_dir: Path, session: str, environment: dict) -> dict | No
 
 TOKEN = re.compile(r"[\w./-]+")
 ASKED = re.compile(r"ask\.py\b.*--record")
-RENDERED_SLUG = re.compile(r"--slug[ \t]+([\w.-]+)")
-SKILL_SLUG = re.compile(r"(?:--slug|\bslug)[ \t]+([\w.-]+)")
+SLUG_TOKEN = r"[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-]|\.\w)"
+RENDERED_SLUG = re.compile(rf"--slug[ \t]+({SLUG_TOKEN})")
+SKILL_SLUG = re.compile(rf"(?:--slug|\bslug)[ \t]+({SLUG_TOKEN})")
+SLUG_HEAD = re.compile(SLUG_TOKEN)
 
 
 def reach_of(fields: dict, held: dict) -> str | None:
@@ -994,7 +996,8 @@ def reach_of(fields: dict, held: dict) -> str | None:
             return matched[0]
         if len(matched) > 1:
             return None
-    rendered = reach.get("initiative")
+    rendered = SLUG_HEAD.match(reach.get("initiative") or "")
+    rendered = rendered.group(0) if rendered else None
     if rendered in live or (rendered and not (fields["work_root"] / rendered / "closure.md").is_file()):
         return rendered
     return live[0] if len(live) == 1 else None

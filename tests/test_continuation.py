@@ -505,6 +505,41 @@ def test_a_reconcile_slug_is_never_the_reach(project):
     assert record_of(project)["reach"]["initiative"] is None
 
 
+def test_a_slug_a_sentence_ends_on_is_named_without_the_period(project):
+    """«over the initiative the bound session's newest route skill invocation or kept render
+    named» (SPEC-011 R18): a slug is `[a-z0-9]` words joined by hyphens, so the period, comma or
+    parenthesis that ends the sentence naming it is no part of it, and a token that is no slug
+    names none."""
+    ready(project, "--doors", "plan-work,implement-task")
+    for command, slug in (("handoff.py --render --slug some-slug. --target backend", "some-slug"),
+                          ("handoff.py --render --slug some-slug, --target backend", "some-slug"),
+                          ("handoff.py --render --slug some_slug --target backend", None),
+                          ("handoff.py --render --slug some.slug --target backend", None)):
+        held = record_of(project)
+        held["reach"] = {"ask": None, "initiative": None}
+        (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
+                                                                         encoding="utf-8")
+        grant_script.note_tool(gate_dir(project), BOUND, "Bash", {"command": command}, "")
+        assert record_of(project)["reach"]["initiative"] == slug, command
+    grant_script.note_tool(gate_dir(project), BOUND, "Skill",
+                           {"skill": "siegard:plan-work", "args": "go over slug other-slug."}, "")
+    assert record_of(project)["reach"]["initiative"] == "other-slug"
+
+
+def test_a_reach_stored_with_a_period_is_read_without_it(project):
+    """A reach recorded with the period a sentence ended on is the initiative it names, and an
+    initiative the project does not hold yet stays reachable where no `closure.md` closes it
+    (SPEC-011 R18)."""
+    declare_no_standard(project)
+    assert arm(project, "--doors", "plan-work,implement-task", slug=None).returncode == 0
+    held = record_of(project)
+    held["reach"] = {"ask": None, "initiative": "analysed-but-unplanned."}
+    (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
+                                                                     encoding="utf-8")
+    fields = goal.resolve(project["home"], None)
+    assert grant_script.reach_of(fields, record_of(project)) == "analysed-but-unplanned"
+
+
 def test_a_background_task_s_notice_opens_no_turn_of_the_person_s(project):
     """A notice the harness writes in the person's role is no message of the person's: it neither
     ends a pause nor opens a turn continuation leaves alone (SPEC-011 R16)."""

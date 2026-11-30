@@ -231,7 +231,8 @@ bound a script on disk decides.
 - **R18** — A grant that names no initiative continues only over the one live initiative whose
   slug, or an `epic/` or `task/` reach of it, appears as a whole token in the newest ask the bound
   session recorded; else over the initiative the bound session's newest route skill invocation or
-  kept render named, while it holds no `closure.md` even where it holds no plan yet, which `--next` answers with a `/plan-work` door over the recorded ask, or a stop naming the missing ask; else over the one live initiative where the project holds exactly one; with
+  kept render named, read as a slug of `[a-z0-9]` words joined by hyphens and never the punctuation
+  that ends the sentence naming it, while it holds no `closure.md` even where it holds no plan yet, which `--next` answers with a `/plan-work` door over the recorded ask, or a stop naming the missing ask; else over the one live initiative where the project holds exactly one; with
   none of these, or with two matched, the stop is allowed and its line names `/siegard-grant
   --slug`. The plugin's `PostToolUse` hook keeps, for the bound session only, the path `ask.py
   --record` printed and the initiative the newest route skill invocation or render named, under
@@ -776,3 +777,15 @@ bound a script on disk decides.
   whether the correction is right. Reversal: a corrective increment taken under this clause that
   the person reverts more often than they keep, or findings left to the person that they correct by
   hand in the same run, read from a consumer's history.
+
+- 2026-11-30 (6.1.4) — grounds for a slug read as `[a-z0-9]` words joined by hyphens in the reach of
+  R18. In productcatalog, session 70800a55, the grant held `reach.initiative` as
+  `adotar-padrao-configuracao.` and the same step, `deliver.py --log … --slug
+  adotar-padrao-configuracao. …`, was answered three times and then paused, at 23:00 and again at
+  23:19; productorder's grant held `corretivos-do-reconcile-2.`, and a render at 17:09 had named
+  `compose-kit-issuer-import-exception.`. The patterns read `[\w.-]+`, so the period that ended the
+  sentence naming the slug became part of it. A reach stored that way is read without the period.
+  An initiative the project does not hold yet stays reachable, as R18 reads, so the reach is not
+  refused for want of a work root. Reversal: a slug a route legitimately names that is not
+  `[a-z0-9]` words joined by hyphens, read from a consumer's log, which `plan.py` and `deliver.py`
+  would already refuse.
