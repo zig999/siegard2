@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.1.4 — 2026-11-30
+
+A slug in the grant's reach is read as `[a-z0-9]` words joined by hyphens, without the period or comma that ends the sentence naming it, and a reach stored with one is read without it, so the continuation's step names the initiative that exists (SPEC-011 R18). (`29db378`)
+
 ## 6.1.3 — 2026-11-29
 
 The same door over the same task in the same mode is taken once in a run, the run opening at the initiative's newest `run:` line and not at the grant's arming, so a door taken in an earlier run is taken again in a later one (SPEC-011 R10, R16). (`7ccf1af`)
