@@ -10,7 +10,8 @@ The harness runs this on `Stop`, as `hooks/hooks.json` declares.
   blocks with the door or the command the next step is — the next step `bin/deliver.py --next`
   answers, decided by the grant — or allows the stop where nothing is left to take, the stop is
   classed, the grant does not hold the door, the turn was opened by the person's message and
-  invoked no door, or the same answer came a fourth time running, which pauses continuation.
+  invoked no door, or the same answer came a fourth time running, which pauses continuation. Where
+  the project holds no live initiative it blocks until a `met:` line records the words met.
 - **Obligations.** Outside the bound session, a stop that left a grant's answer uncarried is
   blocked once, the next stop allowed whatever it holds.
 - **The handoff check.** A stop continuation does not answer with a door is held to what

@@ -79,6 +79,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -967,11 +968,11 @@ SLUG_HEAD = re.compile(SLUG_TOKEN)
 
 
 def reach_of(fields: dict, held: dict) -> str | None:
-    """The one initiative a grant naming none continues over: the one whose slug, or an `epic/`
-    or `task/` reach of it, appears as a whole token in the newest ask the bound session recorded;
-    else the one the newest route skill invocation or render named; «else over the one live
-    initiative where the project holds exactly one» (SPEC-011 R18); with none, or two matched,
-    None."""
+    """The initiative a grant naming none continues over: the one whose slug, or an `epic/` or
+    `task/` reach of it, appears as a whole token in the newest ask the bound session recorded;
+    else the one the newest route skill invocation or render named; else the one live initiative
+    where the project holds exactly one, and «where the project holds several and none of these
+    names one, the first in slug order» (SPEC-011 R18); None where the project holds none."""
     if held.get("slug"):
         return held["slug"]
     live = covered(fields, held)
@@ -992,15 +993,13 @@ def reach_of(fields: dict, held: dict) -> str | None:
             reached = [t for t in tokens if t.startswith(("epic/", "task/")) and f'"{t}"' in plan_text]
             if slug in tokens or reached:
                 matched.append(slug)
-        if len(matched) == 1:
+        if matched:
             return matched[0]
-        if len(matched) > 1:
-            return None
     rendered = SLUG_HEAD.match(reach.get("initiative") or "")
     rendered = rendered.group(0) if rendered else None
     if rendered in live or (rendered and not (fields["work_root"] / rendered / "closure.md").is_file()):
         return rendered
-    return live[0] if len(live) == 1 else None
+    return live[0] if live else None
 
 
 def bound_record(siegard_dir: Path, session: str) -> tuple[dict | None, Path]:
@@ -1109,12 +1108,83 @@ def taken_in_run(fields: dict, held: dict, initiative: str, label: str) -> bool:
     return False
 
 
+MET_LINE = re.compile(r"^(?:- )?met: (\S+) — (.+)$")
+
+
+def met_token(held: dict) -> str:
+    """What a `met:` line names: the file name of the newest recorded ask without its extension, or
+    the grant's mark where none was recorded: «The `<token>` is the file name of the newest recorded
+    ask without its extension, or the grant's mark where none was recorded» (SPEC-011 R18)."""
+    asked = (held.get("reach") or {}).get("ask")
+    return Path(asked).stem if asked else mark_of(held)
+
+
+def words_met(fields: dict, held: dict) -> bool:
+    """Whether the delivery root's own log holds, on disk, a `met:` line naming the token: «A stop
+    is allowed where that log holds, on disk, a `met:` line naming the token, and a `met:` line
+    naming another token allows nothing» (SPEC-011 R18)."""
+    path = routing_log(fields)
+    if not path.is_file():
+        return False
+    token = met_token(held)
+    for line in path.read_text(encoding="utf-8").splitlines():
+        found = MET_LINE.match(line.strip())
+        if found and found.group(1) == token:
+            return True
+    return False
+
+
+def project_continuation(siegard_dir: Path, session: str, held: dict, path: Path, fields: dict,
+                         mode: str) -> dict | None:
+    """The answer to a stop of a grant naming no initiative over a project holding no live one:
+    «the stop is not allowed for want of one: the continuation blocks it, its reason naming the
+    recorded ask and the command that records the words met» (SPEC-011 R18). Allowed once the
+    words are met; paused as any answer is when the same one comes a fourth time running."""
+    token = met_token(held)
+    if words_met(fields, held):
+        held.update({"blocks": 0, "last_answer": None})
+        goal.write_armed(path, held)
+        gate_log(siegard_dir, session, "allowed", mode, reason="the recorded words are met",
+                 token=token)
+        return {"systemMessage": f"Siegard: the project holds no live initiative and the "
+                                 f"recorded words are met ({token})."}
+    asked = (held.get("reach") or {}).get("ask")
+    record = shlex.quote(f"met: {token} — <what the words asked and where it stands>")
+    root = shlex.quote(str(held["project_root"]))
+    reason = ("The grant continues over the project, which holds no live initiative. "
+              + (f"Read the person's recorded words, `{asked}`, " if asked else
+                 "Read the person's recorded words with `bin/ask.py --read`, ")
+              + "and, if they still ask for work, open the route they need under the grant's doors "
+                f"({', '.join(held.get('doors') or []) or 'none'}), routed by "
+                "`bin/handoff.py --prepare --route` over the recorded ask, and go on. If those "
+                "words are met, record it, then stop: "
+                f"`python3 -B {shlex.quote(str(BIN / 'deliver.py'))} --log {root} --line {record}`. "
+                "Open no initiative the recorded words do not reach.")
+    digest = hashlib.sha256(json.dumps(["project", token]).encode("utf-8")).hexdigest()[:16]
+    blocks = int(held.get("blocks") or 0)
+    if digest == held.get("last_answer") and blocks >= goal.PAUSE_AFTER:
+        held.update({"paused": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+        goal.write_armed(path, held)
+        gate_log(siegard_dir, session, "paused", mode, digest=digest, token=token)
+        return {"systemMessage": f"Siegard: continuation paused — the same answer came "
+                                 f"{blocks + 1} times running with nothing a check could see "
+                                 f"changed; your next message ends the pause."}
+    held.update({"blocks": blocks + 1 if digest == held.get("last_answer") else 1,
+                 "last_answer": digest})
+    goal.write_armed(path, held)
+    gate_log(siegard_dir, session, "continued", mode, digest=digest, token=token, project=True)
+    if mode == GATE_MEASURE:
+        return None
+    return {"decision": "block", "reason": reason}
+
+
 def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | None:
     """What a stop of the bound session is answered with: a block naming the door or the command
     the next step is, or None — the stop allowed — where nothing is left to take, the stop is
     classed, the grant does not hold the door, the door was taken over the same task in the same
     mode in the run, or the same answer comes a fourth time running with nothing a check could see
-    changed, which pauses continuation. An allowed stop that says something to the person returns
+    changed, which pauses continuation; where the project holds no live initiative, the stop is
+    blocked until the recorded words are met. An allowed stop that says something to the person returns
     `{"systemMessage": ...}`."""
     held, path = bound_record(siegard_dir, session)
     if held is None:
@@ -1134,10 +1204,7 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
         fields = goal.resolve(project_root, held["target"])
         initiative = reach_of(fields, held)
         if initiative is None:
-            gate_log(siegard_dir, session, "allowed", mode, reason="no initiative reached")
-            return {"systemMessage": "Siegard: the grant names no initiative, and the bound "
-                                     "session's newest ask and render reach none, or two; "
-                                     "`/siegard-grant --slug <slug>` names one."}
+            return project_continuation(siegard_dir, session, held, path, fields, mode)
         state = turn.read(siegard_dir, session)
         import deliver
         record = kept_render(siegard_dir, state.get("route_at"))

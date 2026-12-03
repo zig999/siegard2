@@ -221,9 +221,11 @@ Usage:  deliver.py <delivery-root> <work-root> <target-source-root> [<specificat
                                                         `run:` line is read. Of several
                                                         deliverable tasks it names the first in
                                                         the plan's id order
-        deliver.py --log <project-root> --slug <slug> --line <text> [--target <key>]
+        deliver.py --log <project-root> [--slug <slug>] --line <text> [--target <key>]
                                                         append one line to the initiative's
-                                                        orchestration.md; refuse a door line the
+                                                        orchestration.md, or, without --slug, a
+                                                        `met: <token> — <fact>` line to the
+                                                        project's own, which takes no other; refuse a door line the
                                                         commit check would refuse and a stop line
                                                         whose class is none of blocking, silence,
                                                         rebind, producers, gave-up,
@@ -4553,13 +4555,22 @@ def wip_after(fields: dict, slug: str, task: str, delivery: Path, window: str | 
     return None
 
 
-def write_log_line(project: Path, slug: str, line: str, target: str | None = None) -> tuple[int, str]:
+MET_LINE = re.compile(r"^met: (\S+) — (.+)$")
+
+
+def write_log_line(project: Path, slug: str | None, line: str,
+                   target: str | None = None) -> tuple[int, str]:
     """Append one line to the initiative's log: «and refuses a line whose form the commit check
     would refuse, and a `stop:` line whose class is not one of the classes SPEC-008 R21 holds»
-    (SPEC-011 R19)."""
+    (SPEC-011 R19). Without a slug it appends a `met:` line to the delivery root's own log:
+    «`bin/deliver.py --log <project-root> --line "met: <token> — <fact>"`, which writes to the
+    delivery root's own `orchestration.md` and takes no `--slug`» (SPEC-011 R18)."""
     import goal
     text = " ".join(line.split())
     read = goal.log_line(text)
+    if (slug is None) != bool(MET_LINE.match(read)):
+        return 1, ("refused: a `met: <token> — <fact>` line goes to the project's own log and takes "
+                   "no --slug; every other line goes to an initiative's log and takes one")
     if read.startswith(goal.DOOR_VERBS) and not goal.DOOR_LINE.match(read):
         return 1, (f"refused: {text} opens like a door line and is not one — "
                    f"`<verb>: <door> — <criterion> — <fact>`, the criterion one of "
@@ -4573,7 +4584,7 @@ def write_log_line(project: Path, slug: str, line: str, target: str | None = Non
         fields = goal.resolve(project, target)
     except goal.Refused as refusal:
         return 2, f"cannot run: {refusal}"
-    path = fields["delivery_root"] / slug / "orchestration.md"
+    path = fields["delivery_root"] / (slug or "") / "orchestration.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as held:
         held.write(f"- {text}\n")
@@ -4614,8 +4625,9 @@ def log_main(args: list[str]) -> int:
         del args[at:at + 2]
         return found
     slug, line, target = value("--slug"), value("--line"), value("--target")
-    if len(args) != 1 or not slug or not line:
-        print("cannot run: --log takes <project-root>, --slug <slug> and --line <text>; a stop "
+    if len(args) != 1 or not line:
+        print("cannot run: --log takes <project-root>, --slug <slug> and --line <text>, the "
+              "slug left out for a `met:` line; a stop "
               f"line's class is one of {', '.join(__import__('goal').STOP_CLASSES)}", file=sys.stderr)
         return CANNOT_RUN
     code, out = write_log_line(Path(args[0]).resolve(), slug, line, target)

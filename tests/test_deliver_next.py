@@ -412,6 +412,31 @@ def test_every_class_of_the_list_is_written(project, cls):
     assert logged(project) == f"- stop: {cls} — a fact\n"
 
 
+def test_a_met_line_goes_to_the_projects_own_log_and_takes_no_slug(project):
+    """«`bin/deliver.py --log <project-root> --line "met: <token> — <fact>"`, which writes to the
+    delivery root's own `orchestration.md` and takes no `--slug`» (SPEC-011 R18)."""
+    line = "met: ask-20261202T135935Z — the backlog is delivered"
+    done = cli("--log", str(project["home"]), "--line", line)
+    assert done.returncode == 0, done.stderr
+    own = project["home"] / "deliveries" / "orchestration.md"
+    assert own.read_text(encoding="utf-8") == f"- {line}\n"
+    assert logged(project) == ""
+
+
+@pytest.mark.parametrize("args", [
+    ["--slug", SLUG, "--line", "met: ask-1 — delivered"],
+    ["--line", "stop: gave-up — a fact"],
+    ["--line", "run: deliver the plan"],
+    ["--line", "met: ask-1"],
+])
+def test_a_met_line_takes_no_slug_and_nothing_else_goes_without_one(project, args):
+    done = cli("--log", str(project["home"]), *args)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stderr.startswith("refused: ")
+    assert logged(project) == ""
+    assert not (project["home"] / "deliveries" / "orchestration.md").exists()
+
+
 def test_the_usage_error_and_the_help_name_the_classes(project):
     usage = cli("--log", str(project["home"]), "--slug", SLUG)
     assert usage.returncode == 2

@@ -92,7 +92,7 @@ bound a script on disk decides.
   person narrows `doors` by naming them, and `none` leaves it empty for a grant of commits or of a
   closing alone; no other entry point is ever in it. A grant names no initiative unless the person
   gives a slug, and without one it covers every live initiative of the project; continuation
-  reaches only the initiative R18 names. What `--arm` recorded is printed: the initiative or the
+  reaches the project as R18 says. What `--arm` recorded is printed: the initiative or the
   project, the doors, the budget, the clauses, the criterion's digest, the words' digest, the mark
   and the plugin's version. A record of another contract than `grant-armed/2` is no grant.
 
@@ -203,7 +203,8 @@ bound a script on disk decides.
   being that message; and where the same answer comes a
   fourth time running with nothing a check could see changed, which pauses continuation until the
   instant of the person's next message, recorded beside the binding by the plugin's
-  `UserPromptSubmit` hook. A stop while the session holds background work in flight is allowed and
+  `UserPromptSubmit` hook. A stop where the project holds no live initiative is answered as R18
+  says and never allowed for want of one. A stop while the session holds background work in flight is allowed and
   not counted, and a failure of the hook allows the stop. Where a route skill invoked under
   continuation stops, continuation's reason names the class R21 of SPEC-008 gives the stop and the
   line `bin/deliver.py --log` writes for it, before the measure. Each answer — a door continued, a
@@ -228,15 +229,29 @@ bound a script on disk decides.
   ask states a fact the specification does not hold and `doors` holds `analyse`, the first door is
   `/analyse` over the recorded ask. A grant's run carries the initiative's whole plan, or the
   `epic/` or `task/` reach the recorded ask names as whole tokens (SPEC-008 R5).
-- **R18** — A grant that names no initiative continues only over the one live initiative whose
-  slug, or an `epic/` or `task/` reach of it, appears as a whole token in the newest ask the bound
-  session recorded; else over the initiative the bound session's newest route skill invocation or
-  kept render named, read as a slug of `[a-z0-9]` words joined by hyphens and never the punctuation
-  that ends the sentence naming it, while it holds no `closure.md` even where it holds no plan yet, which `--next` answers with a `/plan-work` door over the recorded ask, or a stop naming the missing ask; else over the one live initiative where the project holds exactly one; with
-  none of these, or with two matched, the stop is allowed and its line names `/siegard-grant
-  --slug`. The plugin's `PostToolUse` hook keeps, for the bound session only, the path `ask.py
-  --record` printed and the initiative the newest route skill invocation or render named, under
-  the repository's git directory, where an allowed stop does not clear them.
+- **R18** — A grant that names no initiative continues over the project. Of the live initiatives
+  — each holds a `plan.json` and no `closure.md` — it continues over the one whose slug, or an
+  `epic/` or `task/` reach of it, appears as a whole token in the newest ask the bound session
+  recorded; else the one the bound session's newest route skill invocation or kept render named,
+  read as a slug of `[a-z0-9]` words joined by hyphens and never the punctuation that ends the
+  sentence naming it, while it holds no `closure.md` even where it holds no plan yet, which `--next`
+  answers with a `/plan-work` door over the recorded ask, or a stop naming the missing ask; else the
+  one live initiative where the project holds exactly one; and where the project holds several and
+  none of these names one, the first in slug order. The plugin's `PostToolUse` hook keeps, for the
+  bound session only, the path `ask.py --record` printed and the initiative the newest route skill
+  invocation or render named, under the repository's git directory, where an allowed stop does
+  not clear them.
+  Where the project holds no live initiative, the stop is not allowed for want of one: the
+  continuation blocks it, its reason naming the recorded ask and the command that records the
+  words met, `bin/deliver.py --log <project-root> --line "met: <token> — <fact>"`, which writes
+  to the delivery root's own `orchestration.md` and takes no `--slug`. The `<token>` is the file
+  name of the newest recorded ask without its extension, or the grant's mark where none was
+  recorded, and the `<fact>` says what the words asked and where it stands. A stop is allowed
+  where that log holds, on disk, a `met:` line naming the token, and a `met:` line naming another
+  token allows nothing. The block is answered as any continuation answer is: the same answer a
+  fourth time running with nothing a check could see changed pauses continuation until the
+  person's next message. A grant opens no initiative the recorded words do not reach: the route
+  that opens one is R14's, over the recorded ask.
 - **R19** — `bin/deliver.py --log <project-root> --slug <slug> --line <text>` appends one line to
   the initiative's `orchestration.md` and refuses a line whose form the commit check would refuse,
   and a `stop:` line whose class is not one of the classes SPEC-008 R21 holds; its help and its
@@ -362,8 +377,11 @@ bound a script on disk decides.
    end, the measure, a wip commit read as the task's stop, the non-door steps printed as commands,
    writing nothing, and the trees of `tests/fixtures/benchmarks/deliver-scope/` answering as their
    recorded runs did; and the reach without a slug to the ask's whole token, the initiative the
-   last route skill or render named, the one live initiative, and the allowed stop with none or
-   two — `tests/test_deliver_next.py`.
+   last route skill or render named, the one live initiative, and the first of several in slug
+   order — `tests/test_deliver_next.py`; and, with no live initiative, the stop blocked until a
+   `met:` line names the recorded ask's token, a `met:` line naming another token allowing
+   nothing, `--log` taking no `--slug` for a `met:` line and for nothing else, and the same block
+   a fourth time pausing continuation — `tests/test_continuation.py`.
 13. For R19 and R20: tests hold `--log` to the forms the commit check refuses and to the classes of
    SPEC-008 R21; `--next` under `correct contradicts` to the corrective `/plan-work` door over the
    first `contradicts` finding of the run's first review, to no door where the grant holds no
@@ -789,3 +807,17 @@ bound a script on disk decides.
   refused for want of a work root. Reversal: a slug a route legitimately names that is not
   `[a-z0-9]` words joined by hyphens, read from a consumer's log, which `plan.py` and `deliver.py`
   would already refuse.
+
+- 2026-12-02 (6.2.0) — grounds for the continuation over the project in R18. Read from productorder
+  and productcatalog, 12-01 16:00 to 12-02 16:00, on 6.1.4, whose grants held no slug, the five
+  doors, `--budget 10 --commits --close --correct contradicts` and the person's words "pode seguir
+  sem me perguntar, eu reviso depois": the grant continued inside an initiative (22 continuations
+  taken, 22 carried out) and let the stop go between initiatives. In productorder the stops at
+  11:23, 12:30, 14:06 and 14:20 followed a closing, each with no live initiative — read from the
+  commits that added each `closure.md` — and the person's next message ("siga", "pode seguir",
+  "siga até concluir o backlog") came 17, 47, 4 and 115 minutes later; the stop logged `allowed:
+  no initiative reached` nine times in the day. A rule that only widened which live initiative is
+  followed would have left those four as they were. Reversal: continuations taken over the
+  project's recorded words that the person reverts, or closings the person reopens, more often
+  than they keep, read from a consumer's history after the commits that followed; the continuation
+  narrows to the derived doors.

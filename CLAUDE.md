@@ -283,7 +283,7 @@ findings policy the grant holds applies. A corrective increment over a red no ch
 own files answers is a door a grant may take, once per task; `/adopt-scope` is never a grant's
 route.
 
-Three bounds hold it, and giving up any of them is a proposal, never a change:
+Four bounds hold it, and giving up any of them is a proposal, never a change:
 
 - **A recommendation carries its reason and its reversal.** The door, why it, and the fact that
   would change it; a judged one says it is a judgment, and a goal it serves is quoted from the
@@ -303,3 +303,9 @@ Three bounds hold it, and giving up any of them is a proposal, never a change:
   person's reading of the commit that followed: taken judged doors read as reverted outnumbering
   those that held is the criterion that narrows the grant back to derived ones, and a reverted
   derived one is a defect in the fact that decided it.
+- **A grant's continuation reaches the project and never beyond the person's words.** Under a
+  grant the person armed, the bound session's stop is not allowed for want of a named
+  initiative: the grant continues over what the project holds live and what the recorded words
+  still ask for, and a stop is allowed only on a stop line of a class SPEC-008 R21 holds or
+  where the session records that those words are met. It opens no initiative and takes no door
+  that the recorded words do not reach.

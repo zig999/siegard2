@@ -583,3 +583,82 @@ def test_a_closed_initiative_a_route_named_is_never_the_reach(project):
                                                                      encoding="utf-8")
     fields = goal.resolve(project["home"], None)
     assert grant_script.reach_of(fields, record_of(project)) != "finished-run"
+
+
+# ------------------------------------------------------------------ the project's continuation (R18)
+
+
+def closed_project(project: dict, *flags: str) -> None:
+    """A grant naming no initiative over a project whose one initiative holds its `closure.md`,
+    committed: no live initiative remains."""
+    declare_no_standard(project)
+    assert arm(project, "--doors", "analyse,plan-work", *flags, slug=None).returncode == 0
+    closure = project["home"] / "plans" / SLUG / "closure.md"
+    closure.write_text("closed\n", encoding="utf-8")
+    commit(project["home"], f"plan-work {SLUG}: close", str(closure.relative_to(project["home"])))
+
+
+def project_log(project: dict, line: str) -> None:
+    path = project["home"] / "deliveries" / "orchestration.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(f"- {line}\n")
+
+
+def test_a_project_with_no_live_initiative_blocks_the_stop_and_names_the_command(project):
+    """«the stop is not allowed for want of one: the continuation blocks it, its reason naming the
+    recorded ask and the command that records the words met» (SPEC-011 R18)."""
+    closed_project(project)
+    done = answer(stop(project))
+    assert done.get("decision") == "block"
+    mark = record_of(project)["mark"]
+    reason = done["reason"]
+    assert "holds no live initiative" in reason and f"met: {mark} — " in reason
+    assert "deliver.py" in reason and "--log" in reason and "--slug" not in reason
+    [line] = checks(project)
+    assert line["event"] == "continued" and line["token"] == mark
+
+
+def test_the_token_is_the_newest_recorded_ask_without_its_extension(project):
+    """«The `<token>` is the file name of the newest recorded ask without its extension»
+    (SPEC-011 R18)."""
+    closed_project(project)
+    held = record_of(project)
+    held["reach"] = {"ask": "siegard/telemetry/ask-20261202T135935Z.md", "initiative": None}
+    (gate_dir(project) / "grant.json").write_text(json.dumps(held), encoding="utf-8")
+    reason = answer(stop(project))["reason"]
+    assert "met: ask-20261202T135935Z — " in reason
+    assert "siegard/telemetry/ask-20261202T135935Z.md" in reason
+
+
+def test_a_met_line_naming_the_token_allows_the_stop_and_another_token_allows_nothing(project):
+    """«A stop is allowed where that log holds, on disk, a `met:` line naming the token, and a
+    `met:` line naming another token allows nothing» (SPEC-011 R18)."""
+    closed_project(project)
+    token = record_of(project)["mark"]
+    project_log(project, "met: ask-19700101T000000Z — an earlier ask, delivered")
+    assert blocked(stop(project))
+    project_log(project, f"met: {token} — the words asked for the plan; it is delivered")
+    assert answer(stop(project)).get("decision") != "block"
+    assert checks(project)[-1]["reason"] == "the recorded words are met"
+
+
+def test_the_same_project_block_a_fourth_time_pauses_continuation(project):
+    """«the same answer a fourth time running with nothing a check could see changed pauses
+    continuation until the person's next message» (SPEC-011 R18)."""
+    closed_project(project)
+    outcomes = [blocked(stop(project)) for _ in range(goal.PAUSE_AFTER + 1)]
+    assert outcomes == [True] * goal.PAUSE_AFTER + [False]
+    assert checks(project)[-1]["event"] == "paused"
+
+
+def test_of_several_live_initiatives_the_first_in_slug_order_is_the_reach(project):
+    """«where the project holds several and none of these names one, the first in slug order»
+    (SPEC-011 R18)."""
+    declare_no_standard(project)
+    assert arm(project, "--doors", "plan-work,implement-task", slug=None).returncode == 0
+    other = project["home"] / "plans" / "aaa-second"
+    other.mkdir(parents=True)
+    (other / "plan.json").write_text("{}", encoding="utf-8")
+    fields = goal.resolve(project["home"], None)
+    assert grant_script.reach_of(fields, record_of(project)) == "aaa-second"
