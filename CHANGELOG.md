@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.5.0 — 2026-12-04
+
+A wave of subagents is waited for in one command, `trace.py --save-returns <target-root> <workspace> <transcripts-dir> --wait <wave>`, which saves each return as it arrives and exits 0 when the wave closes and 1 when it is still open after `--within` seconds; `/review-change` and `/reconcile` carry it (SPEC-004 R36). (`0d61ea9`)
+
 ## 6.4.0 — 2026-12-04
 
 Telemetry counts a person's turn only for an entry the person typed (contract `siegard-telemetry/21`); the `/plan-work` an `outside-task` stop hands is keyed on the stopped task (SPEC-011 R20); each `allowed` line of `grant-checks.jsonl` carries a `class`, reported under `handoffs.grant_stops` (SPEC-011 R12); a secret scanner's own configuration and a passed scanner step's capture are no credential files (SPEC-011 R7). (`5666ceb`)
