@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.6.0 — 2026-12-04
+
+A review's judge reads only the nodes the trace binds to its file; the plan's nodes are candidates, every one named in the candidate index, and a file the trace binds nothing to is judged over no node of its own (SPEC-005 R14). (`1fac271`)
+
 ## 6.5.0 — 2026-12-04
 
 A wave of subagents is waited for in one command, `trace.py --save-returns <target-root> <workspace> <transcripts-dir> --wait <wave>`, which saves each return as it arrives and exits 0 when the wave closes and 1 when it is still open after `--within` seconds; `/review-change` and `/reconcile` carry it (SPEC-004 R36). (`0d61ea9`)
