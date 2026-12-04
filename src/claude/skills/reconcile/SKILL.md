@@ -101,14 +101,11 @@ invocation ready to paste, naming the project root and every missing field. From
 target source root" is `targets[<the target>]`, and "the specification root" is
 `specification_root` as resolved.
 
-**No work root, no delivery root, no task, no plan.** The judgment already existed and was
-reachable only through a delivery, which a hand edit does not have.
+**No work root, no delivery root, no task, no plan:** a hand edit has none.
 
 Absent inputs stop once, together: one stop names everything missing.
 
 ## Before anything: the tree
-
-Here a pending change is the subject, not somebody's work in progress.
 
 - **The named files, every proof a certification names and every candidate node's file must be
   committed.** `git status --porcelain -- <each named path> <each proof path> <the specification
@@ -120,7 +117,7 @@ Here a pending change is the subject, not somebody's work in progress.
 - **A target source root not under git control is a stop**: the record points at a commit that has
   to exist.
 
-The rest of the repository is not this skill's business. The pathspec is the scope.
+The pathspec is the scope.
 
 ## Read the contract
 
@@ -151,7 +148,7 @@ Each judgment is a subagent's, in a clean context, and lives in its agent file.
 - A spawned subagent runs in the background, and the harness delivers a notification when it
   answers. You wait for that notification and nothing else — never a `sleep`, a scheduled wakeup,
   an agent listing or a message to the subagent — and save the return when the notification names
-  it.
+  it; a wave is waited for as step 3 states.
 
 ### 1. Situate
 
@@ -194,11 +191,14 @@ never a chosen subset.**
 ### 3. Judge
 
 Spawn one `siegard:specification-conformance-reviewer` subagent per file the manifest holds nodes
-for, dispatched by the waves the staging receipt lists: one wave whole, in one message, then every
-return of that wave saved before the next wave is spawned. A wave ends when `--save-returns`
-reports `0 pending` for it, read from the returns on disk; a count of notifications kept in the
-session is never the signal. A launch the harness refuses ran no judge and is a wave cut too wide:
-the report hands `--stage --concurrency <fewer>` ready to run again, and no judge is dispatched a
+for, dispatched by the waves the staging receipt lists: one wave whole, in one message, then waited
+for in one command, `trace.py --save-returns <target-root> <workspace> <transcripts-dir>
+--wait <wave>`: «A session never ends its turn between a wave's spawn and the wave's close, and
+never repeats a command across turns to see whether a wave has closed.» (SPEC-004 R36) A wave
+ends when `--save-returns` reports `0 pending` for it, read from the returns on disk; a count of
+notifications kept in the session is never the signal. A launch the harness refuses ran no judge,
+and so does a command that ends open having saved no return: each is a wave cut too wide, and the
+report hands `--stage --concurrency <fewer>` ready to run again, and no judge is dispatched a
 second time on the invocation's own account.
 
 Read `references/judge.md` before spawning any: what each subagent is handed, the three kinds a

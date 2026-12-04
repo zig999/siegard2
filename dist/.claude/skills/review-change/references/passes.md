@@ -35,8 +35,9 @@ One `siegard:specification-conformance-reviewer` subagent **per file the staging
 dispatched **by the waves the staging receipt lists**, each judging at
 `${CLAUDE_PLUGIN_ROOT}/agents/specification-conformance-reviewer.md`.
 
-- Spawn one wave whole, in one message, then save every return of that wave before the next wave
-  is spawned. A wave ends when `--save-return` reports `0 pending` for it, read from the returns
+- Spawn one wave whole, in one message, then wait for it in the one `--save-returns ... --wait
+  <wave>` command `SKILL.md` names, and save every return of that wave before the next wave is
+  spawned. A wave ends when `--save-returns` reports `0 pending` for it, read from the returns
   on disk, never a count of notifications you keep, because notifications arrive several in
   one turn, and some inside the turn that spawns the wave.
 - The wave is the harness's ceiling on subagents running at once, cut by `--stage` into a list

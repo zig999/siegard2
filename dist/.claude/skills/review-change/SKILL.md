@@ -57,8 +57,7 @@ its step is reached, before acting on it.
 A missing input is a stop, not a default:
 
 1. **the tasks under review** — by identifier, each already holding an implementation record.
-   Named by the person, or by the invocation that delivered them; a review that chose its own
-   subject reviews something nobody asked about.
+   Named by the person, or by the invocation that delivered them.
 2. **the file set** — every path the change created or modified, listed explicitly. Read it from
    those tasks' records; where the change reached further, the person or a staging refusal's
    re-invocation says so. **Never discovered**: a clean set the review chose says nothing.
@@ -121,9 +120,8 @@ python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/deliver.py --check <delivery-root> <work-ro
 Neither repair is yours: a plan is fixed through `/plan-work`, a record through
 `/implement-task`. Where both pass, the report lists them with their output verbatim: «Where a
 handoff says a step may proceed,
-it lists the checks it ran and their output verbatim» (SPEC-006 R4). These two are the review's
-only stops before its own validator. «A finding stops nothing» (SPEC-006 R4): a finding this
-review records is reported, never a stop.
+it lists the checks it ran and their output verbatim» (SPEC-006 R4).
+«A finding stops nothing» (SPEC-006 R4): a finding this review records is reported, never a stop.
 
 A review carries no pin: it answers the criteria its tasks state today, and `--review` in step 5
 holds the review being written. An earlier review over
@@ -171,7 +169,7 @@ lives in its agent file and not in your memory of it.
 - A spawned subagent runs in the background, and the harness delivers a notification when it
   answers. You wait for that notification and nothing else — never a `sleep`, a scheduled wakeup,
   an agent listing or a message to the subagent — and save the return when the notification names
-  it.
+  it; a wave is waited for as step 3 states.
 
 ### 1. Situate
 
@@ -228,11 +226,14 @@ owes. Read `references/passes.md` before spawning any: it states what each subag
 - **coverage** — one `siegard:coverage-auditor` subagent over the criteria and the test files.
 - **conformance** — one `siegard:specification-conformance-reviewer` subagent **per file the
   staging manifest holds**, dispatched **by the waves the staging receipt lists**: one wave whole,
-  in one message, then every return of that wave saved before the next wave is spawned. A wave
-  ends when `--save-returns` reports `0 pending` for it, read from the returns on disk; a count of
-  notifications kept in the session is never the signal. A launch the harness refuses is a wave
-  cut too wide, reported with `--stage --concurrency <fewer>` ready to run again, and never a
-  subagent dispatched a second time on its own.
+  in one message, then waited for in one command: `trace.py --save-returns <target-source-root>
+  <workspace> <transcripts-dir> --wait <wave>`. «A session never ends its turn between a wave's
+  spawn and the wave's close, and never repeats a command across turns to see whether a wave has
+  closed.» (SPEC-004 R36) A wave ends when `--save-returns` reports `0 pending` for it, read from
+  the returns on disk; a count of notifications kept in the session is never the signal. A
+  command that ends open and saved no return ends the wave as cut too wide, as a refused
+  launch does: report `--stage --concurrency <fewer>` ready to run again; dispatch no
+  subagent twice on your own.
 - **standard** — where a standard is named, `deliver.py --standard --reading --for` over the file
   set, then one `siegard:standard-conformance-reviewer` subagent; where none is, the pass does not
   run and the record says the project has authored none.
@@ -299,8 +300,7 @@ by rewriting the field it names; a state it says has moved, by running `--prepar
 carrying its `state` and `state_from` whole.
 
 Then stop. Do not compute a verdict, rank the findings, decide what blocks, open work from them,
-or fix any of them. A disagreement a proof record holds stays a disagreement. The commit is this
-review's review; what the findings mean is the person's.
+or fix any of them.
 
 ## What you never do
 

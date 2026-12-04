@@ -21,6 +21,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -799,6 +800,75 @@ def test_save_returns_leaves_a_subagent_that_has_not_answered_pending(consumer):
     assert f"have not answered yet: {FILE}" in done.stdout
     assert not (consumer / "siegard-reconcile" / "round.returns"
                 / "src__orders__place.ts.yaml").exists()
+
+
+def spawned_for(path: Path, pack: str, *blocks: list[dict]) -> Path:
+    """A subagent transcript whose spawning prompt names the pack, as the harness writes one."""
+    made = transcript_of(path, *blocks)
+    entries = made.read_text(encoding="utf-8").splitlines()
+    entries[0] = json.dumps({"type": "user", "message": {"role": "user", "content": f"pack = {pack}"}})
+    made.write_text("\n".join(entries) + "\n", encoding="utf-8")
+    return made
+
+
+def test_wait_returns_at_once_for_a_wave_whose_returns_have_all_arrived(consumer):
+    """R36: `--wait` is one command that ends on the receipt reading `0 pending` for the wave."""
+    _, workspace = staged(consumer)
+    pack = manifest_of(workspace)["files"][FILE]["pack"]
+    agents = consumer / "agents"
+    agents.mkdir()
+    reply = yaml.safe_dump(clean_return([NODE, OTHER]), sort_keys=False)
+    spawned_for(agents / "a.jsonl", pack, [{"type": "text", "text": reply}])
+    done = run("--save-returns", consumer / "backend", workspace, agents, "--wait", 1)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "wave 1: 1 of 1 saved, 0 pending" in done.stdout
+    assert "wave 1 closed" in done.stdout and "this command saved 1 return(s)" in done.stdout
+    assert (consumer / "siegard-reconcile" / "round.returns" / "src__orders__place.ts.yaml").is_file()
+
+
+def test_wait_ends_open_and_names_what_is_pending_once_within_has_passed(consumer):
+    _, workspace = staged(consumer)
+    pack = manifest_of(workspace)["files"][FILE]["pack"]
+    agents = consumer / "agents"
+    agents.mkdir()
+    spawned_for(agents / "a.jsonl", pack, [{"type": "tool_use", "name": "Read", "input": {}}])
+    done = run("--save-returns", consumer / "backend", workspace, agents, "--wait", 1,
+               "--within", "0.4")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert f"1 pending: {FILE}" in done.stdout
+    assert "wave 1 open after" in done.stdout and "this command saved 0 return(s)" in done.stdout
+    assert not (consumer / "siegard-reconcile" / "round.returns"
+                / "src__orders__place.ts.yaml").exists()
+
+
+def test_wait_saves_a_return_that_arrives_while_it_holds_the_command(consumer):
+    _, workspace = staged(consumer)
+    pack = manifest_of(workspace)["files"][FILE]["pack"]
+    agents = consumer / "agents"
+    agents.mkdir()
+    spawned_for(agents / "a.jsonl", pack, [{"type": "tool_use", "name": "Read", "input": {}}])
+    waiting = subprocess.Popen(
+        [sys.executable, "-B", str(TRACE_PY), "--save-returns", str(consumer / "backend"),
+         str(workspace), str(agents), "--wait", "1", "--within", "30"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(0.6)
+    reply = yaml.safe_dump(clean_return([NODE, OTHER]), sort_keys=False)
+    spawned_for(agents / "a.jsonl", pack, [{"type": "text", "text": reply}])
+    out, err = waiting.communicate(timeout=60)
+    assert waiting.returncode == 0, out + err
+    assert "wave 1 closed" in out and "this command saved 1 return(s)" in out
+
+
+def test_wait_refuses_a_wave_the_staging_did_not_cut_and_a_mode_that_is_not_the_save(consumer):
+    _, workspace = staged(consumer)
+    agents = consumer / "agents"
+    agents.mkdir()
+    absent = run("--save-returns", consumer / "backend", workspace, agents, "--wait", 2)
+    assert absent.returncode == 2 and "names none of them" in absent.stderr
+    elsewhere = run("--check", consumer / "backend", "--wait", 1)
+    assert elsewhere.returncode == 2 and "--wait is a mode of --save-returns" in elsewhere.stderr
+    alone = run("--save-returns", consumer / "backend", workspace, agents, "--within", "5")
+    assert alone.returncode == 2 and "--within is a mode of --wait" in alone.stderr
 
 
 def test_save_return_refuses_a_delegation_that_has_not_answered(consumer):

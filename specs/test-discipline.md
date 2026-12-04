@@ -20,7 +20,8 @@ preference for a test over a reading wherever a finite test decides a fact, that
 delivery changes goes unnamed by its records, and which halves the validator enforces
 mechanically. It also decides where a proof is cut (R18–R21, R23), when an implementation that stands still stands (R26), who answers a red build or a
 red suite (R24, R25, R32), what a review answers for (R22), and what a run records of the tree it
-ran over (R31), and when a review's capture is a run already captured (R33).
+ran over (R31), when a review's capture is a run already captured (R33), and how a wave of
+subagents is waited for (R36).
 
 Grounds: measured over 483 proof records and 95 reviews of two consumer projects in September
 2026, the share of criteria a coverage audit found covered rose from 60% at one test per
@@ -422,6 +423,23 @@ left out — so the file set the review that followed was handed never held them
   saw, before any path outside the records changed, in more than one of ten reuses, withdraws
   `--reuse` from the review.
 
+- **R36** — A wave of subagents is waited for in one command. After a skill spawns a wave whole in one message, it waits for that wave inside the one command `bin/trace.py --save-returns <target-root> <workspace> <transcripts-dir> --wait <wave>`, which saves every return that has arrived, repeats until the receipt reads `0 pending` for that wave or `--within` seconds have passed, and exits 0 for a closed wave and 1 for an open one. A session never ends its turn between a wave's spawn and the wave's close, and never repeats a command across turns to see whether a wave has closed. A command that ends with the wave open and saved no return in its run ends the wave as cut too wide, reported as the staging reports it.
+
+  Grounds: each subagent's notification wakes a session that has ended its turn, and each wake
+  reads the whole context again; the harness holds the notifications that arrive while a command
+  runs and delivers them together when it returns. Read on 2026-12-04 by `measure.py` over the
+  `bff` session transcript for 13:14 to 14:14 local: 25 waves of 20 subagents took 314 turns, 173
+  woken by a notification, and the turns woken by a notification that only waited were 39% of the
+  hour's relative cost (cache reads at a tenth of an input token, cache writes at 1.25, output at
+  5). A synthetic pilot of two waves of 12 subagents, run once each way over the same sleeps,
+  took 17 turns and 0.45M units ending the turn, and 2 turns and 0.08M units in one command; both
+  closed 12 of 12. The earlier rule that a session never sleeps (5.11.0) answered 7,539 turns spent
+  polling across turns; one command that polls inside itself spends none. The pilot polled files,
+  not the receipt, and ran no subagent that never answered. Reversal: over at least four waves
+  of a real review or reconciliation, fewer than 40% fewer turns per wave than the 12.6 the hour
+  above held, or a wave whose command ended open while its returns arrived after, withdraws
+  `--wait` from the skills.
+
 ### When a proof-only re-delivery finds the implementation does not stand
 
 - **R32** — A proof-only re-delivery whose suite is red on a test its own test author wrote, which the diagnosis reads as `code`, has found that the implementation does not stand, and the same invocation goes on as the task's re-delivery, once: the task implementer is handed the failing test and the diagnosis as the red it must answer, writes the source, the build runs, the implementation record is rewritten whole over that build, and the suite runs again. The implementer changes no file the project declares as its tests but those the test-author already wrote, and a declared test changed since the implementer was spawned is put back and ends the invocation: `bin/deliver.py --red-guard` holds the tree before the spawn, checks it after each return, and restores what moved. The test is not edited to answer it, and the proof is written over the suite that passed. A second suite red the diagnosis reads as `code`, or an implementer that returns no mapping, ends the invocation as a red no change to the task's own files can answer.
@@ -564,6 +582,14 @@ left out — so the file set the review that followed was handed never held them
     decomposer and hands it a red run's name and excerpt, and the decomposer's text turns a test
     red in the tree green in one task every other task depends on — `tests/test_skill_contract.py`
     proves each.
+22. For R36: `bin/trace.py --save-returns <target-root> <workspace> <transcripts-dir> --wait
+    <wave>` exits 0 and prints `0 pending` for a wave whose returns have all arrived, exits 1 and
+    names what is pending for a wave still open once `--within` seconds have passed, saves a
+    return that arrives while it waits, refuses a wave number the staging did not cut and
+    `--wait` or `--within` beside any mode but `--save-returns` — `tests/test_stage_fold.py`
+    proves each; `/review-change` and `/reconcile` wait for a wave in that one command, end no
+    turn before it returns and name no sleep of their own — `tests/test_skill_contract.py` proves
+    each.
 
 ## Readings
 

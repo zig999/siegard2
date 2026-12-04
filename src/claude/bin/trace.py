@@ -104,10 +104,12 @@ What this script does, and nobody else does any of it:
                                                                   reply, verbatim, as the return
                                                                   for a staged file (or a node
                                                                   staged for certification)
-    trace.py --save-returns <target-root> <workspace> <transcripts-dir>
+    trace.py --save-returns <target-root> <workspace> <transcripts-dir> [--wait <wave> [--within <seconds>]]
                                                                   save every pending return at
                                                                   once, each from the transcript
-                                                                  whose prompt names its pack
+                                                                  whose prompt names its pack;
+                                                                  --wait holds the one command
+                                                                  until the wave reads 0 pending
     trace.py --fold <target-root> <workspace> <premise> <record>  fold the subagents' returns
                                                                   into the reconciliation record
     trace.py --fold ... --run <run-dir>                           the same, the mechanical tier
@@ -502,6 +504,7 @@ Usage:  trace.py <target-root>
                  [--concurrency <n>]
         trace.py --save-return <target-root> <workspace-dir> <file> <transcript>
         trace.py --save-returns <target-root> <workspace-dir> <transcripts-dir>
+                 [--wait <wave> [--within <seconds>]]
         trace.py --stage-release <target-root> <spec-root> <record> <workspace>
         trace.py --fold <target-root> <workspace-dir> <premise-file> <record> [--run <run-dir>]
         trace.py --encodes --rank <target-root> [--all]
@@ -521,13 +524,16 @@ Exit:   0 sound / drift-free / bound / pruned / released / carried / the record 
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path, PurePosixPath
 from typing import Callable, NoReturn
 
@@ -557,6 +563,12 @@ RUN_DIR = "run"
 # The harness's own ceiling on subagents running at once, read from the refusal it prints past
 # it; `--concurrency` overrides it where a harness sets another. Not this framework's number.
 CONCURRENCY = 20
+# How long `--save-returns --wait` holds one command for a wave: under the ten minutes the
+# harness lets a command run, so the wait ends in this command's own receipt and never in the
+# harness cutting it. `--within` overrides it where a harness sets another ceiling.
+WAIT_WITHIN = 540
+WAIT_EVERY = 5.0
+WAVE_OPEN = 1
 
 
 def held_nowhere(held_at: object) -> bool:
@@ -5124,6 +5136,53 @@ def save_returns_from(target: Path, workspace: Path, directory: Path) -> int:
     return 0
 
 
+def wait_for_wave(target: Path, workspace: Path, directory: Path, wave: int,
+                  within: float) -> int:
+    """Hold one command until the wave's receipt reads `0 pending`, saving what arrives. Each
+    pass is `save_returns_from` over the same transcripts, so what is saved, and what the fold
+    will refuse, is what a bare `--save-returns` saves. Only the last pass is printed, with one
+    closing line naming whether the wave closed and how many returns this command saved: a
+    session reads that line instead of a count of notifications, and a command that ends with
+    the wave open and saved nothing is the wave cut too wide."""
+    manifest_path = workspace / "manifest.json"
+    if not manifest_path.is_file():
+        print(f"cannot run: {workspace} holds no manifest.json; save into a staged workspace",
+              file=sys.stderr)
+        return CANNOT_RUN
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    waves = manifest.get("waves") or []
+    if wave < 1 or wave > max(len(waves), 1):
+        print(f"cannot run: the staging cut {max(len(waves), 1)} wave(s); --wait {wave} names "
+              f"none of them", file=sys.stderr)
+        return CANNOT_RUN
+    returns_dir = home_of(target) / RECONCILE_DIR / f"{manifest['slug']}.returns"
+    member = waves[wave - 1][0] if waves else ""
+    started = time.monotonic()
+    saved_here = 0
+    while True:
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            code = save_returns_from(target, workspace, directory)
+        output = captured.getvalue()
+        if code != 0:
+            print(output, end="")
+            return code
+        for line in output.splitlines():
+            found = re.match(r"saved (\d+) return\(s\)", line)
+            if found:
+                saved_here += int(found.group(1))
+        receipt = pending_receipt(manifest, returns_dir, member)
+        closed = receipt.endswith(" 0 pending")
+        waited = time.monotonic() - started
+        if closed or waited >= within:
+            break
+        time.sleep(min(WAIT_EVERY, max(within / 4, 0.05)))
+    print(output, end="")
+    verdict = "closed" if closed else f"open after {waited:.0f} s"
+    print(f"  wave {wave} {verdict}: {receipt}; this command saved {saved_here} return(s)")
+    return 0 if closed else WAVE_OPEN
+
+
 def return_refusals(manifest: dict, text: str, subagent: str, ask: dict | None) -> list[str]:
     """Why the fold would refuse this return, by the rule the fold applies: a file's return is
     held to the node set its subagent was handed, a certification's to its node and proof."""
@@ -6987,6 +7046,32 @@ def main() -> int:
             print("cannot run: --concurrency is a mode of --stage; the waves are cut where the "
                   "subagents are", file=sys.stderr)
             return CANNOT_RUN
+    wait_wave: int | None = None
+    if "--wait" in args:
+        at = args.index("--wait")
+        if at + 1 >= len(args) or not args[at + 1].isdigit() or int(args[at + 1]) < 1:
+            print("cannot run: --wait takes the number of the wave to wait for, at least 1",
+                  file=sys.stderr)
+            return CANNOT_RUN
+        wait_wave = int(args[at + 1])
+        del args[at:at + 2]
+        if not do_save_returns:
+            print("cannot run: --wait is a mode of --save-returns; it holds the one command "
+                  "that saves a wave until the wave has answered", file=sys.stderr)
+            return CANNOT_RUN
+    within = float(WAIT_WITHIN)
+    if "--within" in args:
+        at = args.index("--within")
+        given = args[at + 1] if at + 1 < len(args) else ""
+        if not re.fullmatch(r"\d+(\.\d+)?", given) or float(given) <= 0:
+            print("cannot run: --within takes the seconds one --wait command holds, above 0",
+                  file=sys.stderr)
+            return CANNOT_RUN
+        within = float(given)
+        del args[at:at + 2]
+        if wait_wave is None:
+            print("cannot run: --within is a mode of --wait", file=sys.stderr)
+            return CANNOT_RUN
     certify: Path | None = None
     if "--certify" in args:
         at = args.index("--certify")
@@ -7273,6 +7358,9 @@ def main() -> int:
                   "<transcripts-dir>", file=sys.stderr)
             return CANNOT_RUN
         target, workspace, directory = args
+        if wait_wave is not None:
+            return wait_for_wave(Path(target), Path(workspace), Path(directory), wait_wave,
+                                 within)
         return save_returns_from(Path(target), Path(workspace), Path(directory))
 
     if do_save_return:

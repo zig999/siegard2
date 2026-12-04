@@ -549,6 +549,22 @@ WAVED = ("review-change", "reconcile")
 
 
 @pytest.mark.parametrize("skill", WAVED)
+def test_a_wave_is_waited_for_in_one_command_and_no_turn_is_ended_before_it_returns(skill):
+    """SPEC-004 R36: each notification wakes an idle session and each wake reads the whole context
+    again, so the wave is waited for inside the one `--save-returns ... --wait` command, which
+    the harness answers with the notifications it held, and a command that ends open and saved
+    nothing is the wave cut too wide. The command and the rule stay in SKILL.md, where a
+    compaction keeps them."""
+    text = (REPO / "src/claude/skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+    flat = " ".join(text.split())
+    assert re.search(r"--save-returns <target(?:-source)?-root> <workspace> <transcripts-dir> "
+                     r"--wait <wave>", flat), f"{skill} names no command that waits for a wave"
+    assert "A session never ends its turn between a wave's spawn and the wave's close" in flat, \
+        f"{skill} lets the session end its turn inside a wave"
+    assert re.search(r"saved no return(?: ends the wave as|: each is a wave) cut too wide", flat), f"{skill} never says what an open wave is"
+
+
+@pytest.mark.parametrize("skill", WAVED)
 def test_a_wave_ends_on_the_save_s_receipt_and_never_on_a_count_kept_in_the_session(skill):
     """The harness delivers several notifications in one turn and some inside the turn that
     spawned the wave, so a tally the session keeps undercounts what arrived; the one signal is

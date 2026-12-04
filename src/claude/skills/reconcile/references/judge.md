@@ -25,7 +25,7 @@ it carries a judgment the subagent never made. The copy is the script's, from th
 transcript — the output file the harness names for the spawned agent:
 
 ```
-python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/trace.py --save-returns <target-root> <workspace> <transcripts-dir>
+python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/trace.py --save-returns <target-root> <workspace> <transcripts-dir> --wait <wave>
 ```
 
 - `<transcripts-dir>` holds those output files; each return is found by the pack its prompt names.
@@ -57,8 +57,6 @@ python3 -B ${CLAUDE_PLUGIN_ROOT}/bin/trace.py --save-returns <target-root> <work
 - **The form of the reply**, in the agent's own words, as the last section here gives it.
 
 ## Two rules about the paths in a prompt
-
-Both are about what a prompt costs.
 
 - **The candidate index goes as its path and never as its contents.** One index serves the whole
   batch, and a judge opens it on demand, in its own context. Written into each prompt, the same
