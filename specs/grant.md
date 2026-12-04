@@ -152,7 +152,7 @@ bound a script on disk decides.
   that record. A `take` or a `judge` is a door the session takes and goes on with, its `decided:`
   line written by the session before the door is invoked; a `stop` leaves the stop. A step that is
   no door is answered as R17 says. The same door over the same task in the same mode is taken once
-  in a run (R20). A `decided:` line a grant took ends `(grant sha256 <digest>)`, and the grant's
+  in a run (R20), and a derived take counts as taken once its door's entry point was invoked in the run: a `decided:` line whose door was never invoked is a take left uncarried, and the stop it leaves is answered with that take again. A `decided:` line a grant took ends `(grant sha256 <digest>)`, and the grant's
   budget counts it. The digest is the grant's mark, and the budget counts only the lines that carry
   its own. Where `--next` answers the scope's end, the hook asks over the skeleton `bin/handoff.py
   --prepare --scope-end` writes, which no stop's report carries, and carries a `take` as at a stop.
@@ -197,7 +197,7 @@ bound a script on disk decides.
   scope's end with nothing left to take; where the initiative's log ends on a stop line R4 of
   SPEC-008 classes, save an `outside-task` line R8 lets the grant take; where the door is one the
   grant does not hold, a judged door meets its budget spent, or the same door over the same task in
-  the same mode was taken in the run, which opens at the newest `run:` line of the initiative's
+  the same mode was taken in the run and carried out, which opens at the newest `run:` line of the initiative's
   log and not at the grant's arming; where the turn was opened by the person's own message and no
   door's entry point was invoked in it, allowed and not counted, the invocation that arms the grant
   being that message; and where the same answer comes a
@@ -205,19 +205,19 @@ bound a script on disk decides.
   instant of the person's next message, recorded beside the binding by the plugin's
   `UserPromptSubmit` hook. A stop where the project holds no live initiative is answered as R18
   says and never allowed for want of one. A stop while the session holds background work in flight is allowed and
-  not counted, and a failure of the hook allows the stop. Where a route skill invoked under
+  not counted, one line of `grant-checks.jsonl` in the bound session carrying the number of tasks in flight, and a failure of the hook allows the stop. Where a route skill invoked under
   continuation stops, continuation's reason names the class R21 of SPEC-008 gives the stop and the
   line `bin/deliver.py --log` writes for it, before the measure. Each answer — a door continued, a
   step handed, a stop allowed with its reason, a pause — is one line of `grant-checks.jsonl` with
   the session, the record's digest, the door, the task and the mode.
 - **R17** — `bin/deliver.py --next <project-root> --slug <slug>` answers, from disk and git alone,
   the one step an initiative takes next, as a record `bin/grant.py --decide` reads: the plan, a
-  deliverable task's delivery — the first in the plan's id order where several are deliverable —
+  deliverable task's delivery — the first in the plan's id order where several are deliverable and none is stopped by a `wip` commit —
   the review under the name it decides, the proof-only re-delivery a review's testable remainder
   owes once, the reconciliation and the closing at the scope's end, and the measure; or the stop
   line the initiative's log ends on. It writes nothing. A `<skill> <slug>: wip <task>` commit after
   a task's last records is that task's stop: `--next` answers its stop line, never the delivery
-  again, over the whole history: a run that opens after a `wip` commit does not lift it, a later
+  again, once every deliverable task is stopped so, over the whole history: a run that opens after a `wip` commit does not lift it, a later
   delivery of the task does. A step that is no entry point — the `run:` and `stop:` lines, the pathspec commit
   `siegard <slug>: <step>`, the probe and the measure — is printed as its command ready to run, a `--log` command naming the `--target`;
   continuation hands it as its block reason verbatim, whatever `doors` holds, and it draws on no

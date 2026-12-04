@@ -4385,13 +4385,16 @@ def next_record(project: Path, slug: str, target: str | None = None, ask: str | 
                        f"tasks waiting on a moved node", "re-bind the tasks whose nodes moved")
         return decision_record(slug, door, "deliver")
     if ready:
-        task = ready[0]
-        stopped_task = wip_after(fields, slug, task, delivery, window)
-        if stopped_task:
+        stopped = [(candidate, wip_after(fields, slug, candidate, delivery, window))
+                   for candidate in ready]
+        free = [candidate for candidate, wip in stopped if not wip]
+        if not free:
+            task, stopped_task = stopped[0]
             return {"kind": "stop", "slug": slug, "mode": "stop",
                     "stop": f"stop: unclassified — the delivery of {task} stopped and committed its "
                             f"work in progress ({stopped_task}); the next delivery is the person's",
                     "state_from": {"script": "deliver.py --next", "slug": slug}}
+        task = free[0]
         door = door_of("implement-task", project, {"target": target, "slug": slug, "task": [task]},
                        f"/siegard:implement-task {task} — project {project}, target {target}, "
                        f"slug {slug}", f"deliver {task}, the first deliverable task in id order")

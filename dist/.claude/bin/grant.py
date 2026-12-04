@@ -1093,17 +1093,65 @@ def kept_render(siegard_dir: Path, since: float | None) -> dict | None:
         return None
 
 
-def taken_in_run(fields: dict, held: dict, initiative: str, label: str) -> bool:
+def carried_out_entries(siegard_dir: Path, since_commit: str, home: Path) -> dict[str, int]:
+    """How many times each door's entry point was invoked since the run's window opened: the
+    `fulfilled` lines of `grant-checks.jsonl` at or after the instant of the commit that opens it,
+    each naming the door its `take:` line ends on. A line that cannot be read counts for nothing."""
+    path = siegard_dir / CHECKS_FILE
+    if not path.is_file():
+        return {}
+    opened = subprocess.run(["git", "-C", str(home), "show", "-s", "--format=%cI", since_commit],
+                            capture_output=True, text=True).stdout.strip()
+    try:
+        floor = datetime.fromisoformat(opened).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        floor = ""
+    found: dict[str, int] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        try:
+            entry = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(entry, dict) or entry.get("event") != "fulfilled" \
+                or str(entry.get("at") or "") < floor:
+            continue
+        for line in entry.get("lines") or []:
+            answer = ANSWER.match(str(line).strip())
+            if answer and answer.group(2) == "take":
+                door = answer.group(3).split()[-1].lstrip("/")
+                found[door] = found.get(door, 0) + 1
+    return found
+
+
+def taken_in_run(fields: dict, held: dict, initiative: str, label: str,
+                 siegard_dir: Path | None = None) -> bool:
     """Whether the run's log already holds a `decided:` line this grant took over the same door,
     task and mode: «The same door over the same task in the same mode is taken once in a run»
     (SPEC-011 R10). The run opens at its newest `run:` line, not at the grant's arming, so a
-    door taken in an earlier run is taken again in a later one."""
+    door taken in an earlier run is taken again in a later one. A derived take counts once its
+    door's entry point was invoked in the run: the first lines of a door, in order, are as many
+    as its entry point was invoked, and a line beyond them is a take left uncarried, which the
+    stop it leaves answers again. A judged line counts as written: the door it names is taken
+    after the decider's spawn, which no line of `grant-checks.jsonl` follows."""
     import deliver
     log = fields["delivery_root"] / initiative / "orchestration.md"
     mark = f"{goal.GRANT_MARK}{mark_of(held)})"
-    for line in deliver.added_since(fields, log, goal.window_since(fields, initiative, held["since"])):
+    opened = goal.window_since(fields, initiative, held["since"])
+    carried = carried_out_entries(siegard_dir, opened, fields["home"]) if siegard_dir else None
+    seen: dict[str, int] = {}
+    for line in deliver.added_since(fields, log, opened):
         read = goal.log_line(line)
-        if read.startswith(f"decided: {label} — ") and mark in read:
+        if not (read.startswith("decided: ") and mark in read):
+            continue
+        door = read[len("decided: "):].split(" — ", 1)[0]
+        match = goal.DOOR_LINE.match(read)
+        derived = match is not None and match.group("criterion") in goal.DERIVED
+        entry = door.split()[0].lstrip("/") if door.split() else ""
+        if derived and carried is not None:
+            seen[entry] = seen.get(entry, 0) + 1
+            if seen[entry] > carried.get(entry, 0):
+                continue
+        if door == label:
             return True
     return False
 
@@ -1230,7 +1278,7 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
                                    .encode("utf-8")).hexdigest()[:16]
     facts = {"initiative": initiative, "door": door.get("entry"), "task": task,
              "record_mode": record.get("mode"), "record": record_digest}
-    if kind == "take" and decided and taken_in_run(fields, held, initiative, label):
+    if kind == "take" and decided and taken_in_run(fields, held, initiative, label, siegard_dir):
         kind = "stop"
         lines = [f"stop: {label} was already taken over this task in this mode in the run"]
     if kind == "stop":

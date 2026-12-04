@@ -143,6 +143,50 @@ def test_of_several_deliverable_tasks_the_first_in_id_order_is_taken(project):
     assert invocation(record).startswith("/siegard:implement-task task/checkout/bill-order ")
 
 
+BILL = "task/checkout/bill-order"
+
+
+def two_independent_tasks(project: dict) -> None:
+    home = project["home"]
+    task = home / "plans" / SLUG / "task" / "checkout" / "bill-order.md"
+    _, front, body = task.read_text(encoding="utf-8").split("---\n", 2)
+    data = yaml.safe_load(front)
+    data.pop("depends_on")
+    task.write_text("---\n" + yaml.safe_dump(data, sort_keys=False) + "---\n" + body,
+                    encoding="utf-8")
+    derive_plan(home / "plans" / SLUG, home / "specification")
+    project["since"] = commit(home, "two independent tasks, before the grant armed")
+    delivery_root(project)
+
+
+def stopped_at(project: dict, task: str, name: str) -> str:
+    home = project["home"]
+    (home / "target" / "src").mkdir(exist_ok=True)
+    (home / "target" / "src" / name).write_text("export {}\n", encoding="utf-8")
+    return commit(home, f"implement-task {SLUG}: wip {task}", f"target/src/{name}")
+
+
+def test_a_task_stopped_by_wip_is_passed_over_for_the_next_deliverable_task(project):
+    """«the first in the plan's id order where several are deliverable and none is stopped by a
+    `wip` commit» (SPEC-011 R17): bill-order sorts first and holds a `wip` stop, so the delivery
+    that `--next` answers is record-order's, never the stop of a task another is free of."""
+    two_independent_tasks(project)
+    stopped_at(project, BILL, "half.ts")
+    record = nxt(project, since=project["since"])
+    assert invocation(record).startswith(f"/siegard:implement-task {TASK} ")
+
+
+def test_every_deliverable_task_stopped_by_wip_answers_the_first_one_s_stop(project):
+    """«`--next` answers its stop line, never the delivery again, once every deliverable task is
+    stopped so» (SPEC-011 R17): with both tasks stopped, the answer is the stop of the first."""
+    two_independent_tasks(project)
+    first = stopped_at(project, BILL, "half.ts")
+    stopped_at(project, TASK, "other.ts")
+    record = nxt(project, since=project["since"])
+    assert record["kind"] == "stop", record
+    assert BILL in record["stop"] and first[:7] in record["stop"]
+
+
 def test_every_task_delivered_and_unreviewed_takes_review_change_under_the_slug(project):
     one_task(project)
     deliver(project)

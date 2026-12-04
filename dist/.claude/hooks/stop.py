@@ -20,7 +20,8 @@ The harness runs this on `Stop`, as `hooks/hooks.json` declares.
   `last_assistant_message` and the session's turn record» (SPEC-008 R15).
 
 A stop while the session still has background work in flight is left alone, uncounted: the
-session is waiting to be woken. It never fails a session and never traps one: every path out exits
+session is waiting to be woken. In the bound session it leaves one line of `grant-checks.jsonl`,
+an `allowed` carrying the number of tasks in flight. It never fails a session and never traps one: every path out exits
 0, silent in a project that declares no `siegard.json`, and every failure allows the stop.
 """
 from __future__ import annotations
@@ -74,7 +75,16 @@ def main() -> int:
         siegard_dir = goal.armed_path(home).parent
     except (Exception, SystemExit):
         return 0
-    if (isinstance(waiting, list) and waiting) or not isinstance(session, str) or not session:
+    if not isinstance(session, str) or not session:
+        return 0
+    if isinstance(waiting, list) and waiting:
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                if grant.bound_record(siegard_dir, session)[0] is not None:
+                    grant.gate_log(siegard_dir, session, "allowed", grant.gate_mode(os.environ),
+                                   reason="background work in flight", background=len(waiting))
+        except (Exception, SystemExit):
+            pass
         return 0
     reply: dict = {}
     bound = False

@@ -258,13 +258,62 @@ def test_a_judged_door_met_with_its_budget_spent_allows_the_stop(project):
     assert "budget" in held.get("systemMessage", "") and "spent" in held.get("systemMessage", "")
 
 
-def test_the_same_door_over_the_same_task_in_the_same_mode_is_taken_once_in_a_run(project):
-    """«where ... the same door over the same task in the same mode was taken in the run» the stop
-    is allowed (SPEC-011 R16, R20)."""
-    ready(project, "--doors", "plan-work,implement-task")
+def carried_out(project: dict, door: str = "implement-task") -> None:
+    """The line `grant.after_tool` writes when a `take:` the grant printed has its door's entry
+    point invoked."""
+    grant_script.gate_log(gate_dir(project), BOUND, "fulfilled", "enforce",
+                          lines=[f"decision 1: take: /{door}"])
+
+
+def decided_line(project: dict) -> None:
     mark = record_of(project)["mark"]
     log_line(project, f"decided: /implement-task {TASK} — precondition unmet — the handoff hands no other "
                       f"door and its own check accepted (grant sha256 {mark})")
+
+
+def test_the_same_door_over_the_same_task_in_the_same_mode_is_taken_once_in_a_run(project):
+    """«where ... the same door over the same task in the same mode was taken in the run and carried
+    out» the stop is allowed (SPEC-011 R16, R20): the take's door was invoked, so the run holds it."""
+    ready(project, "--doors", "plan-work,implement-task")
+    decided_line(project)
+    carried_out(project)
+    held = answer(stop(project))
+    assert held.get("decision") != "block", held
+    assert checks(project)[-1]["event"] == "allowed"
+
+
+def test_a_take_whose_door_was_never_invoked_is_answered_again_and_not_allowed(project):
+    """«a derived take counts as taken once its door's entry point was invoked in the run» (SPEC-011
+    R10): a `decided:` line with no invocation after it is a take left uncarried, and the stop it
+    leaves is answered with that take, never allowed as already taken."""
+    ready(project, "--doors", "plan-work,implement-task")
+    decided_line(project)
+    held = answer(stop(project))
+    assert held.get("decision") == "block", held
+    assert "/implement-task" in held["reason"]
+    assert checks(project)[-1]["event"] == "continued"
+
+
+def test_an_invocation_carries_out_one_line_and_a_second_line_of_the_door_is_left_uncarried(project):
+    """The first lines of a door, in order, are as many as its entry point was invoked: a second
+    `decided:` line over the door, written after one invocation, is a take left uncarried."""
+    ready(project, "--doors", "plan-work,implement-task")
+    mark = record_of(project)["mark"]
+    log_line(project, f"decided: /implement-task task/checkout/other — precondition unmet — the handoff "
+                      f"hands no other door and its own check accepted (grant sha256 {mark})")
+    carried_out(project)
+    decided_line(project)
+    held = answer(stop(project))
+    assert held.get("decision") == "block", held
+
+
+def test_a_judged_line_counts_as_written_whatever_the_invocations(project):
+    """A judged take is followed by the decider's spawn, never by a line of `grant-checks.jsonl`
+    naming the door: the line counts as written, as the budget counts it."""
+    ready(project, "--doors", "plan-work,implement-task")
+    mark = record_of(project)["mark"]
+    log_line(project, f"decided: /implement-task {TASK} — keeps the route — the one door the ask names "
+                      f"(grant sha256 {mark})")
     held = answer(stop(project))
     assert held.get("decision") != "block", held
     assert checks(project)[-1]["event"] == "allowed"
@@ -274,9 +323,8 @@ def test_a_door_taken_in_an_earlier_run_is_taken_again_in_a_later_one(project):
     """«The same door over the same task in the same mode is taken once in a run» (SPEC-011 R10):
     the run opens at its newest `run:` line, so a later run takes the door again."""
     ready(project, "--doors", "plan-work,implement-task")
-    mark = record_of(project)["mark"]
-    log_line(project, f"decided: /implement-task {TASK} — precondition unmet — the handoff hands no other "
-                      f"door and its own check accepted (grant sha256 {mark})")
+    decided_line(project)
+    carried_out(project)
     assert answer(stop(project)).get("decision") != "block"
     log_line(project, "run: deliver again, after the cause was fixed")
     held = answer(stop(project))
@@ -384,8 +432,19 @@ def test_a_stop_with_background_work_in_flight_is_allowed_and_not_counted(projec
     before = record_of(project)
     done = stop(project, background_tasks=[{"id": "b1"}])
     assert answer(done) == {}
-    assert record_of(project) == before and checks(project) == []
+    assert record_of(project) == before
+    [line] = checks(project)
+    assert line["event"] == "allowed" and line["reason"] == "background work in flight"
+    assert line["background"] == 1 and line["session_id"] == BOUND
     assert blocked(stop(project))
+
+
+def test_background_work_in_another_session_leaves_no_line(project):
+    """The line is the bound session's: a stop of another session with work in flight is left
+    alone and recorded nowhere."""
+    ready(project, "--doors", "plan-work,implement-task")
+    assert answer(stop(project, session="another-session", background_tasks=[{"id": "b1"}])) == {}
+    assert checks(project) == []
 
 
 def test_a_failure_of_the_hook_allows_the_stop(project):
