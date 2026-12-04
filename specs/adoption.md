@@ -21,7 +21,8 @@ which pairs a judgment binds, R11, which pairs a declared rewrite carries withou
 judgment returns for each node it was handed, and R13, which pairs a change of a node's form
 carries without one. Each is one rule whether the source was
 adopted or delivered, and is stated here beside R3 and R4, which say what a binding rests on,
-rather than in a second home.
+rather than in a second home. R14, which nodes a review's judge is handed, is stated beside R12
+for the same reason: it is the other half of what a judgment answers for.
 
 Grounds: a pilot over one context of a consumer backend in September 2026 — 15 source files, 69
 nodes written from a survey of the source alone — found every node held by at least one file and
@@ -182,6 +183,28 @@ constraints spent 26 judges on files the notes never cited while the notes named
   at the earlier text, is left as it stood. A carried pair is no reading: it clears no finding and
   closes none, and the file's own digest and judgment stay as they were.
 
+- **R14** — A review hands each file's judge the nodes the trace binds to that file and no others. The plan's nodes are candidates: the candidate index names every one of them, and a judge opens one where a fact in its file points to it. A file the trace binds nothing to is still judged, over no node of its own. A target with no trace file at all has nothing bound, and its review's one judge reads the file set over the plan's nodes.
+
+  Grounds: read on 2026-12-04 over the conformance reviewers that three consumers (`bff`,
+  `productorder`, `salese2e`) started that day — 985, 236 and 191 of them. Before this, every plan
+  node rode on every file as a node read beside its bindings. In `bff` that was 36,782 of the
+  37,866 nodes in its packs (97%); 95% of them came back `nowhere`, the packs repeated 0.31 MB of
+  distinct node text 146 times over, and 27 of 984 returns were refused for skipping the list
+  (a median 47 nodes unanswered), each paid again as a fresh subagent. The reviewer was 55%, 46%
+  and 31% of the three consumers' subagent cost that day, by cache_read×0.1 + cache_creation×1.25
+  + output×5 + input×1 over assistant turns deduplicated by message id. The nodes read beside
+  produced 25 of `bff`'s 64 findings (21 `unstated`, which a judge raises by searching the whole
+  specification whatever its set, and 4 `contradicts`, all four in test-support files and two of
+  them one finding repeated), 1 of `productorder`'s 19 and 6 of `salese2e`'s 46. Dropping them is
+  estimated to save 17.6%, 3.4% and 7.0% of that subagent cost. An A/B replay of 42 `bff` reviews
+  (`tools/replay_beside.py`) did not decide what the cut loses: its control, the recorded input
+  run again, reproduced 0 of 25 recorded findings. The person weighed the four contradictions
+  against the saving and accepted the loss on 2026-12-04. Keeping the plan's nodes on files the
+  trace binds nothing to — where all four contradictions and 22 of the 25 findings were read —
+  was weighed and set aside: it saves 7.8%, 1.0% and 1.9%. It is the reversal to take first, and
+  is reopened when a record or a replay over a frozen input lists a `contradicts` on a plan node
+  that the narrower judge did not return and the person reads it as real.
+
 ### What the tree holds
 
 - **R5** — Every tracked file under a target is in exactly one state: bound — a binding names it,
@@ -320,7 +343,6 @@ constraints spent 26 judges on files the notes never cited while the notes named
    both `read` and `nowhere` refuses it, and a return answering every node in `read` still folds
    — `tests/test_stage_fold.py` proves each
    (`test_a_node_read_beside_and_named_nowhere_folds_as_a_read_nowhere`,
-   `test_a_plan_node_named_nowhere_folds_a_review_as_a_read_nowhere_does`,
    `test_a_bound_node_named_nowhere_is_a_delegation_to_run_again`,
    `test_a_node_answered_in_read_and_in_nowhere_is_refused`,
    `test_the_pack_marks_every_node_read_beside_the_files_bindings`).
@@ -334,3 +356,11 @@ constraints spent 26 judges on files the notes never cited while the notes named
    keeps the file's digest, `judged`, `decided_by` and `proof`; a file stamped against an earlier
    equivalent text is carried and one stamped against a non-equivalent text is not; and a second
    carry changes nothing — `tests/test_trace_carry.py` proves each.
+12. For R14: a review's pack holds the file's bound nodes and no plan node, the candidate index
+   names every plan node, a bound one beside its files and an unbound one apart, a file the trace
+   binds nothing to is staged for a judge over no node, a return answering a plan node is refused
+   as answering outside its set, and the fold says the plan's nodes were left to the index —
+   `tests/test_stage_fold.py` proves each
+   (`test_the_plans_nodes_reach_no_pack_and_every_one_is_in_the_candidate_index`,
+   `test_a_return_that_answers_a_plan_node_is_a_delegation_to_run_again`,
+   `test_a_file_the_trace_binds_nothing_to_is_judged_over_no_node_of_its_own`).

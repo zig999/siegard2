@@ -63,8 +63,8 @@ What this script does, and nobody else does any of it:
                                                                   every standing claim is judged
     trace.py --stage ... --review [--node <node> ...]             a review's staging: omitting no
                                                                   pair, keeping the candidate
-                                                                  tier, and reading each --node on
-                                                                  every file without binding it
+                                                                  tier, and listing each --node in
+                                                                  it without binding it
     trace.py --stage ... --review --demonstrated <proof-record> ...
                                                                   also stage one certification per
                                                                   node the proofs' tests claim to
@@ -4253,12 +4253,16 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
     its node is not one of the delivery's own under `also`. And the candidate tier stays, unlike an
     audit's, because here a misattribution reported as a gap is a false finding against a collateral
     node — a binding the delivery never claimed and its record never justified — and a false finding
-    blocks that node's rebind. The nodes given as `also` are the plan's: every file's judge reads
-    them beside the trace's own set and answers for them, so a fact the delivery wrote against a
-    node its record did not bind is still read against that node, but they are never bound from here
-    — a binding the review wrote would be a claim no implementation record made. A file the trace
-    binds nothing to is still handed a judge over them alone, where it would otherwise be reported
-    and skipped.
+    blocks that node's rebind. The nodes given as `also` are the plan's, and they reach no pack:
+    «A review hands each file's judge the nodes the trace binds to that file and no others. The
+    plan's nodes are candidates: the candidate index names every one of them, and a judge opens one
+    where a fact in its file points to it.» (SPEC-005 R14) A plan node in every pack is paid on
+    every file and answered `nowhere` on almost all of them; a fact the delivery wrote against a
+    plan node its record did not bind is reached from the index by the judge that meets it. They
+    are never bound from here — a binding the review wrote would be a
+    claim no implementation record made. A file the trace binds nothing to is still handed a judge,
+    over no node of its own, where it would otherwise be reported and skipped: it is part of the
+    change, and its judge still raises what it states that no node holds.
 
     The workspace is a reading copy and never a home. The packs restate node text so a judge
     reads its whole set in one act instead of one call per node, and they are trustworthy for
@@ -4589,8 +4593,9 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
                 continue
             # A review omits only what a judgment already read at these bytes. A delivery's bind
             # stamps what it wrote, not what anyone read against the node, so a pair a delivery
-            # or a hand stamped goes to the judge; and the delivery's own nodes, named by
-            # `--node`, are read on every file whatever the trace says about them. A pair the
+            # or a hand stamped goes to the judge; and a pair of one of the delivery's own nodes,
+            # named by `--node`, is read on every file it is bound to whatever the trace says
+            # about it. A pair the
             # corpus answers both ways is read too: `judged` records the clearance, and a finding
             # standing beside it is a judgment the clearance does not settle.
             if review and not audit and pinned == current[stored] \
@@ -4635,7 +4640,8 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
                 continue
             assigned.append(node_id)
         # Whether a file is judged and whether the trace binds anything to it are two questions.
-        # A review hands an untraced file a judge over the plan's nodes, and the record still
+        # A review with a plan hands an untraced file a judge over no node of its own, the
+        # plan's nodes in the candidate index beside it, and the record still
         # owes the fact that no binding claims it: a file under `files` that no node accounts
         # for and no `unbound` names is a record the fold refuses to write. A file whose only
         # bindings are orphaned is unbound the same way — nothing standing claims it.
@@ -4718,7 +4724,11 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
                  f"# named in a finding's `file` as: {given} — copy this spelling; never "
                  f"compose one"]
         lines += [f"#   {entry}" for entry in beside]
-        read_also = [node_id for node_id in also + sorted(per_file_ledger.get(given, set()))
+        # A review's plan nodes are candidates and reach no pack, as the staging's docstring
+        # quotes; an adoption's are the very nodes its judgment decides, and ride on every file
+        # it names.
+        read_also = [node_id for node_id in ([] if review else also)
+                     + sorted(per_file_ledger.get(given, set()))
                      if node_id not in assigned]
         read_also = list(dict.fromkeys(read_also))
         if read_also:
@@ -4800,6 +4810,11 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
             if node_id not in candidates:
                 lines.append(f"{node_id} — named by the caller as written since the bind; bound "
                              f"nowhere, read where a fact needs it")
+        if review:
+            for node_id in also:
+                if node_id not in candidates and node_id not in named:
+                    lines.append(f"{node_id} — a node of the plan under review; bound in this "
+                                 f"batch to no file, read where a fact needs it")
         (workspace / "candidates.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     mechanical = sorted(mechanical, key=lambda e: (e["file"], e["node"]))
@@ -4845,8 +4860,8 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
         shape = "staged as an audit — no pair omitted, every standing claim goes to a judge"
     elif review:
         shape = (f"staged by a review — {len(omitted)} pair(s) omitted as cleared by a judgment "
-                 f"at these bytes, and {len(also)} plan node(s) read on every file without being "
-                 f"bound")
+                 f"at these bytes, and {len(also)} plan node(s) in the candidate index, in no pack "
+                 f"and bound from nowhere")
     elif adopt:
         per_file_counts = [len(per_file_ledger.get(g, set())) for g in judged_files]
         shape = (f"staged as an adoption — "
@@ -4864,11 +4879,11 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
                  + (f"; {len(named)} node(s) named as written since the bind join the candidate "
                     f"index" if named else ""))
     judged_unbound = [given for given in unbound if given in judged_files]
-    judged_over = "the candidates" if adopt else "the plan's nodes"
+    judged_over = "over the candidates alone" if adopt else "over no node of their own"
     print(f"staged {slug}: {len(judged_files)} file(s) to judge over {to_judge} node(s); "
           f"{shape}; {len(all_current)} file(s) with nothing left to judge; {len(unbound)} "
           f"file(s) the trace binds nothing to"
-          + (f", {len(judged_unbound)} of them judged over {judged_over} alone"
+          + (f", {len(judged_unbound)} of them judged {judged_over}"
              if judged_unbound else ""))
     print(f"  manifest and packs at {workspace}; "
           + (f"candidate index at {workspace / 'candidates.txt'}" if not audit else
@@ -5923,9 +5938,10 @@ def fold_returns(target: Path, workspace: Path, premise_path: Path, record_out: 
         notes.append("Staged by a review over files a delivery wrote: every pair a delivery "
                      "or a hand stamped was judged, and a pair was omitted only where a "
                      "reconciliation's judgment had cleared it at these very bytes"
-                     + (f"; the plan's node(s) {', '.join(read_also)} were read on every file "
-                        f"and answered for, and bound from nowhere here — a binding this record "
-                        f"writes is one the trace already held."
+                     + (f"; the plan's node(s) {', '.join(read_also)} were in the candidate "
+                        f"index and in no pack, opened by a judge where a fact pointed to one, "
+                        f"and bound from nowhere here — a binding this record writes is one the "
+                        f"trace already held."
                         if read_also else "."))
     if manifest.get("named"):
         notes.append(f"Node(s) named as written since the bind joined the candidate index and were "

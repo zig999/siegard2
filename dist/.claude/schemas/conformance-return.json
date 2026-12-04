@@ -100,7 +100,7 @@
     "nowhere": {
       "type": "array",
       "uniqueItems": true,
-      "description": "The nodes of the set read beside the file's bindings — a review's plan nodes, an adoption's candidates; the pack marks each `(beside)` — that the file does not hold, by identity alone. Each is answered `nowhere` exactly as a `read` entry is, with no `held_at` sentence and no evidence: a pair the file is not bound to is quoted into no record and released by no one, so what was looked at to say so has no reader. A node the file is bound to is never named here — a release rests on the evidence its `nowhere` quotes. Omitted where no such node is absent; a `read` entry answering such a node is still accepted.",
+      "description": "The nodes of the set read beside the file's bindings — an adoption's candidates; the pack marks each `(beside)` — that the file does not hold, by identity alone. Each is answered `nowhere` exactly as a `read` entry is, with no `held_at` sentence and no evidence: a pair the file is not bound to is quoted into no record and released by no one, so what was looked at to say so has no reader. A node the file is bound to is never named here — a release rests on the evidence its `nowhere` quotes. Omitted where no such node is absent; a `read` entry answering such a node is still accepted.",
       "items": {
         "$ref": "#/$defs/specNodeRef"
       }

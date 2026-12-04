@@ -64,15 +64,15 @@ records:
    nobody has read it against the node, and so does every pair of the delivery's own nodes named
    under `--node`, whatever the trace says of them. `--bind-record` rechecks each omission when it
    binds, and refuses the record where the pair has lost `judged` since the staging.
-2. **The plan's nodes ride along on every file.** Each `--node` is the identity of a node the
-   tasks under review implement, exactly as `plan.json` names it. Every subagent reads them and
-   answers for them in its return, so a fact the delivery wrote against a node its record never
-   bound is still read against that node. They are never bound from here: a binding this review
-   wrote would be a claim no implementation record made.
+2. **The plan's nodes are candidates.** Each `--node` is a node the tasks under review implement,
+   as `plan.json` names it. «The plan's nodes are candidates: the candidate index names every one
+   of them, and a judge opens one where a fact in its file points to it.» (SPEC-005 R14) No pack
+   carries them and no return answers for them. They are never bound from here: a binding this
+   review wrote would be a claim no implementation record made.
 
 A file the trace binds nothing to — a test, a file the records did not name under `encoded_at` —
-is still handed a subagent, over the plan's nodes alone, and still staged under `unbound`: being
-read and being claimed by a binding are two facts, and the record owes both.
+is still handed a subagent, over no node of its own, and still staged under `unbound`: being read
+and being claimed by a binding are two facts, and the record owes both.
 
 ## Two states that continue differently
 

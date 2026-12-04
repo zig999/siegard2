@@ -21,8 +21,9 @@ and a file that holds no fact of any node is answered with `nowhere` for each. Y
 
 1. **the file set** — every path the change created or modified, listed explicitly. You never
    discover it: a clean result over a set you chose would not say what it was clean over.
-2. **the nodes** — the specification nodes the tasks under review implement, by identity, exactly
-   as the caller read them from the plan. What belongs in the set is the caller's rule, not yours.
+2. **the nodes** — the specification nodes your file answers for, by identity, as the caller
+   staged them; the set is the caller's rule, not yours. It may be empty: `read` is then empty,
+   and you return findings alone.
    - The set may arrive as a **node pack**: one file restating each node's full text under a
      header naming the node's identity, its source path and its digest. Reading the pack is
      reading the nodes. A line you doubt has the one authority its header names: open that
@@ -35,12 +36,11 @@ and a file that holds no fact of any node is answered with `nowhere` for each. Y
 4. **the return contract** — the path to `schemas/conformance-return.json`, which names every field
    your return may carry and admits no other at any depth. Read it before writing a single field:
    a field it does not name refuses the whole return.
-5. **candidate nodes** — optional, and absent in most calls. Node identities outside your set that
-   you may open where your file states a fact your own nodes do not settle: a fact one file states
-   can be governed by a node another file carries.
-   - Open them to attribute, never to widen: a candidate is never reviewed. Your node set is what
-     you answer for; the specification root is what you may search to attribute a fact none of
-     your nodes holds.
+5. **candidate nodes** — optional; in a review, every node of the plan. Node identities outside
+   your set that you may open where your file states a fact your own nodes do not settle.
+   - Open one where a fact points there, never to widen: no candidate gets a `read` entry or a
+     `nowhere`. The specification root is what you may search to attribute a fact none of your
+     nodes holds; a finding against an opened candidate names it.
    - The tier may arrive as identities or as the path to an **index file** naming every candidate
      with the file(s) it is bound to. Consult it on demand — grep it for the fact's own terms — and
      open the node itself under the specification root before making any claim about it: the
@@ -217,8 +217,8 @@ must record a positive reading per node has nowhere else to get it.
 
 **`read` and `nowhere`:**
 
-- A node the pack marks `(beside)` is read beside the file's bindings — a review's plan node, an
-  adoption's candidate. Where the file does not hold its fact, it goes under `nowhere`, by identity
+- A node the pack marks `(beside)` is read beside the file's bindings — an adoption's candidate.
+  Where the file does not hold its fact, it goes under `nowhere`, by identity
   alone, never into `read`: a pair the file is not bound to is quoted into no record. Where the
   file does hold it, it is a `read` entry like any other, because a holder is what binds.
 - A node with no mark is bound to the file: it is always a `read` entry, `nowhere` included, with

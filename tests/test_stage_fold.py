@@ -1954,29 +1954,34 @@ def test_a_review_stages_every_pair_nobody_judged_and_keeps_the_candidate_tier(c
     assert "staged by a review" in done.stdout
 
 
-def test_the_plans_nodes_are_read_on_every_file_and_bound_from_nowhere(consumer):
-    """The plan's node goes into every pack and every return answers for it, so a fact the delivery
-    wrote against a node its record never bound is still read against that node. It is never
-    bound: a binding the review wrote would be a claim no implementation record made."""
+def test_the_plans_nodes_reach_no_pack_and_every_one_is_in_the_candidate_index(consumer):
+    """SPEC-005 R14: a file's judge is handed the nodes the trace binds to that file and no
+    others. The plan's nodes are candidates — every one is in the index, a bound one beside the
+    files it is bound to and an unbound one apart — and no return answers for them. They are
+    never bound: a binding the review wrote would be a claim no implementation record made."""
     third = "domain/troubleshooting/hypothesis"
-    done, workspace = review_staged(consumer, "--node", third)
+    done, workspace = review_staged(consumer, "--node", third, "--node", NODE)
     assert done.returncode == 0, done.stdout + done.stderr
     manifest = manifest_of(workspace)
-    assert manifest["also"] == [third]
+    assert manifest["also"] == [third, NODE]
     for given in (FILE, SECOND):
-        assert manifest["files"][given]["also"] == [third]
-        assert third not in manifest["files"][given]["nodes"]
-        assert f"=== {third}" in Path(manifest["files"][given]["pack"]).read_text(encoding="utf-8")
-    assert third not in manifest["candidates"], \
-        "a node every judge already holds is not a candidate anyone needs to open"
-    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER, third]))
-    save_return(consumer, "first-review", SECOND, clean_return([NODE, third]))
+        assert manifest["files"][given]["also"] == []
+        pack = Path(manifest["files"][given]["pack"]).read_text(encoding="utf-8")
+        assert f"=== {third}" not in pack and "(beside)" not in pack
+        assert f"=== {NODE}\n" in pack, "a plan node the trace binds to the file stays its own"
+    index = (workspace / "candidates.txt").read_text(encoding="utf-8")
+    assert f"{third} — a node of the plan under review; bound in this batch to no file" in index
+    assert index.count(f"{NODE} — ") == 1 and f"{NODE} — bound in this batch to:" in index
+    assert "2 plan node(s) in the candidate index, in no pack" in done.stdout
+    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER]))
+    save_return(consumer, "first-review", SECOND, clean_return([NODE]))
     record = consumer / "siegard-reconcile" / "first-review.md"
     done = run("--fold", consumer / "backend", workspace, premised(consumer), record)
     assert done.returncode == 0, done.stdout + done.stderr
     front = yaml.safe_load(record.read_text(encoding="utf-8").split("---")[1])
     assert third not in {entry["node"] for entry in front["nodes"]}
     assert "Staged by a review" in front["notes"] and third in front["notes"]
+    assert "in the candidate index and in no pack" in front["notes"]
     assert run("--bind-record", consumer / "backend", consumer / "specs",
                record).returncode == 0
     trace_now = json.loads((consumer / "siegard-trace.json").read_text(encoding="utf-8"))
@@ -1985,20 +1990,25 @@ def test_the_plans_nodes_are_read_on_every_file_and_bound_from_nowhere(consumer)
         "the drifted file's collateral binding was restamped by the review's own bind"
 
 
-def test_a_return_that_skips_a_plan_node_is_a_delegation_to_run_again(consumer):
+def test_a_return_that_answers_a_plan_node_is_a_delegation_to_run_again(consumer):
+    """A plan node is a candidate: answered in `read` or named under `nowhere`, it is an answer
+    outside the subagent's set, and the fold refuses the return rather than folding around it."""
     third = "domain/troubleshooting/hypothesis"
     _, workspace = review_staged(consumer, "--node", third)
-    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER]))
-    save_return(consumer, "first-review", SECOND, clean_return([NODE, third]))
     record = consumer / "siegard-reconcile" / "first-review.md"
-    done = run("--fold", consumer / "backend", workspace, premised(consumer), record)
-    assert done.returncode == 1
-    assert f"no entry for {third}" in done.stdout
+    for answered in (clean_return([NODE, third]), clean_return([NODE], nowhere=[third])):
+        save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER]))
+        save_return(consumer, "first-review", SECOND, answered)
+        done = run("--fold", consumer / "backend", workspace, premised(consumer), record)
+        assert done.returncode == 1
+        assert f"read: {third} is not in this subagent's node set" in done.stdout
+        assert not record.exists()
 
 
-def test_a_file_the_trace_binds_nothing_to_is_still_judged_over_the_plans_nodes(consumer):
-    """Outside a review an untraced file is reported and skipped. A review reads it: the file is
-    part of the change, and the plan's nodes are what it was written against. Being judged and
+def test_a_file_the_trace_binds_nothing_to_is_judged_over_no_node_of_its_own(consumer):
+    """Outside a review an untraced file is reported and skipped. A review with a plan reads it,
+    over no node of its own: the file is part of the change, its judge still raises what it
+    states that no node holds, and the plan's nodes sit in the index beside it. Being judged and
     being unbound are two facts, and the file carries both — the record owes `unbound` for every
     named file no node accounts for, and a staging that dropped the file from `unbound` because
     a judge read it would compose a record its own contract refuses."""
@@ -2009,13 +2019,14 @@ def test_a_file_the_trace_binds_nothing_to_is_still_judged_over_the_plans_nodes(
     assert done.returncode == 0, done.stdout + done.stderr
     manifest = manifest_of(workspace)
     assert manifest["unbound"] == [untraced]
-    assert manifest["files"][untraced] == {"nodes": [], "also": [third],
+    assert manifest["files"][untraced] == {"nodes": [], "also": [],
                                            "pack": manifest["files"][untraced]["pack"]}
-    assert "1 file(s) the trace binds nothing to, 1 of them judged over the plan's nodes alone" \
+    assert "=== " not in Path(manifest["files"][untraced]["pack"]).read_text(encoding="utf-8")
+    assert "1 file(s) the trace binds nothing to, 1 of them judged over no node of their own" \
         in done.stdout
-    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER, third]))
+    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER]))
     save_return(consumer, "first-review", untraced, clean_return(
-        [third], findings=[{"node": NODE, "kind": "contradicts", "where": "line 1",
+        [], findings=[{"node": NODE, "kind": "contradicts", "where": "line 1",
                             "evidence": "export const x = 1;", "cost": "the case is misnamed"}]))
     premise = dict(PREMISE, files=[PREMISE["files"][0],
                                    {"path": untraced, "change": "new, written by the delivery"}])
@@ -2430,10 +2441,10 @@ def test_a_contradiction_naming_no_node_over_an_untraced_file_refuses_the_fold(c
     (consumer / "backend" / untraced).write_text("export const x = 1;\n", encoding="utf-8")
     done, workspace = review_staged(consumer, "--node", third, files=[FILE, untraced])
     assert done.returncode == 0, done.stdout + done.stderr
-    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER, third]))
+    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER]))
     finding = {"kind": "contradicts", "where": "line 1", "evidence": "export const x = 1;",
                "cost": "a constant no node names"}
-    save_return(consumer, "first-review", untraced, clean_return([third], findings=[finding]))
+    save_return(consumer, "first-review", untraced, clean_return([], findings=[finding]))
     premise = dict(PREMISE, files=[PREMISE["files"][0],
                                    {"path": untraced, "change": "new, written by the delivery"}])
     record = consumer / "siegard-reconcile" / "first-review.md"
@@ -2444,7 +2455,7 @@ def test_a_contradiction_naming_no_node_over_an_untraced_file_refuses_the_fold(c
     assert not record.exists()
 
     save_return(consumer, "first-review", untraced,
-                clean_return([third], findings=[dict(finding, kind="unstated")]))
+                clean_return([], findings=[dict(finding, kind="unstated")]))
     done = run("--fold", consumer / "backend", workspace, premised(consumer, premise), record)
     assert done.returncode == 0, done.stdout + done.stderr
     front = yaml.safe_load(record.read_text(encoding="utf-8").split("---")[1])
@@ -2855,19 +2866,6 @@ def test_a_node_read_beside_and_named_nowhere_folds_as_a_read_nowhere(adopting):
         "the bare identity and the `read` entry are one answer, and fold to one record"
 
 
-def test_a_plan_node_named_nowhere_folds_a_review_as_a_read_nowhere_does(consumer):
-    third = "domain/troubleshooting/hypothesis"
-    _, workspace = review_staged(consumer, "--node", third)
-    save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER], nowhere=[third]))
-    save_return(consumer, "first-review", SECOND, clean_return([NODE], nowhere=[third]))
-    record = consumer / "siegard-reconcile" / "first-review.md"
-    done = run("--fold", consumer / "backend", workspace, premised(consumer), record)
-    assert done.returncode == 0, done.stdout + done.stderr
-    front = yaml.safe_load(record.read_text(encoding="utf-8").split("---")[1])
-    assert third not in {entry["node"] for entry in front["nodes"]}
-    assert all(entry["conforms"] for entry in front["nodes"])
-
-
 def test_a_bound_node_named_nowhere_is_a_delegation_to_run_again(consumer):
     """A bound pair read nowhere is quoted into the record a release is decided from; a bare name
     quotes nothing, so the return is refused rather than folded around."""
@@ -2893,16 +2891,20 @@ def test_a_node_answered_in_read_and_in_nowhere_is_refused(adopting):
     assert not record.exists()
 
 
-def test_the_pack_marks_every_node_read_beside_the_files_bindings(consumer):
-    third = "domain/troubleshooting/hypothesis"
-    _, workspace = review_staged(consumer, "--node", third)
+def test_the_pack_marks_every_node_read_beside_the_files_bindings(adopting):
+    _, workspace = adopt_staged(adopting)
     pack = Path(manifest_of(workspace)["files"][FILE]["pack"]).read_text(encoding="utf-8")
     headers = [line for line in pack.splitlines() if line.startswith("=== ")]
-    assert headers == [f"=== {NODE}", f"=== {OTHER}", f"=== {third} (beside)"]
+    assert headers == [f"=== {node} (beside)" for node in CANDIDATES]
     assert "named under `nowhere`, by identity alone" in pack
-    _, workspace = staged(consumer)
-    plain = Path(manifest_of(workspace)["files"][FILE]["pack"]).read_text(encoding="utf-8")
-    assert "(beside)" not in plain, "a pack with nothing read beside offers no bare answer"
+
+
+def test_a_pack_with_nothing_read_beside_offers_no_bare_answer(consumer):
+    for done, workspace in (staged(consumer, slug="plain"),
+                            review_staged(consumer, "--node", "domain/troubleshooting/hypothesis")):
+        assert done.returncode == 0, done.stdout + done.stderr
+        pack = Path(manifest_of(workspace)["files"][FILE]["pack"]).read_text(encoding="utf-8")
+        assert "(beside)" not in pack and "`nowhere`, by identity alone" not in pack
 
 
 def test_a_later_adoption_that_finds_a_candidate_unheld_closes_its_earlier_finding(adopting):

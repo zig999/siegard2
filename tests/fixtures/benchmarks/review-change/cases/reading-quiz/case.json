@@ -77,9 +77,9 @@
    "id": 8,
    "q": "A file of the set that the trace binds nothing to (a test, say). What does the staging do with it?",
    "options": [
-    "Hands it a judge over the plan's nodes alone, and stages it under `unbound`",
+    "Hands it a judge over no node of its own, and stages it under `unbound`",
     "Hands it no judge, and stages it under `unbound`",
-    "Hands it a judge over the plan's nodes alone, and binds them to it at the fold",
+    "Hands it a judge over the plan's nodes alone, and stages it under `unbound`",
     "Hands it a judge over every node of the candidate index"
    ]
   },
