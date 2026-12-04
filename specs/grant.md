@@ -161,7 +161,7 @@ bound a script on disk decides.
   last act, after the measure, as a closed initiative is no root the grant covers.
 - **R11** — Where the project holds an armed grant holding `close`, a closing asks `bin/grant.py --close` over the initiative, named by `--slug`, before its marker is written, and a first line `refuses` stops it unless the person's own words in the session name that initiative's closing. The ask a closing persists is words copied whole — the grant's, read from the file the grant names, where the closing is taken under it, or else the person's own — and never a summary the session writes.
 
-- **R12** — Where the project holds an armed grant, each `take` and `judge` a command prints — `bin/handoff.py --render` or `bin/grant.py --decide` — is an obligation of the session that ran it, which the plugin's `PostToolUse` hook records under the repository's git directory, never in the tree, from the command's own output and never from the session's transcript; a new answer replaces the obligations an earlier one left. A `take` is carried out by a `Skill` invocation of the door it named, a `judge` by an `Agent` spawn of `siegard:door-decider`. A stop of a session whose obligation is not carried out is blocked once by the plugin's `Stop` hook, its reason the grant's line and what carries it out, and the session's next stop is allowed whatever it holds. Each recording, carrying out, block and release is one line of `grant-checks.jsonl` beside the grant, carrying the `mode` it was answered under. `SIEGARD_GRANT_STOP` set to `measure` logs a stop's block without blocking, and a stop the grant blocks is not read by the handoff check. In the bound session continuation (R16) answers the stop and this requirement records only.
+- **R12** — Where the project holds an armed grant, each `take` and `judge` a command prints — `bin/handoff.py --render` or `bin/grant.py --decide` — is an obligation of the session that ran it, which the plugin's `PostToolUse` hook records under the repository's git directory, never in the tree, from the command's own output and never from the session's transcript; a new answer replaces the obligations an earlier one left. A `take` is carried out by a `Skill` invocation of the door it named, a `judge` by an `Agent` spawn of `siegard:door-decider`. A stop of a session whose obligation is not carried out is blocked once by the plugin's `Stop` hook, its reason the grant's line and what carries it out, and the session's next stop is allowed whatever it holds. Each recording, carrying out, block and release is one line of `grant-checks.jsonl` beside the grant, carrying the `mode` it was answered under. `SIEGARD_GRANT_STOP` set to `measure` logs a stop's block without blocking, and a stop the grant blocks is not read by the handoff check. In the bound session continuation (R16) answers the stop and this requirement records only. Each `allowed` line carries a `class`, decided by the code that allowed the stop and never read from a model's text: `in-flight`, `person-turn`, `words-met`, `cannot-answer`, `taken-in-run`, `end`, `decision-stop`, or `stop-line`, which carries `stop_class`, the SPEC-008 R21 class its stop line opens with; a line that carries none is counted apart.
 - **R13** — A stop that hands a decision with no render printed since the session's last stop is
   answered by continuation (R10) in the bound session, and by the handoff check (SPEC-008 R15) in
   any other.
@@ -270,13 +270,18 @@ bound a script on disk decides.
   answered, by a `decided:` line over its file in mode `corrective`, is not answered twice. A door's
   once-ness is held per door, task and mode — `deliver`, `proof-only` or `corrective` — so a
   proof-only re-delivery and a findings correction are never the same door taken twice.
+  The `/plan-work` an `outside-task` stop hands is the same door in mode `outside-task`, over the
+  task the newest `wip` commit of the initiative names, read from disk and never from the session's
+  account: `--decide` names it `/plan-work <task> (outside-task)` while the initiative's log ends on that
+  stop and no route skill's commit answered it, so the run's first `/plan-work` and this one are
+  never the same door taken twice.
 
 ### The gates
 
 - **R7** — `bin/grant.py --commit`, over the paths a commit names, answers `accepts` where the
   grant holds `commits` and no path is outside the project, a path of `siegard.json`, a declared
   standard, `CLAUDE.md`, a file that holds credentials (an `.env` example, sample or template file
-  holds none), or a `closure.md` while the close clause does not hold. A grant holding `commits` lets a session commit any other path,
+  holds none, and neither does a secret scanner's own configuration — `.secretlintignore`, `.secretlintrc.json` or `.gitleaksignore`, by exact name — nor the captured output of a step of a run that ended `passed` whose executable is `secretlint` or `gitleaks` and whose command carries no `--exit-code`; the folder part of the path is still held to the credential names), or a `closure.md` while the close clause does not hold. A grant holding `commits` lets a session commit any other path,
   a specification file `HEAD` already holds included; the gate cannot tell a path the session wrote
   from one it found pending, and the session rules' stop on a root holding a change a route skill
   did not make is what keeps that. Under any grant whose `doors` is not empty, it accepts a commit

@@ -848,6 +848,49 @@ def test_an_env_example_is_accepted_and_an_env_file_is_not(project):
         assert commit_check(project, name).stdout.splitlines()[0] == "refuses", name
 
 
+def test_a_scanner_s_own_configuration_is_no_file_that_holds_credentials(project):
+    """«an `.env` example, sample or template file holds none» (SPEC-011 R7) reads the same way for
+    the three files a secret scanner reads its rules from, by exact name; the folder part is still
+    held to the credential names, and a lookalike name is refused."""
+    deliver(project)
+    assert arm(project, "--commits").returncode == 0
+    for name in ("backend/.secretlintignore", "backend/.secretlintrc.json", ".gitleaksignore"):
+        assert commit_check(project, name).stdout.splitlines()[0] == "accepts", name
+    for name in ("secrets/.secretlintignore", "backend/.secretlintrc.js", "backend/secretlint.log",
+                 "backend/.secretlintignore.bak"):
+        assert commit_check(project, name).stdout.splitlines()[0] == "refuses", name
+
+
+def scanner_run(project: dict, name: str, command: str, outcome: str = "passed",
+                step_outcome: str = "passed") -> str:
+    run = project["home"] / "deliveries" / SLUG / "run" / name
+    run.mkdir(parents=True)
+    (run / "secrets.log").write_text("no findings\n", encoding="utf-8")
+    (run / "run.json").write_text(json.dumps({
+        "outcome": outcome, "failed_step": None,
+        "steps": [{"name": "secrets", "command": command, "outcome": step_outcome,
+                   "exit_code": 0, "output": "secrets.log"}]}), encoding="utf-8")
+    return f"deliveries/{SLUG}/run/{name}/secrets.log"
+
+
+def test_the_capture_of_a_passed_scanner_step_is_no_file_that_holds_credentials(project):
+    """The step's own capture is accepted where its run passed, its step passed and its executable
+    is `secretlint` or `gitleaks` with no `--exit-code`; any other command, a failed run or a
+    step that could pass over a finding is refused by name."""
+    deliver(project)
+    assert arm(project, "--commits").returncode == 0
+    ok = scanner_run(project, "t-1", "secretlint --maskSecrets .")
+    assert commit_check(project, ok).stdout.splitlines()[0] == "accepts", commit_check(project, ok).stdout
+    assert commit_check(project, scanner_run(project, "t-2", "gitleaks detect")).stdout \
+        .splitlines()[0] == "accepts"
+    for index, (command, outcome) in enumerate([
+            ("cat .env", "passed"), ("gitleaks detect --exit-code 0", "passed"),
+            ("secretlint .", "failed")]):
+        path = scanner_run(project, f"r-{index}", command, step_outcome=outcome,
+                           outcome="passed" if outcome == "passed" else "failed")
+        assert commit_check(project, path).stdout.splitlines()[0] == "refuses", command
+
+
 def test_a_grant_without_a_slug_accepts_the_same_paths(project):
     deliver(project)
     assert arm(project, "--commits", slug=None).returncode == 0

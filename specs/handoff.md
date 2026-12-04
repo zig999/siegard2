@@ -143,6 +143,7 @@ review, a drift count — as one bullet list; that part is decided in the report
    26 reports on 2026-10-05, 11 asking for the recommendation after 14 handoffs that handed
    doors on 2026-10-13 — are a person's, read from the transcript; a later reading in that unit
    is compared to them, never to the count.
+   A human turn is an entry the person typed: an entry the harness marks `isMeta` — hook feedback, a skill's re-invocation, a scheduled firing — and a continuation summary are none, so telemetry counts neither as one; the baselines above were read before that exclusion and are compared to a later reading as history, never as the same count.
 4. Telemetry reads every assistant message that precedes a human turn in its window with the
    functions `bin/handoff.py --check` runs — one definition — and counts how many there are, how
    many hand a decision, how many of those exceed the message ceiling, how many carry a term of

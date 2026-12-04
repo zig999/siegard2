@@ -82,7 +82,8 @@ def main() -> int:
             with contextlib.redirect_stderr(io.StringIO()):
                 if grant.bound_record(siegard_dir, session)[0] is not None:
                     grant.gate_log(siegard_dir, session, "allowed", grant.gate_mode(os.environ),
-                                   reason="background work in flight", background=len(waiting))
+                                   reason="background work in flight", background=len(waiting),
+                                   **{"class": "in-flight"})
         except (Exception, SystemExit):
             pass
         return 0

@@ -213,6 +213,7 @@ def test_a_log_ending_on_a_classed_stop_line_allows_the_stop(project):
     assert "stop: blocking — the task waits" in held["systemMessage"]
     [line] = checks(project)
     assert line["event"] == "allowed" and line["record_mode"] == "stop"
+    assert line["class"] == "stop-line" and line["stop_class"] == "blocking"
 
 
 def test_nothing_left_to_take_allows_the_stop(project):
@@ -230,6 +231,7 @@ def test_nothing_left_to_take_allows_the_stop(project):
     assert f"{SLUG}: nothing is left to take" in held["systemMessage"]
     [line] = checks(project)
     assert line["event"] == "allowed" and line["record_mode"] == "end"
+    assert line["class"] == "end" and "stop_class" not in line
 
 
 def test_a_judged_door_met_with_its_budget_spent_allows_the_stop(project):
@@ -280,6 +282,44 @@ def test_the_same_door_over_the_same_task_in_the_same_mode_is_taken_once_in_a_ru
     held = answer(stop(project))
     assert held.get("decision") != "block", held
     assert checks(project)[-1]["event"] == "allowed"
+
+
+def outside_task_stop(project: dict) -> None:
+    """A delivery that stopped: its work in progress committed, then the `outside-task` stop line."""
+    (project["home"] / "wip.txt").write_text("partial\n", encoding="utf-8")
+    commit(project["home"], f"implement-task {SLUG}: wip {TASK}", "wip.txt")
+    log_line(project, "stop: outside-task — the build is red over a tree the delivery left unchanged")
+
+
+def plan_work_record(project: dict) -> dict:
+    door = {"reply_word": "1", "entry": "/plan-work", "what_it_does": "correct the red outside the task",
+            "invocation": f"/siegard:plan-work {project['home']} slug {SLUG} — the red run, by path",
+            "check": {"answer": "accepts"}}
+    return {"kind": "decision", "slug": SLUG, "mode": "deliver",
+            "decisions": [{"ask": "go on", "recommended": door, "others": []}]}
+
+
+def test_the_corrective_door_an_outside_task_stop_hands_is_keyed_on_the_stopped_task(project):
+    """«A door's once-ness is held per door, task and mode» (SPEC-011 R20): the `/plan-work` that
+    answers an `outside-task` stop is `/plan-work <the stopped task> (outside-task)`, read from the
+    work-in-progress commit on disk, so the run's first `/plan-work` is never the same door."""
+    ready(project, "--doors", "plan-work,implement-task")
+    outside_task_stop(project)
+    lines, _ = grant_script.decide(project["home"], plan_work_record(project), SLUG, BOUND)
+    decided = next(line.strip() for line in lines if line.strip().startswith("decided: "))
+    assert decided.startswith(f"decided: /plan-work {TASK} (outside-task) — "), decided
+    fields = goal.resolve(project["home"], None)
+    assert grant_script.outside_task_subject(fields, SLUG) == TASK
+
+
+def test_a_plan_work_door_over_a_log_that_ends_on_no_outside_task_stop_keeps_its_own_label(project):
+    ready(project, "--doors", "plan-work,implement-task")
+    (project["home"] / "wip.txt").write_text("partial\n", encoding="utf-8")
+    commit(project["home"], f"implement-task {SLUG}: wip {TASK}", "wip.txt")
+    log_line(project, "stop: blocking — every task without a record waits on something")
+    lines, _ = grant_script.decide(project["home"], plan_work_record(project), SLUG, BOUND)
+    decided = next(line.strip() for line in lines if line.strip().startswith("decided: "))
+    assert decided.startswith("decided: /plan-work — "), decided
 
 
 def test_a_take_whose_door_was_never_invoked_is_answered_again_and_not_allowed(project):
@@ -436,6 +476,7 @@ def test_a_stop_with_background_work_in_flight_is_allowed_and_not_counted(projec
     [line] = checks(project)
     assert line["event"] == "allowed" and line["reason"] == "background work in flight"
     assert line["background"] == 1 and line["session_id"] == BOUND
+    assert line["class"] == "in-flight"
     assert blocked(stop(project))
 
 

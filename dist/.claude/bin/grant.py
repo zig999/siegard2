@@ -106,6 +106,8 @@ ENDED_FILE = "grants-ended.jsonl"
 ASK_LINE = re.compile(r"^ask: (\S+) \(sha256 ([0-9a-f]{16})\)")
 CREDENTIALS = re.compile(r"(^\.env|\.(pem|key|p12|pfx|jks)$|^id_(rsa|dsa|ecdsa|ed25519)|"
                          r"credential|secret|(^|/)\.ssh/|(^|/)\.aws/)", re.I)
+SCANNER_CONFIG = (".secretlintignore", ".secretlintrc.json", ".gitleaksignore")
+SCANNERS = ("secretlint", "gitleaks")
 EXAMPLE_ENV = re.compile(r"^\.env(\.[\w-]+)*\.(example|sample|template)$", re.I)
 CLOSED_AFTER = ("records", "review", "criteria", "delivery", "plan", "specification")
 ROUTE_DOORS = ("analyse", "plan-work")
@@ -682,8 +684,16 @@ def decide(project_root: Path, record: dict, slug: str | None = None,
             lines.append(f"decision {number}: stop: the closing is not one this grant's close gate "
                          f"accepts as the tree stands")
             continue
+        mode = record.get("mode")
+        subject = None if routing or not any(
+            skill_of(door) == "plan-work" for door in
+            ([decision.get("recommended")] if decision.get("recommended") else [])
+            + list(decision.get("others") or []) if isinstance(door, dict)) \
+            else outside_task_subject(fields, held.get("slug") or slug or initiative)
+        if subject:
+            decision, mode = {**decision, "subject": subject}, "outside-task"
         answered = decide_one(number, decision, held, fields, None if routing else
-                              held.get("slug") or slug or initiative, routing, record.get("mode"))
+                              held.get("slug") or slug or initiative, routing, mode)
         if scope_end:
             answered = [line.replace(" — precondition unmet — ", " — precondition unmet — at the "
                                      "scope's end, ", 1)
@@ -722,7 +732,8 @@ def commit_gate(project_root: Path, files: list[str]) -> tuple[list[str], bool]:
                          f"standard it declares")
         elif base == "CLAUDE.md":
             found.append(f"refused: {name} is CLAUDE.md, which only the person changes")
-        elif (CREDENTIALS.search(name[:-len(base)]) if EXAMPLE_ENV.match(base)
+        elif (CREDENTIALS.search(name[:-len(base)])
+              if EXAMPLE_ENV.match(base) or base in SCANNER_CONFIG or scanner_capture(fields, spelled)
               else CREDENTIALS.search(base) or CREDENTIALS.search(name)):
             found.append(f"refused: {name} names a file that holds credentials")
         elif base == "closure.md" and not held["close"]:
@@ -735,6 +746,36 @@ def commit_gate(project_root: Path, files: list[str]) -> tuple[list[str], bool]:
                  f"checked: {len(files)} path(s), none outside the project, a standard, "
                  f"CLAUDE.md, a credential or a closure without `close`"]
     return found, not any(line.startswith("refused:") for line in found)
+
+
+def scanner_capture(fields: dict, spelled: Path) -> bool:
+    """Whether a path is the captured output of a step of a run that ended `passed` and whose
+    command is a secret scanner's — `secretlint` or `gitleaks` as the executable, no `--exit-code`
+    argument that would let it pass over a finding: «An `.env` example, sample or template file
+    holds none» (SPEC-011 R7) reads the same way — a file the scanner wrote about credentials holds
+    none. The folder part of the path is still held to the credential names."""
+    import deliver
+    import door
+    delivery = fields["delivery_root"].resolve()
+    if not spelled.is_relative_to(delivery):
+        return False
+    parts = spelled.relative_to(delivery).parts
+    if len(parts) != 4 or parts[1] != door.RUN_DIR:
+        return False
+    captured, _ = deliver.read_run(delivery / parts[0] / door.RUN_DIR / parts[2] / "run.json",
+                                   f"{door.RUN_DIR}/{parts[2]}")
+    if captured is None or captured.get("outcome") != "passed":
+        return False
+    for step in captured.get("steps") or []:
+        try:
+            argv = shlex.split(str(step.get("command") or ""))
+        except ValueError:
+            continue
+        if step.get("output") == parts[3] and step.get("outcome") == "passed" and argv \
+                and Path(argv[0]).name in SCANNERS \
+                and not any(arg.startswith("--exit-code") for arg in argv[1:]):
+            return True
+    return False
 
 
 def orchestration_path(fields: dict, raw: str) -> bool:
@@ -1123,6 +1164,28 @@ def carried_out_entries(siegard_dir: Path, since_commit: str, home: Path) -> dic
     return found
 
 
+def outside_task_subject(fields: dict, slug: str | None) -> str | None:
+    """The task an unanswered `outside-task` stop left, read from disk: «a door's once-ness is held
+    per door, task and mode» (SPEC-011 R20). The initiative's newest line that is no door line is
+    an `outside-task` stop no route skill's commit answered, and the task is the one the newest
+    `wip` commit over the slug names; None where either is missing, so the label stays the
+    door's own."""
+    if not slug:
+        return None
+    import deliver
+    log = fields["delivery_root"] / slug / "orchestration.md"
+    lines = [goal.log_line(line) for line in deliver.log_lines(log)]
+    lines = [line for line in lines if not line.startswith(goal.DOOR_VERBS)]
+    stopped = goal.STOP_LINE.match(lines[-1]) if lines else None
+    if not stopped or stopped.group(1) != "outside-task" or deliver.stop_answered(fields, slug, log):
+        return None
+    for entry in goal.git(fields["home"], "log", "--format=%h %s", "--grep=: wip ").splitlines():
+        found = deliver.WIP.match(entry)
+        if found and found.group(2) == slug and found.group(3).startswith("task/"):
+            return found.group(3)
+    return None
+
+
 def taken_in_run(fields: dict, held: dict, initiative: str, label: str,
                  siegard_dir: Path | None = None) -> bool:
     """Whether the run's log already holds a `decided:` line this grant took over the same door,
@@ -1193,7 +1256,7 @@ def project_continuation(siegard_dir: Path, session: str, held: dict, path: Path
         held.update({"blocks": 0, "last_answer": None})
         goal.write_armed(path, held)
         gate_log(siegard_dir, session, "allowed", mode, reason="the recorded words are met",
-                 token=token)
+                 token=token, **{"class": "words-met"})
         return {"systemMessage": f"Siegard: the project holds no live initiative and the "
                                  f"recorded words are met ({token})."}
     asked = (held.get("reach") or {}).get("ask")
@@ -1226,6 +1289,25 @@ def project_continuation(siegard_dir: Path, session: str, held: dict, path: Path
     return {"decision": "block", "reason": reason}
 
 
+STOP_CLASS_KEY = "class"
+
+
+def stop_class_of(record: dict, taken_twice: bool) -> dict:
+    """What an allowed stop is classed as, decided by the code that stops and never read from a
+    model's text: «Each `allowed` line carries a `class`» (SPEC-011 R12). `taken-in-run` where the
+    door was taken twice; `end` where `--next` answers that nothing is left; `stop-line` where the
+    record is the initiative's stop line, carrying `stop_class`, the class it opens with, «Each stop line carries one class, and each class names one stop» (SPEC-008 R21);
+    `decision-stop` for every other stop a decision answers."""
+    if taken_twice:
+        return {STOP_CLASS_KEY: "taken-in-run"}
+    if record.get("kind") == "end":
+        return {STOP_CLASS_KEY: "end"}
+    found = goal.STOP_LINE.match(goal.log_line(str(record.get("stop") or "")))
+    if found and found.group(1) in goal.STOP_CLASSES:
+        return {STOP_CLASS_KEY: "stop-line", "stop_class": found.group(1)}
+    return {STOP_CLASS_KEY: "decision-stop"}
+
+
 def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | None:
     """What a stop of the bound session is answered with: a block naming the door or the command
     the next step is, or None — the stop allowed — where nothing is left to take, the stop is
@@ -1244,7 +1326,8 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
         held["person_turn"] = False
         goal.write_armed(path, held)
         gate_log(siegard_dir, session, "allowed", mode,
-                 reason="the turn the person's message opened invoked no door")
+                 reason="the turn the person's message opened invoked no door",
+                 **{"class": "person-turn"})
         return None
     initiative = None
     try:
@@ -1265,7 +1348,7 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
         kind = answer_kind(lines)
     except (goal.Refused, OSError, KeyError, ValueError) as broken:
         gate_log(siegard_dir, session, "allowed", mode, initiative=initiative,
-                 reason=f"cannot answer: {broken}")
+                 reason=f"cannot answer: {broken}", **{"class": "cannot-answer"})
         return None
     decision = (record.get("decisions") or [{}])[0] if record.get("decisions") else {}
     door = decision.get("recommended") or {}
@@ -1278,13 +1361,15 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
                                    .encode("utf-8")).hexdigest()[:16]
     facts = {"initiative": initiative, "door": door.get("entry"), "task": task,
              "record_mode": record.get("mode"), "record": record_digest}
+    taken_twice = False
     if kind == "take" and decided and taken_in_run(fields, held, initiative, label, siegard_dir):
-        kind = "stop"
+        kind, taken_twice = "stop", True
         lines = [f"stop: {label} was already taken over this task in this mode in the run"]
     if kind == "stop":
         said = next((line.split("stop: ", 1)[1] for line in lines if "stop: " in line),
                     "nothing is left to take")
-        gate_log(siegard_dir, session, "allowed", mode, reason=said, **facts)
+        gate_log(siegard_dir, session, "allowed", mode, reason=said,
+                 **stop_class_of(record, taken_twice), **facts)
         held.update({"blocks": 0, "last_answer": None})
         goal.write_armed(path, held)
         return {"systemMessage": f"Siegard: {initiative} — {said}"}

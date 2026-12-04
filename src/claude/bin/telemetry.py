@@ -202,7 +202,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import handoff_stop
 
 CANNOT_RUN = 2
-CONTRACT = "siegard-telemetry/20"
+CONTRACT = "siegard-telemetry/21"
 SURVEY_ROOT = "siegard-survey"
 STANDS, REVISED, NODE_GONE, UNREADABLE, UNLOCATED = ("stands", "revised", "node-gone",
                                                      "unreadable", "unlocated")
@@ -629,7 +629,9 @@ def human_text_of(entry: dict) -> str | None:
     echo, a reminder it injects — and counted as they land, those can outnumber the person many
     times over. What remains after those blocks are removed is what a person wrote; a paste a
     person made stays, because the pasting was theirs. The text is read here and classified
-    here; nothing of it leaves the session's context."""
+    here; nothing of it leaves the session's context. An entry the harness marks `isMeta` or a
+    continuation summary is returned with its text and is no turn of the person's: the reader
+    of this function's result tells them apart, as `read_session` does."""
     if entry.get("type") != "user" or entry.get("isSidechain"):
         return None
     content = (entry.get("message") or {}).get("content")
@@ -749,21 +751,25 @@ def read_session(path: Path, since: datetime, until: datetime) -> tuple[dict, li
             continue
         entries_in_window += 1
         typed = human_text_of(entry)
-        if typed is not None:
+        if typed is not None and typed.startswith(CONTINUATION):
+            commit_word_in_summary = commit_word_in_summary or bool(COMMIT_WORDS.search(typed))
+        elif typed is not None and entry.get("isMeta") is True:
+            # What the harness writes in the person's role — a hook's feedback, a skill's
+            # re-invocation, a scheduled firing — is no turn of the person's; a loop's mark in
+            # a firing still shows that a loop was armed.
+            loop_armed = loop_armed or any(mark in typed for mark in LOOP_MARKS)
+        elif typed is not None:
             human_turns.append(iso(instant_of(stamp)))
             turns_since_skill += 1
-            if typed.startswith(CONTINUATION):
-                commit_word_in_summary = commit_word_in_summary or bool(COMMIT_WORDS.search(typed))
-            else:
-                commit_word_typed = commit_word_typed or bool(COMMIT_WORDS.search(typed))
-                loop_armed = loop_armed or any(mark in typed for mark in LOOP_MARKS)
-            if answered is not None and not typed.startswith(CONTINUATION):
+            commit_word_typed = commit_word_typed or bool(COMMIT_WORDS.search(typed))
+            loop_armed = loop_armed or any(mark in typed for mark in LOOP_MARKS)
+            if answered is not None:
                 handoff_form.append({"at": iso(instant_of(answered[1])), "skill": skill or "none",
                                      **handoff_form_of(answered[0])})
                 answered = None
             if len(typed) <= SHORT_TURN:
                 short_turns += 1
-            if "?" in typed and not typed.startswith(CONTINUATION):
+            if "?" in typed:
                 questions.append({
                     "at": iso(instant_of(stamp)), "skill": skill or "none",
                     "wait_seconds": seconds_between(last_assistant_at, stamp)
@@ -1871,7 +1877,51 @@ def proofs_section(delivery_root: Path | None, home: Path, since: datetime,
 # ------------------------------------------------------------------------- the handoffs
 
 
-def handoffs_section(harness: dict) -> dict:
+def grant_stops_of(home: Path, since: datetime, until: datetime) -> dict:
+    """The stops a grant allowed inside the window, by the `class` the code that allowed each wrote
+    into `grant-checks.jsonl` — «Each `allowed` line carries a `class`» (SPEC-011 R12). A line
+    that carries none is counted apart under `without_class`, never guessed from its reason; a
+    `stop-line` is counted again by the class its line opened with, «Each stop line carries one class, and each class names one stop» (SPEC-008 R21). A log that is not
+    there is said."""
+    found = {"source": None, "unavailable": None, "allowed": 0, "by_class": {},
+             "by_stop_class": {}, "without_class": 0}
+    probe = git(home, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if probe is None or probe.returncode != 0 or not probe.stdout.strip():
+        found["unavailable"] = "git names no common directory for this project"
+        return found
+    path = Path(probe.stdout.strip()) / goal.ARMED_DIR / "grant-checks.jsonl"
+    found["source"] = str(path)
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        found["unavailable"] = f"{path} does not exist: no grant answered a stop here"
+        return found
+    except OSError as broken:
+        found["unavailable"] = f"{path} is unreadable: {broken}"
+        return found
+    for raw in lines:
+        try:
+            entry = json.loads(raw)
+        except ValueError:
+            continue
+        moment = instant_of(entry.get("at")) if isinstance(entry, dict) else None
+        if moment is None or entry.get("event") != "allowed" or not since <= moment < until:
+            continue
+        found["allowed"] += 1
+        kind = entry.get("class")
+        if not isinstance(kind, str) or not kind:
+            found["without_class"] += 1
+            continue
+        found["by_class"][kind] = found["by_class"].get(kind, 0) + 1
+        inner = entry.get("stop_class")
+        if kind == "stop-line" and isinstance(inner, str) and inner:
+            found["by_stop_class"][inner] = found["by_stop_class"].get(inner, 0) + 1
+    found["by_class"] = dict(sorted(found["by_class"].items()))
+    found["by_stop_class"] = dict(sorted(found["by_stop_class"].items()))
+    return found
+
+
+def handoffs_section(harness: dict, home: Path, since: datetime, until: datetime) -> dict:
     """Every confirmation the sessions' human turns were, summed across sessions and set beside
     the Skill calls the sessions made. Nothing here is a judgment: a class is a word match, a
     wait is two timestamps apart, and `after_question` is a question mark in the paragraph the
@@ -1920,6 +1970,7 @@ def handoffs_section(harness: dict) -> dict:
             "by_class": by_class, "by_skill": dict(sorted(by_skill.items())), "lines": lines,
             "questions": {"count": sum(asked.values()), "by_skill": dict(sorted(asked.items()))},
             "in_span_commits": in_span,
+            "grant_stops": grant_stops_of(home, since, until),
             "goal_evaluations": goal_evaluations_of(harness)}
 
 
@@ -2148,7 +2199,7 @@ def build(project_root: Path, since_raw: str, until_raw: str | None,
         "scope": scope_section(work_root, delivery_root, home, repository["commits"]),
         "recommendations": recommendations_section(delivery_root, work_root, home, since, until),
         "proofs": proofs_section(delivery_root, home, since, until),
-        "handoffs": handoffs_section(harness),
+        "handoffs": handoffs_section(harness, home, since, until),
         "handoff_form": handoff_form_section(harness, home, since, until),
         "provenance": provenance_of(roots, harness, repository, decisions),
     }

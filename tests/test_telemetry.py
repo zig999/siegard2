@@ -463,7 +463,7 @@ def test_a_retirement_is_listed_apart_and_never_followed_as_a_decision(consumer)
                         "HOME": str(consumer["tmp"])})
     done, report = report_of(consumer)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert report["contract_version"] == "siegard-telemetry/20"
+    assert report["contract_version"] == "siegard-telemetry/21"
     assert [e.get("unstated") for e in report["decisions"]["added"]] == ["second"]
     assert [e["retired"] for e in report["decisions"]["retired"]] == [
         "held nowhere; the element left the specification"]
@@ -833,7 +833,7 @@ def test_a_message_transcribed_as_several_entries_is_counted_once(consumer):
                              60, isSidechain=True, agentId="a1"),
                      encoding="utf-8")
     _, report = report_of(consumer)
-    assert report["contract_version"] == "siegard-telemetry/20"
+    assert report["contract_version"] == "siegard-telemetry/21"
     assert report["harness"]["sessions"][0]["usage"] == {
         "input_tokens": 57, "cache_creation_input_tokens": 100,
         "cache_read_input_tokens": 1000, "output_tokens": 53}
@@ -1254,6 +1254,31 @@ def test_a_user_role_entry_the_harness_wrote_is_not_a_human_turn(consumer):
     _, report = report_of(consumer)
     s3 = next(s for s in report["harness"]["sessions"] if s["id"] == "s3")
     assert s3["human_turns_in_window"] == ["2026-08-20T10:14:00.000Z", "2026-08-20T10:15:00.000Z"]
+
+
+def meta(stamp: str, text: str) -> str:
+    return line(type="user", timestamp=stamp, sessionId="s3", cwd="/consumer", isMeta=True,
+                message={"role": "user", "content": text})
+
+
+def test_an_entry_marked_meta_and_a_continuation_summary_are_no_turn_of_the_person(consumer):
+    """Hook feedback, a skill re-invocation and a scheduled firing carry `isMeta`; a compaction
+    summary opens with the continuation sentence. None is typed by the person, so none is a turn;
+    a typed message is."""
+    (consumer["transcripts"] / "s3.jsonl").write_text(
+        meta("2026-08-20T10:10:00.000Z", "Stop hook feedback: continue with the next door")
+        + meta("2026-08-20T10:11:00.000Z", "Base directory for this skill: /x\n\nrun it")
+        + meta("2026-08-20T10:12:00.000Z", "scheduled firing: check the build")
+        + human("2026-08-20T10:13:00.000Z", "This session is being continued from a previous "
+                                            "conversation that ran out of context.")
+        + human("2026-08-20T10:14:00.000Z", "please look at the failing test")
+        + assistant("2026-08-20T10:16:00.000Z", {"type": "text", "text": "ok"}, session="s3",
+                    usage={"input_tokens": 1, "cache_creation_input_tokens": 0,
+                           "cache_read_input_tokens": 0, "output_tokens": 1}),
+        encoding="utf-8")
+    _, report = report_of(consumer)
+    s3 = next(s for s in report["harness"]["sessions"] if s["id"] == "s3")
+    assert s3["human_turns_in_window"] == ["2026-08-20T10:14:00.000Z"]
 
 
 def test_the_skill_template_names_the_contract_the_script_writes():
@@ -1728,6 +1753,41 @@ def test_the_stop_hooks_log_is_counted_beside_the_transcript_form(consumer):
     assert stops["longest"] == {"session": "s1", "at": "2026-08-20T10:10:00.000Z",
                                 "characters": 2100, "violations": 2}
     assert "stop checks: 3 stop(s) handing a decision checked, 2 violating" in done.stdout
+
+
+def test_the_stops_a_grant_allowed_are_counted_by_the_class_each_line_carries(consumer):
+    """SPEC-011 R12: each `allowed` line carries a `class`; a `stop-line` is counted again by its
+    SPEC-008 class, a line with none is counted apart and never guessed, and a line outside the
+    window or of another event is not this window's."""
+    log = stop_log(consumer["home"]).with_name("grant-checks.jsonl")
+    log.parent.mkdir(parents=True, exist_ok=True)
+
+    def allowed(at: str, event: str = "allowed", **more) -> str:
+        return json.dumps({"at": at, "session_id": "s1", "event": event, "mode": "enforce",
+                           **more}) + "\n"
+
+    log.write_text(
+        allowed("2026-08-20T09:59:59Z", **{"class": "end"})
+        + allowed("2026-08-20T10:05:00Z", **{"class": "stop-line", "stop_class": "blocking"})
+        + allowed("2026-08-20T10:06:00Z", **{"class": "stop-line", "stop_class": "blocking"})
+        + allowed("2026-08-20T10:07:00Z", **{"class": "in-flight"})
+        + allowed("2026-08-20T10:08:00Z", reason="an older line")
+        + allowed("2026-08-20T10:09:00Z", event="continued", **{"class": "end"}),
+        encoding="utf-8")
+    done, report = report_of(consumer)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [e.message for e in contract().iter_errors(report)] == []
+    stops = report["handoffs"]["grant_stops"]
+    assert stops["allowed"] == 4 and stops["without_class"] == 1
+    assert stops["by_class"] == {"in-flight": 1, "stop-line": 2}
+    assert stops["by_stop_class"] == {"blocking": 2}
+
+
+def test_a_project_no_grant_answered_in_has_its_grant_stops_unavailable_not_zero(consumer):
+    done, report = report_of(consumer)
+    stops = report["handoffs"]["grant_stops"]
+    assert stops["unavailable"].endswith("does not exist: no grant answered a stop here")
+    assert stops["allowed"] == 0
 
 
 def test_a_project_whose_stop_hook_logged_nothing_is_unavailable_not_zero(consumer):
