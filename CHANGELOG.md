@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.3.0 — 2026-12-04
+
+A derived take counts as taken in a run once its door's entry point was invoked there, and one left uncarried is answered again (SPEC-011 R10, R16); `--next` passes over a task stopped by a `wip` commit for the next deliverable one (SPEC-011 R17); a stop with background work in flight leaves one `allowed` line in the bound session (SPEC-011 R16). (`d7e2050`)
+
 ## 6.2.0 — 2026-12-03
 
 A grant that names no initiative continues over the project: of the live initiatives, the one the ask or the newest route skill names, else the first in slug order, and where none is live the stop is blocked until `bin/deliver.py --log` records a `met:` line naming the recorded ask's token (SPEC-011 R18). (`64e4d0a`)
