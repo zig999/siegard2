@@ -1054,6 +1054,19 @@ def test_one_refused_path_among_owned_ones_refuses_the_whole_commit(project):
     assert "refused: telemetry/report.json" not in out.stdout
 
 
+def test_one_file_flag_takes_every_path_that_follows_it(project):
+    """`--file a b c` checks the same paths `--file a --file b --file c` checks."""
+    deliver(project)
+    assert arm(project, "--commits").returncode == 0
+    paths = [f"deliveries/{SLUG}/implementation/checkout/record-order.md",
+             "target/src/orders/place.ts", "telemetry/report.json"]
+    run = grant("--commit", str(project["home"]), "--file", *paths)
+    assert run.stdout == commit_check(project, *paths).stdout
+    assert run.returncode == 0 and "checked: 3 path(s)" in run.stdout, run.stdout
+    out = grant("--commit", str(project["home"]), "--file", "telemetry/report.json", "siegard.json")
+    assert out.stdout.splitlines()[0] == "refuses" and "refused: siegard.json" in out.stdout
+
+
 # ------------------------------------------------------------ the skill and the rule (R1)
 
 

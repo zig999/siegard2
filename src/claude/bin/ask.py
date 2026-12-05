@@ -191,4 +191,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A reader that stops early — `| head` — ends this quietly, as it ends any command-line
+    # tool, never as a traceback and a failing exit over output that was sound.
+    import signal
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     sys.exit(main())

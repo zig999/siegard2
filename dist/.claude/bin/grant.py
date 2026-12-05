@@ -61,7 +61,7 @@ Usage:  grant.py --arm <project-root> [--slug <slug>] [--target <key>] [--doors 
                                     that commit, and refuses where none was; --slug names the
                                     stopped initiative, whose budget a judged choice draws on,
                                     where the grant names none
-        grant.py --commit <project-root> --file <path>...
+        grant.py --commit <project-root> --file <path> [<path>...]
                                     answer whether the grant lets a session commit these paths,
                                     spelled from the project root
         grant.py --close <project-root> [--slug <slug>]
@@ -1496,11 +1496,20 @@ def main(argv: list[str]) -> int:
                 print("\n".join(lines))
                 return 0 if ok else REFUSED
             if flag == "--commit":
+                # `--file a b` is `--file a --file b`: a path never begins with `--`.
                 files = []
                 while "--file" in args:
-                    files.append(take(args, "--file"))
+                    at = args.index("--file")
+                    end = at + 1
+                    while end < len(args) and not args[end].startswith("--"):
+                        end += 1
+                    if end == at + 1:
+                        raise goal.Refused("--file takes a value")
+                    files += args[at + 1:end]
+                    del args[at:end]
                 if args:
-                    raise goal.Refused("--commit takes <project-root> and --file <path>...")
+                    raise goal.Refused("--commit takes <project-root> and --file <path> "
+                                       "[<path>...], or --file repeated per path")
                 lines, ok = commit_gate(project_root, files)
                 print("accepts" if ok else "refuses")
                 print("\n".join(lines))
@@ -1529,4 +1538,9 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    # A reader that stops early — `| head` — ends this quietly, as it ends any command-line
+    # tool, never as a traceback and a failing exit over output that was sound.
+    import signal
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     raise SystemExit(main(sys.argv[1:]))

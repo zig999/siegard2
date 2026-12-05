@@ -505,6 +505,16 @@ def test_commit_refuses_a_red_run_beside_the_measure_after_a_stop_line(project):
             "names paths outside the telemetry root")
 
 
+def test_one_file_flag_takes_every_path_that_follows_it(project):
+    """`--file a b` names the same set `--file a --file b` names: the delivery file beside the
+    measure is refused either way, and the measure alone is accepted."""
+    log = str(stop_the_log(project).relative_to(project))
+    (project / "telemetry").mkdir()
+    accepts(door(project, "commit", "--slug", SLUG, "--file", "telemetry", log))
+    refuses(door(project, "commit", "--slug", SLUG, "--file", f"deliveries/{SLUG}/implementation",
+                 log), "names paths outside the telemetry root")
+
+
 def test_commit_refuses_a_delivery_file_beside_a_run_that_passed_after_a_stop_line(project):
     log = stop_the_log(project)
     green_run(project, "first-setup")

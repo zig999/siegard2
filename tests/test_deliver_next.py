@@ -126,6 +126,23 @@ def test_a_fresh_initiative_with_no_delivery_root_yet_takes_its_first_task(proje
     assert invocation(record).startswith(f"/siegard:implement-task {TASK} ")
 
 
+def test_next_reads_its_initiative_from_a_delivery_root_as_every_other_mode_does(project):
+    """Every other mode of deliver.py takes a delivery root, so `--next <delivery-root>` answers
+    as `--next <project-root> --slug <slug>` does; a path under no delivery root is refused, and
+    the refusal names both forms."""
+    home = project["home"]
+    by_slug = cli("--next", str(home), "--slug", SLUG)
+    assert by_slug.returncode == 0, by_slug.stderr
+    by_root = cli("--next", str(home / "deliveries" / SLUG))
+    assert by_root.returncode == 0, by_root.stderr
+    assert json.loads(by_root.stdout) == json.loads(by_slug.stdout)
+    elsewhere = cli("--next", str(home / "work" / SLUG))
+    assert elsewhere.returncode == 2
+    assert "--slug <slug>, or a delivery root under" in elsewhere.stderr
+    bare = cli("--next")
+    assert bare.returncode == 2 and "or the initiative's delivery root alone" in bare.stderr
+
+
 def test_of_several_deliverable_tasks_the_first_in_id_order_is_taken(project):
     """«a deliverable task's delivery — the first in the plan's id order where several are
     deliverable» (SPEC-011 R17): bill-order, freed of its dependency, sorts before record-order."""

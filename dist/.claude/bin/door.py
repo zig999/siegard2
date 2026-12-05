@@ -713,14 +713,20 @@ def slug_of(fields: dict, args: dict, answer: Answer) -> str | None:
     return live[0]
 
 
-def take(args: list[str], flag: str, many: bool = False):
+def take(args: list[str], flag: str, many: bool = False, run: bool = False):
+    """A flag's value, or with `many` every value it is named with. With `run`, a flag also takes
+    every value that follows its first until the next flag: `--file a b` is `--file a --file b`,
+    since a path never begins with `--`."""
     values = []
     while flag in args:
         at = args.index(flag)
         if at + 1 >= len(args) or args[at + 1].startswith("--"):
             raise CannotRun(f"{flag} takes a value")
-        values.append(args[at + 1])
-        del args[at:at + 2]
+        end = at + 2
+        while run and end < len(args) and not args[end].startswith("--"):
+            end += 1
+        values += args[at + 1:end]
+        del args[at:end]
         if not many:
             if flag in args:
                 raise CannotRun(f"{flag} is named twice")
@@ -751,7 +757,7 @@ def main() -> int:
             "task": take(args, "--task", many=True),
             "name": take(args, "--name"),
             "scope": take(args, "--scope", many=True),
-            "file": take(args, "--file", many=True),
+            "file": take(args, "--file", many=True, run=True),
             "standard": take(args, "--standard"),
             "wip": flag(args, "--wip"),
         }
@@ -771,7 +777,7 @@ def main() -> int:
               file=sys.stderr)
         return CANNOT_RUN
     if door == "reconcile" and not given["file"]:
-        print("cannot run: reconcile takes its file set, one --file per path", file=sys.stderr)
+        print("cannot run: reconcile takes its file set: --file <path> [<path>...]", file=sys.stderr)
         return CANNOT_RUN
     unused = [flag for flag, doors in (("task", ("implement-task", "review-change")),
                                        ("name", ("review-change",)),
@@ -793,4 +799,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A reader that stops early — `| head` — ends this quietly, as it ends any command-line
+    # tool, never as a traceback and a failing exit over output that was sound.
+    import signal
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     sys.exit(main())

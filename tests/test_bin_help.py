@@ -97,3 +97,23 @@ def test_trace_usage_names_every_flag_its_parse_reads():
     missing = sorted(f for f in set(re.findall(r'"(--[a-z][a-z-]*)"', code)) - git_flags
                      if f not in usage)
     assert not missing, f"trace.py's usage block omits {missing}"
+
+
+@pytest.mark.parametrize("name", COMMANDS)
+def test_a_reader_that_closes_early_ends_the_command_quietly(name):
+    """`trace.py --owed … | head -3` is how a session reads a long report. A reader gone before
+    the command writes ends it by SIGPIPE, as it ends any command-line tool — never with a
+    `BrokenPipeError` traceback and a failing exit over output that was sound."""
+    import os
+    import signal
+    if not hasattr(signal, "SIGPIPE"):
+        pytest.skip("no SIGPIPE on this platform")
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        done = subprocess.run([sys.executable, "-B", str(BIN / name), "--help"],
+                              stdout=write_end, stderr=subprocess.PIPE, text=True)
+    finally:
+        os.close(write_end)
+    assert "Traceback" not in done.stderr, done.stderr
+    assert done.returncode == -signal.SIGPIPE, (done.returncode, done.stderr)

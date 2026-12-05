@@ -1265,6 +1265,31 @@ def test_the_cli_derives_checks_and_reports(delivery, work, root, target, sound_
     assert "task/checkout/bill-order" in outstanding.stdout
 
 
+def test_a_planned_initiative_with_no_delivery_root_yet_has_every_task_outstanding(
+        work, root, target, sound_plan, tmp_path):
+    """An initiative planned and never delivered has no delivery root: the first `--outstanding`
+    of `/implement-task` reads it as empty and lists every task, writing nothing. `--check` still
+    refuses it, since there is no delivery to validate."""
+    import subprocess
+    import sys
+    absent = tmp_path / "never-delivered"
+    derive_plan(work, root)
+
+    def invoke(*args):
+        return subprocess.run([sys.executable, "-B", str(REPO / "src/claude/bin/deliver.py"),
+                               *args, str(absent), str(work), str(target), str(root)],
+                              capture_output=True, text=True)
+
+    outstanding = invoke("--outstanding")
+    assert outstanding.returncode == 0, outstanding.stdout + outstanding.stderr
+    assert "task/checkout/record-order: no record" in outstanding.stdout
+    assert "task/checkout/bill-order: no record" in outstanding.stdout
+    assert "deliverable now: task/checkout/record-order" in outstanding.stdout
+    assert not absent.exists(), "a report writes nothing"
+    refused = invoke("--check")
+    assert refused.returncode == 2 and "is not a directory" in refused.stderr
+
+
 def test_a_task_re_planned_after_its_delivery_is_owed_again_never_a_refused_report(
         delivery, work, root, target, sound_delivery):
     """A re-bind or a reworded criterion moves the pin a delivered task's record holds. The
@@ -3605,6 +3630,28 @@ def test_a_return_read_from_a_rendered_notification_is_refused(tmp_path, planned
                   "--task-file", planned, "--from-text", given)
     assert done.returncode == 1
     assert "&gt;" in done.stdout and "Name the transcript with --from" in done.stdout
+    assert not (delivery / "implementation/checkout/record-order.md").exists()
+
+
+def test_a_return_file_named_as_a_transcript_points_to_from_text(tmp_path, planned, delivery):
+    """`--from` reads a subagent's transcript. A file holding the return itself, named there, is
+    refused with the flag that reads it; a transcript that is one keeps the transcript's own
+    refusal."""
+    given = tmp_path / "return.yaml"
+    given.write_text(yaml.safe_dump(IMPLEMENTATION_RETURN, sort_keys=False), encoding="utf-8")
+    done = writer("--write-implementation", delivery, TASK, "--target", "app",
+                  "--task-file", planned, "--from", given)
+    assert done.returncode != 0
+    said = done.stdout + done.stderr
+    assert "holds no assistant message" in said
+    assert "read with --from-text, not --from" in said
+    transcript = tmp_path / "agent.jsonl"
+    transcript.write_text('{"type": "user", "message": {"role": "user", "content": "go"}}\n',
+                          encoding="utf-8")
+    done = writer("--write-implementation", delivery, TASK, "--target", "app",
+                  "--task-file", planned, "--from", transcript)
+    said = done.stdout + done.stderr
+    assert "holds no assistant message" in said and "--from-text" not in said
     assert not (delivery / "implementation/checkout/record-order.md").exists()
 
 

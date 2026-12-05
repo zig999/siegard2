@@ -212,6 +212,7 @@ Usage:  deliver.py <delivery-root> <work-root> <target-source-root> [<specificat
                                                         same plan it depends on that holds no
                                                         record, transitively» (SPEC-008 R5)
         deliver.py --next <project-root> --slug <slug> [--target <key>] [--ask <file>] [--since <commit>]
+        deliver.py --next <delivery-root> [--target <key>] [--ask <file>] [--since <commit>]
                                                         print, as JSON, the one step the
                                                         initiative takes next — a door, a step
                                                         that is no door as its command, the stop
@@ -2316,7 +2317,20 @@ def return_text(transcript: str | None, text_file: str | None) -> tuple[str | No
         except (OSError, UnicodeDecodeError) as broken:
             return None, f"{path} cannot be read: {broken}"
     import trace
-    return trace.final_reply_of(Path(transcript))
+    text, problem = trace.final_reply_of(Path(transcript))
+    if problem is not None and not looks_like_a_transcript(Path(transcript)):
+        problem += "; a file holding the return's own text is read with --from-text, not --from"
+    return text, problem
+
+
+def looks_like_a_transcript(path: Path) -> bool:
+    """Whether the file's first line is a JSON object, as every line of a transcript is."""
+    try:
+        with path.open(encoding="utf-8") as handle:
+            first = next((line for line in handle if line.strip()), "")
+        return isinstance(json.loads(first), dict)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return False
 
 
 def record_body(what: list[str], notes: list[str]) -> str:
@@ -4594,8 +4608,28 @@ def write_log_line(project: Path, slug: str | None, line: str,
     return 0, f"wrote: {path}"
 
 
+def initiative_of(path: Path, target: str | None) -> tuple[Path, str]:
+    """The project root and the slug a delivery root names: the nearest directory above holding
+    the project file, and the delivery root's own name, where its parent is the root the project
+    file declares for deliveries. Every other mode of this script takes a delivery root, so a
+    delivery root is also what `--next` reads its initiative from."""
+    import goal
+    import project
+    home = next((d for d in (path, *path.parents) if (d / project.PROJECT_FILE).is_file()), None)
+    if home is None:
+        raise goal.Refused(f"--next takes <project-root> and --slug <slug>; {path} lies under no "
+                           f"{project.PROJECT_FILE}")
+    fields = goal.resolve(home, target)
+    if path.parent != Path(fields["delivery_root"]).resolve():
+        raise goal.Refused(f"--next takes <project-root> and --slug <slug>, or a delivery root "
+                           f"under {goal.relative(fields, fields['delivery_root'])}; {path} is "
+                           f"neither")
+    return home, path.name
+
+
 def next_main(args: list[str]) -> int:
-    """`--next <project-root> --slug <slug> [--target <key>] [--ask <file>] [--since <commit>]`."""
+    """`--next <project-root> --slug <slug> [--target <key>] [--ask <file>] [--since <commit>]`,
+    or `--next <delivery-root>` with the same options less `--slug`."""
     import goal
     def value(flag: str) -> str | None:
         if flag not in args:
@@ -4608,9 +4642,13 @@ def next_main(args: list[str]) -> int:
         return found
     try:
         slug, target, ask, since = value("--slug"), value("--target"), value("--ask"), value("--since")
-        if len(args) != 1 or not slug:
-            raise goal.Refused("--next takes <project-root> and --slug <slug>")
-        record = next_record(Path(args[0]).resolve(), slug, target, ask, since)
+        if len(args) != 1:
+            raise goal.Refused("--next takes <project-root> and --slug <slug>, or the "
+                               "initiative's delivery root alone")
+        project_root = Path(args[0]).resolve()
+        if not slug:
+            project_root, slug = initiative_of(project_root, target)
+        record = next_record(project_root, slug, target, ask, since)
     except goal.Refused as refusal:
         print(f"cannot run: {refusal}", file=sys.stderr)
         return CANNOT_RUN
@@ -4926,7 +4964,9 @@ def main() -> int:
         return CANNOT_RUN
 
     root = Path(args[0])
-    if not root.is_dir():
+    # An initiative planned and never delivered has no delivery root yet; what is outstanding
+    # there is every task of the plan, so the report reads the absent root as an empty one.
+    if not root.is_dir() and not (report and not root.exists() and root.parent.is_dir()):
         print(f"cannot run: delivery root {root} is not a directory", file=sys.stderr)
         return CANNOT_RUN
     work = Path(args[1])
@@ -5055,4 +5095,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # A reader that stops early — `| head` — ends this quietly, as it ends any command-line
+    # tool, never as a traceback and a failing exit over output that was sound.
+    import signal
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     raise SystemExit(main())
