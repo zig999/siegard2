@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.7.0 — 2026-12-05
+
+A `stands` return over a declared test, where a node the task implements is bound to no file, is written as a delivery's record — the files under `files` and each node's `encoded_at` naming them — so the delivery's bind stamps each pair and the review judges it; no adoption is handed for a declared test (SPEC-004 R20). (`6995c36`)
+
 ## 6.6.1 — 2026-12-05
 
 Five script defects fixed: `--file` takes a run of paths in `grant.py --commit` and `door.py --check commit`; `deliver.py --outstanding` reports every task outstanding before the delivery root exists; `deliver.py --next <delivery-root>` reads its initiative from the root; every `bin/*.py` ends quietly when its reader closes early; `--write-implementation --from` over a text file points to `--from-text`. (`50aaabc`)
