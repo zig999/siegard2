@@ -3483,6 +3483,62 @@ def test_a_record_that_stands_where_the_trace_binds_its_node_to_nothing_is_refus
     assert not (delivery / "implementation/checkout/record-order.md").exists()
 
 
+HELD_TEST_FILE = "tests/support/issuer.ts"
+
+
+def declare_tests_and_stand_at(tmp_path: Path, target: Path, standing: Path,
+                               files: list[str]) -> None:
+    """The project declares every `.ts` under the target's `tests/` as a test, the test support
+    file exists, and the return stands at `files`."""
+    (tmp_path / "siegard.json").write_text(json.dumps(
+        {"targets": {"app": "target"},
+         "tests": {"app": [{"under": "tests", "suffix": ".ts", "nested": True}]}}),
+        encoding="utf-8")
+    held = target / HELD_TEST_FILE
+    held.parent.mkdir(parents=True, exist_ok=True)
+    held.write_text("export const refuse = (name: string) => { throw new Error(name) }\n",
+                    encoding="utf-8")
+    stand_at_only(standing, files)
+
+
+def test_a_record_that_stands_at_a_declared_test_holding_an_unbound_node_is_a_deliverys(
+        planned, delivery, work, root, target, standing, tmp_path):
+    """«A node the task implements that the trace binds to no file, where a `stands` file is a
+    declared test, has no adoption to bind it, since a declared test is never adopted as source:
+    the record writer writes the record as a delivery's, the `stands` files under `files` and
+    each node's `encoded_at` naming them, and the review that follows judges each pair the
+    delivery's bind stamps.» (SPEC-004 R20) A source file beside the test goes with it."""
+    declare_tests_and_stand_at(tmp_path, target, standing, [HELD_TEST_FILE, STANDING_FILE])
+    done = write_standing(delivery, planned, standing)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "no adoption can bind it" in done.stdout and "door:" not in done.stdout
+    front = json_front(delivery, "implementation/checkout/record-order")
+    assert "stands" not in front
+    assert [f["path"] for f in front["files"]] == [HELD_TEST_FILE, STANDING_FILE]
+    assert front["nodes"][0]["encoded_at"] == [HELD_TEST_FILE, STANDING_FILE]
+
+
+def test_a_record_that_stands_at_a_declared_test_where_the_trace_holds_its_node_still_stands(
+        planned, delivery, work, root, target, standing, tmp_path):
+    """Only a node bound to no file at all has no route: one bound elsewhere is answered by the
+    refusal R20 already writes, and the record keeps `stands`."""
+    declare_tests_and_stand_at(tmp_path, target, standing, [HELD_TEST_FILE])
+    bind_standing(target, root, "domain/sales/order")
+    done = write_standing(delivery, planned, standing)
+    assert done.returncode == 1
+    assert "no adoption can bind it" not in done.stdout
+    assert f"it binds domain/sales/order to {STANDING_FILE}" in done.stdout
+
+
+def test_a_record_that_stands_at_no_declared_test_still_hands_the_adoption(
+        planned, delivery, work, root, target, standing, tmp_path):
+    """Source an adoption can read keeps the adoption as its door, tests declared or not."""
+    declare_tests_and_stand_at(tmp_path, target, standing, [STANDING_FILE])
+    done = write_standing(delivery, planned, standing)
+    assert done.returncode == 1 and "no adoption can bind it" not in done.stdout
+    assert f"door: /reconcile, an adoption — files: {STANDING_FILE}" in done.stdout
+
+
 def test_a_record_that_stands_over_a_file_changed_since_its_node_was_bound_is_refused(
         planned, delivery, work, root, target, standing):
     bind_standing(target, root, "domain/sales/order")

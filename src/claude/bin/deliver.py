@@ -2570,6 +2570,57 @@ def stands_reading(nid: str, front: dict, task_file: Path,
     return found, f"door: /reconcile — files: {' '.join(dict.fromkeys(moved))}"
 
 
+HELD_IN_TESTS_EFFECT = ("holds the fact the task implements; already in the tree, and unchanged "
+                        "by this delivery")
+
+
+def held_in_declared_tests(front: dict, task_file: Path, root: Path) -> list[str]:
+    """The nodes a `stands` return leaves to no adoption, with `front` rewritten as a delivery's
+    record over them — «A node the task implements that the trace binds to no file, where a
+    `stands` file is a declared test, has no adoption to bind it, since a declared test is never
+    adopted as source: the record writer writes the record as a delivery's, the `stands` files
+    under `files` and each node's `encoded_at` naming them, and the review that follows judges
+    each pair the delivery's bind stamps.» (SPEC-004 R20)
+
+    Every other `stands` return is left as it came, and `stands_reading()` holds it to the trace:
+    one with no declared test among its files, one whose every node some file already holds, and
+    one of a task that implements no node, which reads no trace at all. Where a reading fails —
+    no target, no project file — nothing is rewritten, and the ordinary reading reports it."""
+    stands = [p for p in listed(front, "stands") if isinstance(p, str)]
+    if not stands:
+        return []
+    roots, trouble = target_roots(root)
+    if trouble is not None:
+        return []
+    target, _ = anchor_of("", front, roots)
+    if target is None:
+        return []
+    task_front = spec.parse_node(task_file)[0]
+    implements = [n for n in listed(task_front if isinstance(task_front, dict) else {},
+                                    "implements") if isinstance(n, str)]
+    if not implements:
+        return []
+    import trace
+    home = project.toplevel_of(target)
+    scopes = trace.test_scopes_of(home, trace.offset_of(target, home))
+    if not any(trace.declared_test(scopes, p) for p in stands):
+        return []
+    held: set[str] = set()
+    for entry in (trace.load(target) or {}).get("bindings") or []:
+        if any(isinstance(f, dict) and isinstance(f.get("path"), str)
+               for f in entry.get("files") or []):
+            held.add(entry.get("node"))
+    nowhere = [node for node in implements if node not in held]
+    if not nowhere:
+        return []
+    front.pop("stands")
+    front["files"] = [{"path": p, "effect": HELD_IN_TESTS_EFFECT} for p in stands]
+    for entry in front.get("nodes") or []:
+        if isinstance(entry, dict):
+            entry["encoded_at"] = list(stands)
+    return nowhere
+
+
 RETURNS_DIR = ("siegard", "returns")
 
 
@@ -2750,6 +2801,14 @@ def write_record(kind: str, args: list[str]) -> int:
         if isinstance(tfront, dict):
             problems += criteria_problems(tfront, front)
     door = None
+    if kind == "implementation" and not problems:
+        answered = held_in_declared_tests(front, pinned_from, root)
+        if answered:
+            print(f"{nid}: a `stands` file is a declared test and the trace binds "
+                  f"{', '.join(answered)} to no file, so no adoption can bind it; the record is "
+                  f"written as a delivery's, the files under `files` and each node's `encoded_at` "
+                  f"naming them, for the bind to stamp and the review to judge")
+            problems += node_problems(front, kind, validator, names)
     if kind == "proof":
         problems += red_run_problems(nid, body, root, front.get("run"))
     elif not problems:
@@ -3777,7 +3836,9 @@ def unrecorded(target: str, named: list[str]) -> int:
     named it — «A re-delivery names a file the tree did not change only where the record it
     replaces named it» (SPEC-004 R21): those are the files the task already wrote, and any other
     unchanged file is source the task never wrote, which a record names under `stands` and never
-    under `files`. A first delivery is not held to it here."""
+    under `files`. A first delivery is not held to it here: its `files` may name a declared test it
+    did not change, where no adoption could bind the node that file holds —
+    `held_in_declared_tests()`."""
     import trace
 
     target_root = Path(target)

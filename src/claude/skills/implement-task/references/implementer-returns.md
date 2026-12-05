@@ -12,6 +12,9 @@ hold the fact, and its proof follows as for any task.» (SPEC-004 R20) From step
 the implementer's return, written through `--write-implementation --from`. The record carries the
 `--note` line `Found met by source the tree holds; no source written.`
 
+Where the writer prints `no adoption can bind it`, it wrote a delivery's record over those files:
+deliver it as a task that wrote files, so step 8 binds it and the review judges each pair.
+
 The writer holds `stands` to the trace, as for a planned one, and may refuse the record:
 
 - **A refusal with no `door:` line**: re-enter the implementer once with the refusal verbatim, to

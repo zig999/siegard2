@@ -28,7 +28,7 @@ BASELINE = REPO / "tests/fixtures/benchmarks/implement-task/text-metrics-5.61.0.
 AGENTS = ("task-implementer", "test-author", "failure-diagnostician")
 
 PINS = {
-    "chars": 107_086,
+    "chars": 107_296,
     "skill_chars": 19_976,
     "sentence_words_median": 18,
     "sentence_words_p90": 35,
@@ -281,7 +281,7 @@ def test_the_reconcile_terms_are_schemas_terms_json_s_and_each_is_used_outside_i
 # in no other measure.
 IMPLEMENT_B_BASELINE = REPO / "tests/fixtures/benchmarks/implement-task/text-metrics-5.68.0.json"
 IMPLEMENT_B_PINS = {
-    "chars": 107_086,
+    "chars": 107_296,
     "skill_chars": 19_976,
     "sentence_words_median": 18,
     "sentence_words_p90": 35,
