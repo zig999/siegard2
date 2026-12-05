@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.6.1 — 2026-12-05
+
+Five script defects fixed: `--file` takes a run of paths in `grant.py --commit` and `door.py --check commit`; `deliver.py --outstanding` reports every task outstanding before the delivery root exists; `deliver.py --next <delivery-root>` reads its initiative from the root; every `bin/*.py` ends quietly when its reader closes early; `--write-implementation --from` over a text file points to `--from-text`. (`50aaabc`)
+
 ## 6.6.0 — 2026-12-04
 
 A review's judge reads only the nodes the trace binds to its file; the plan's nodes are candidates, every one named in the candidate index, and a file the trace binds nothing to is judged over no node of its own (SPEC-005 R14). (`1fac271`)
