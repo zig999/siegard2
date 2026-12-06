@@ -1972,7 +1972,8 @@ def test_the_plans_nodes_reach_no_pack_and_every_one_is_in_the_candidate_index(c
     index = (workspace / "candidates.txt").read_text(encoding="utf-8")
     assert f"{third} — a node of the plan under review; bound in this batch to no file" in index
     assert index.count(f"{NODE} — ") == 1 and f"{NODE} — bound in this batch to:" in index
-    assert "2 plan node(s) in the candidate index, in no pack" in done.stdout
+    assert ("1 plan node(s) bound to no file of the batch, in the candidate index, in no pack"
+            in done.stdout), "a plan node bound to a file of the batch is in that file's pack"
     save_return(consumer, "first-review", FILE, clean_return([NODE, OTHER]))
     save_return(consumer, "first-review", SECOND, clean_return([NODE]))
     record = consumer / "siegard-reconcile" / "first-review.md"
@@ -1981,7 +1982,8 @@ def test_the_plans_nodes_reach_no_pack_and_every_one_is_in_the_candidate_index(c
     front = yaml.safe_load(record.read_text(encoding="utf-8").split("---")[1])
     assert third not in {entry["node"] for entry in front["nodes"]}
     assert "Staged by a review" in front["notes"] and third in front["notes"]
-    assert "in the candidate index and in no pack" in front["notes"]
+    assert f"the plan's node(s) {third} were in the candidate index and in no pack" in front["notes"]
+    assert f"{NODE} were in the candidate index" not in front["notes"]
     assert run("--bind-record", consumer / "backend", consumer / "specs",
                record).returncode == 0
     trace_now = json.loads((consumer / "siegard-trace.json").read_text(encoding="utf-8"))

@@ -4859,9 +4859,12 @@ def stage(target: Path, spec_root: Path, slug: str, workspace: Path,
     if audit:
         shape = "staged as an audit — no pair omitted, every standing claim goes to a judge"
     elif review:
+        # A plan node the trace binds to a file of the batch is that file's own, in its pack or
+        # omitted as cleared; only the rest sit in the index alone.
+        apart = [node_id for node_id in also if node_id not in candidates]
         shape = (f"staged by a review — {len(omitted)} pair(s) omitted as cleared by a judgment "
-                 f"at these bytes, and {len(also)} plan node(s) in the candidate index, in no pack "
-                 f"and bound from nowhere")
+                 f"at these bytes, and {len(apart)} plan node(s) bound to no file of the batch, "
+                 f"in the candidate index, in no pack and bound from nowhere")
     elif adopt:
         per_file_counts = [len(per_file_ledger.get(g, set())) for g in judged_files]
         shape = (f"staged as an adoption — "
@@ -5934,7 +5937,8 @@ def fold_returns(target: Path, workspace: Path, premise_path: Path, record_out: 
                      + (f"; {len(manifest.get('outside') or [])} file(s) were kept outside the "
                         f"judgment, listed under `outside`." if manifest.get("outside") else "."))
     if manifest.get("review"):
-        read_also = manifest.get("also") or []
+        bound_here = manifest.get("candidates") or {}
+        read_also = [node for node in manifest.get("also") or [] if node not in bound_here]
         notes.append("Staged by a review over files a delivery wrote: every pair a delivery "
                      "or a hand stamped was judged, and a pair was omitted only where a "
                      "reconciliation's judgment had cleared it at these very bytes"
