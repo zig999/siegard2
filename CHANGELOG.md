@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.7.1 — 2026-12-06
+
+A review's staging message and its fold note count as in no pack only the plan nodes the trace binds to no file of the batch; one bound to a file of the batch is that file's own, in its pack. (`dbf9c82`)
+
 ## 6.7.0 — 2026-12-05
 
 A `stands` return over a declared test, where a node the task implements is bound to no file, is written as a delivery's record — the files under `files` and each node's `encoded_at` naming them — so the delivery's bind stamps each pair and the review judges it; no adoption is handed for a declared test (SPEC-004 R20). (`6995c36`)
