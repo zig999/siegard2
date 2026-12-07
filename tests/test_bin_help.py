@@ -36,7 +36,7 @@ def test_every_shipped_command_is_covered_here():
     # The parametrisation reads the directory, so a script added later is held to this without
     # anyone remembering to list it. This asserts the directory is not empty and not surprising —
     # a glob that silently matched nothing would make every test below vacuously green.
-    assert len(COMMANDS) == 17, COMMANDS
+    assert len(COMMANDS) == 16, COMMANDS
 
 
 @pytest.mark.parametrize("name", COMMANDS)
@@ -73,7 +73,6 @@ def test_help_answers_before_the_arguments_are_judged(name):
     ("handoff.py", ("--prepare", "--slug", "a", "--slug", "b")),
     ("door.py", ("--check", "commit", "--project", ".", "--slug", "a", "--slug", "b")),
     ("ask.py", ("--read", ".", "--path", "a", "--path", "b")),
-    ("relay.py", ("--to", "a", "--to", "b")),
 ])
 def test_a_single_value_flag_named_twice_is_refused(name, args):
     """One value per single-value flag: a second one is refused, never silently left behind for

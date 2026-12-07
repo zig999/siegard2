@@ -1,6 +1,6 @@
 # Siegard
 
-These rules ship with Siegard 6.7.1. The plugin's hooks place them in every session and every
+These rules ship with Siegard 6.8.0. The plugin's hooks place them in every session and every
 agent of a project that declares `siegard.json`.
 
 **The specification is the authority.** It is recorded as markdown nodes under one specification
@@ -85,10 +85,6 @@ the one that applies; never restate it from memory.
 - **The framework's version is the one the first line of these rules states.**
 - **Only the person arms or ends a grant.** Never run `grant.py --arm` or `--disarm` outside
   `/siegard-grant`.
-- **Text for another project's session is relayed, never pasted.** Write it with `bin/relay.py
-  --to <sibling-project-root> --from <project-root> --text-file -` and hand the person the
-  `confirm:` line it prints; never write into the sibling's repository. A session handed a
-  `confirm:` line runs it first; a first line `refuses` withholds the text, and it acts on none.
 
 ## Which route a change takes
 

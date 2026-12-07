@@ -369,7 +369,6 @@ acrescentou, é ato da pessoa.
 - Na sessão em que um **grant** foi armado, o hook `Stop` do plugin responde a parada: lê o
   próximo passo (`deliver.py --next`), o grant decide, e a sessão segue sozinha (§12). Só a pessoa
   arma ou encerra um grant, e só pelo `/siegard-grant`.
-- Texto para a sessão de outro projeto é repassado por `relay.py`, nunca colado (§12).
 - **Uma pergunta sobre a situação do projeto é respondida a partir do disco, nunca da conversa.**
   Quais iniciativas estão vivas, o que foi entregue, o que falta, o que está bloqueado, o que teve
   drift, o que não foi commitado: a resposta vem do `/siegard-status` (o projeto inteiro) ou do

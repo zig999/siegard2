@@ -298,7 +298,6 @@
 | regra de comentários | 4, 10 |
 | regra do juiz separado | 2 |
 | `relation` (`one-of` / `in-order` / `independent`) | 12 |
-| `relay.py`, relay | 4, 12 |
 | `--release`, `--release … --node` | 9, 10, 15 |
 | remainder (nota) | 6 |
 | `remainder` `testable` / `untestable`, `remainder_why` | 6, 10 |

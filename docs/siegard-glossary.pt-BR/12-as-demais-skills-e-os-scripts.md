@@ -332,20 +332,6 @@ retomada depois de uma compactação lê a autorização nas palavras da pessoa,
 não amplia nada: o que o pedido autoriza continua sendo lido das palavras dele. A medição commita a
 raiz de telemetria inteira, e o pedido gravado vai junto.
 
-### Relay (`relay.py`)
-Texto destinado à sessão de outro projeto (um "irmão"):
-
-```sh
-relay.py --to <raiz-do-irmão> --from <project-root> --text-file <file|->
-relay.py --confirm <arquivo-de-relay>
-```
-
-O `--to` grava o texto em `relay-<carimbo>-<irmão>.md` na raiz de telemetria **deste** projeto,
-nunca no repositório do irmão, e imprime uma linha `confirm:`. A sessão do irmão roda essa linha
-primeiro: a primeira linha é `confirmed` ou `refuses`. Recusa, sem mostrar o texto, quando a sessão
-está no projeto errado, roda outra versão do plugin ou o texto não bate com o digest. Um irmão sem
-`siegard.json`, ou que é o próprio projeto, é recusado e nada é gravado.
-
 ### `/siegard-config`
 Escreve ou atualiza o `siegard.json` a partir do que a pessoa diz. É o único que escreve esse
 arquivo (§4). Também liga ou desliga a linha de progresso na barra de status, quando a pessoa pede

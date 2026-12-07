@@ -9,11 +9,10 @@ contract_version: spec/1
 
 ## Scope
 
-This specification fixes how the person's own words cross two boundaries a session cannot carry
+This specification fixes how the person's own words cross the boundary a session cannot carry
 them over by itself: a compaction, after which the session holds a summary of what was said
-rather than what was said; and a sibling project, whose session is another context the words must
-be handed to. It binds `bin/ask.py`, `bin/relay.py`, and the session rules that read what they
-write. And it fixes the one choice the person makes before saying anything: the project a skill
+rather than what was said. It binds `bin/ask.py` and the session rules that read what it
+writes. And it fixes the one choice the person makes before saying anything: the project a skill
 runs over, named in the invocation or chosen by opening the session in it. That binds
 `bin/project.py --here` and every shipped skill that takes the project root as an input. Last,
 it fixes which acts on the repository the person's words alone open — a push, a branch, a history
@@ -32,9 +31,7 @@ Grounds, as the maintainer relayed them on 2026-10-31 and not yet read from tran
 commit authorizations were asked for again and again — after a compaction, because the session
 rules make a resumed route re-authorize and "a summary of an earlier context is not an
 authorization", and once right after the person had written "comits estão autorizados"; the
-operator wrote standing authorizations by hand into long pasted prompts. Separately, the operator
-relayed prompts between sibling projects' sessions by copy and paste 11 times, once into the wrong
-project, and a ready command saved under `/tmp` was gone when it was needed.
+operator wrote standing authorizations by hand into long pasted prompts.
 
 ### Decided elsewhere, deliberately not restated here
 
@@ -49,10 +46,6 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
 - **Ask** — the person's own words, given in a session, that authorize what the session does next.
 - **Recorded ask** — an ask written by `ask.py --record` to `ask-<stamp>.md` under the telemetry
   root.
-- **Sibling project** — another project that declares its own `siegard.json`, worked in a session
-  of its own.
-- **Relay file** — text for a sibling project's session, written by `relay.py` to
-  `relay-<stamp>-<sibling>.md` under the origin project's telemetry root.
 - **Stamp** — the UTC instant a file was written, `YYYYMMDDTHHMMSSZ`.
 
 ## Requirements
@@ -63,10 +56,12 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
 - **R2** — `bin/ask.py --read` prints the newest recorded ask, or the one named by path, verbatim beneath its path and digest, and refuses a digest named beside it that the file no longer holds. A path outside the telemetry root, or not named `ask-<stamp>.md`, is no recorded ask and is refused.
 - **R3** — A route resumed after a compaction reads its authorization from the armed grant, or else from a recorded ask, printed by `ask.py --read`, in place of a summary of an earlier context: a grant's words and a recorded ask are the person's words, and a summary is the session's. A recorded ask says what the run carries; whether it goes on without the person is the grant's alone. What an ask authorizes is read from its words under the session rules, and recording it widens nothing.
 
-### A relay to a sibling project
+### Withdrawn: a relay to a sibling project
 
-- **R4** — Text for a sibling project's session is written by `bin/relay.py` to `relay-<stamp>-<sibling>.md` under the origin project's telemetry root, and never into the sibling's repository. Its first line is the invocation the receiving session runs to confirm it; then, each on a line of its own, the sibling's root, the plugin version the receiving session must run — read from the plugin manifest `project.py` reads — the origin's root and the text's digest; then a blank line and the text verbatim. A sibling that declares no `siegard.json`, or that resolves to the origin project itself, is refused and nothing is written.
-- **R5** — `bin/relay.py --confirm` prints the relay's text only where the session running it is in the sibling's project, as `project.py` resolves the working directory, runs the plugin version the relay names, and holds the text the relay's digest names. Any one of these failing is a refusal, and the text is withheld.
+- **R4** — Withdrawn. The framework carries no text between sibling projects' sessions; `bin/relay.py` is removed.
+- **R5** — Withdrawn with R4.
+
+The numbers stay so the requirements after them keep theirs. Why: see the 2026-12-07 reading.
 
 ### The project an invocation runs over
 
@@ -141,11 +136,7 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
    digest printed; an empty text refused; the newest ask read verbatim; a named ask read; a digest
    that no longer matches refused with nothing of the text printed; a path outside the telemetry
    root refused; a project declaring no telemetry root refused.
-2. Tests hold `relay.py` to R4 and R5 over two fixture projects: the relay file written under the
-   origin's telemetry root with its header and the text verbatim, and nothing written in the
-   sibling; a sibling without `siegard.json` refused; `--to` equal to `--from` refused;
-   `--confirm` printing the text from the sibling's working directory and refusing it from the
-   origin's, under another version, and over a text changed since it was written.
+2. Withdrawn with R4 and R5.
 3. A consumer session resumed after a compaction under this specification is read for the
    commit authorizations the person was asked for again; each one asked while a recorded ask
    covered the commit is a defect in what reads the ask, never grounds to widen what it covers.
@@ -180,3 +171,14 @@ project, and a ready command saved under `/tmp` was gone when it was needed.
   committed as `siegard <slug>: <step>`; R8 loses the goal (SPEC-011, 2026-11-28 reading;
   `CLAUDE.md` at 4594375). Reversal: a commit after a compaction that neither the grant nor a
   recorded ask authorized, read from a consumer's history.
+
+- 2026-12-07 — `bin/relay.py` (R4, R5) removed. Measured on this machine, 02/12–07/12 over the
+  sales projects, and 31/10–07/12 over every consumer transcript: 7 relay files, all in sales and
+  all from 03/12 on, in 7 of about 48 sessions; no `--confirm` ever printed `refuses`; no shipped
+  skill, agent, hook or script called it, and the one session-rules bullet that named it was paid
+  by every session. 5 of the 7 relays were answered and 2 (03/12, 04/12) were never opened by the
+  receiving session; the 07/12 answers came within a minute through a session-to-session
+  `SendMessage` that carried the `confirm:` line, so the delivery was the person's or that
+  message's, never the relay's. The verification it added (project, plugin
+  version, digest) was never exercised. Reversal: a consumer text pasted into the wrong project's
+  session, or into a session under another plugin version, read from a transcript.

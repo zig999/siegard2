@@ -74,7 +74,7 @@ validar arquivos, calcular digests, comparar, recusar. Nenhum script "opina". S�
 | Validam e derivam os artefatos | `spec.py` (especificação), `plan.py` (plano), `deliver.py` (entrega), `trace.py` (trace) |
 | Executam e medem | `run.py` (roda os comandos do projeto e guarda o que imprimiram), `telemetry.py` (conta como o trabalho aconteceu) |
 | Leem o projeto | `project.py` (o `siegard.json`), `progress.py` (uma linha por iniciativa viva) |
-| Conduzem a conversa com a pessoa | `handoff.py` (o relatório final de uma skill), `door.py` (se uma porta seria recusada), `ask.py` (grava as palavras que autorizam), `relay.py` (texto para a sessão de outro projeto), `clarify.py` (o pedido reescrito pelo `/clarify-request`), `enrich.py` (o rascunho reforçado pelo `/enrich-request`) |
+| Conduzem a conversa com a pessoa | `handoff.py` (o relatório final de uma skill), `door.py` (se uma porta seria recusada), `ask.py` (grava as palavras que autorizam), `clarify.py` (o pedido reescrito pelo `/clarify-request`), `enrich.py` (o rascunho reforçado pelo `/enrich-request`) |
 | Guardam uma autorização armada | `grant.py` (registra o grant e diz o que ele permite numa parada), `goal.py` (biblioteca que diz o estado de conclusão de uma iniciativa, `state A`, `state B` ou `not yet`, e guarda as formas das linhas do log; ninguém o roda à mão) |
 | Limpam | `archive.py` (retira da árvore iniciativas fechadas) |
 

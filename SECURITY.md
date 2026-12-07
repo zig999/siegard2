@@ -46,10 +46,6 @@ Siegard executes. Knowing what it runs and where its limits sit is the first par
   `--commits` whose `bin/grant.py --commit` accepts the paths. After a run's log closes on a stop
   line, nothing is committed but the measure `bin/door.py --check commit` accepts. None of them
   pushes, branches, stashes or rewrites history.
-- **Text crosses projects only through a file the origin keeps.** `bin/relay.py --to` writes a
-  message for a sibling project under this project's own telemetry root and never into the
-  sibling; the receiving session reads it through `relay.py --confirm`, which refuses outside the
-  sibling or over text whose digest does not match.
 - **Network.** No script under `bin/` or `hooks/` imports a networking module. The commands a
   project's registry declares may use the network; that is the registry's.
 

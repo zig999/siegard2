@@ -58,9 +58,6 @@
  "src/claude/bin/project.py": {
   "the session": 1
  },
- "src/claude/bin/relay.py": {
-  "the session": 2
- },
  "src/claude/bin/run.py": {
   "the caller": 1
  },
