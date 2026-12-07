@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.8.0 — 2026-12-07
+
+The framework no longer carries text between sibling projects' sessions: `bin/relay.py` is removed, SPEC-010 R4 and R5 are withdrawn, and the session rules lose the bullet that named it. (`a986b3e`)
+
 ## 6.7.1 — 2026-12-06
 
 A review's staging message and its fold note count as in no pack only the plan nodes the trace binds to no file of the batch; one bound to a file of the batch is that file's own, in its pack. (`dbf9c82`)
