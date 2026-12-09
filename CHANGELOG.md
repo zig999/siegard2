@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.10.0 — 2026-12-09
+
+The plugin's `PreToolUse` hook no longer refuses `git push`, under a grant or without one: a push is bound by no hook in any state; a branch, a history rewrite, a stash and a commit of all that is tracked are still refused while a grant is armed (SPEC-010 R8, SPEC-011 R8). (`3e24404`)
+
 ## 6.9.0 — 2026-12-09
 
 `deliver.py --standard` counts the `seen_at` paths that leave the project's tree or hold no file (SPEC-007 R9), `spec.py --shape` lists the rules a contract's refusal names that no scenario is anchored to and the statements carrying more than one modal, and `trace.py --owed` counts per class the nodes a certified test, a reading owed a test and a reading alone decide (SPEC-004 R37); none refuses, and `tools/audit_protocol.py` fixes the sample and the interval of an audit. (`e0fff1c`)
