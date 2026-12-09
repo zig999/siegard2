@@ -1,6 +1,6 @@
 # Siegard
 
-These rules ship with Siegard 6.9.0. The plugin's hooks place them in every session and every
+These rules ship with Siegard 6.10.0. The plugin's hooks place them in every session and every
 agent of a project that declares `siegard.json`.
 
 **The specification is the authority.** It is recorded as markdown nodes under one specification
@@ -45,7 +45,7 @@ the one that applies; never restate it from memory.
   the armed grant or from what `bin/ask.py --read` prints. Record the person's words with
   `bin/ask.py --record <project-root> --text-file -` in the turn they are given, whole. Every
   commit is pathspec-scoped, one per invocation, under a message naming the skill and the slug, or
-  `siegard <slug>: <step>` for a step between route skills, and never `git add -A`; a push, a
+  `siegard <slug>: <step>` for a step between route skills, and never `git add -A`; a
   branch, a stash or a rewrite only on the person's own words in this session, never while a grant
   is armed. Before committing what a delivery wrote, run `bin/door.py --check commit --project
   <project-root> --slug <slug> --file <path>...`; a first line `refuses` stops the commit.

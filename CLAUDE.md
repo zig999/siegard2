@@ -225,9 +225,10 @@ Five bounds hold it, and giving up any of them is a proposal, never a change:
   only under a grant the person armed holding `commits`, which `bin/grant.py --commit` accepts over
   its paths, or under the person's own words in that session — a commit word, a go-ahead naming the
   next step, or an ask `bin/ask.py` recorded verbatim; the same holds for the one write a session
-  makes itself: the registry entry the bound above admits. A push, a branch or a history rewrite is
+  makes itself: the registry entry the bound above admits. A branch or a history rewrite is
   never a skill's or a grant's: where a grant is armed, the plugin's `PreToolUse` hook refuses it;
-  outside one, a session runs one only where the person's own words in that session name it. A route
+  outside one, a session runs one only where the person's own words in that session name it. A push
+  is refused by no hook in any state. A route
   that stops commits what its own invocation wrote before the stop as work in progress —
   pathspec-scoped to those files, one commit, under `<skill> <slug>: wip <task>`, naming any run
   that ended red — so the next route opens on a clean tree and nothing the stop left is lost; the

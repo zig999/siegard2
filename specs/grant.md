@@ -295,7 +295,7 @@ bound a script on disk decides.
   `HEAD`, finds every task delivered, proven and reviewed, no criterion unmet that no covered review
   answers, and a sound specification; the closure's reason is the grant's words, never the
   session's.
-- **R8** — Whatever the clauses say, a grant takes no push, no branch and no history rewrite; no
+- **R8** — Whatever the clauses say, a grant takes no branch and no history rewrite; no
   edit of a file by the session outside a skill; no action in another project's tree and no command
   the project's registry does not declare; nothing a door's own check refuses; no edit of a standard
   or of `siegard.json`; and no choice R3 of SPEC-006 reserves to the person. The routes that edit a

@@ -15,7 +15,7 @@ rather than what was said. It binds `bin/ask.py` and the session rules that read
 writes. And it fixes the one choice the person makes before saying anything: the project a skill
 runs over, named in the invocation or chosen by opening the session in it. That binds
 `bin/project.py --here` and every shipped skill that takes the project root as an input. Last,
-it fixes which acts on the repository the person's words alone open — a push, a branch, a history
+it fixes which acts on the repository the person's words alone open — a branch, a history
 rewrite — and which files no session writes by hand, and it binds the plugin's `PreToolUse` hook,
 `hooks/bounds.py`, that refuses both where a script can tell.
 
@@ -79,7 +79,7 @@ The numbers stay so the requirements after them keep theirs. Why: see the 2026-1
   question beside the commit. The skills' own clean-tree checks are what make every pending
   change under their roots, at their last step, the invocation's own.
 
-- **R8** — A push, a branch or a history rewrite is never a skill's or a grant's. Where a grant is armed through the framework, the plugin's `PreToolUse` hook refuses a shell command that runs `git push`; creates, renames or deletes a branch; rewrites history — `git rebase`, `git commit --amend`, `git reset --hard`, `git filter-branch`, `git filter-repo`; stashes; or stages or commits all that is tracked. Outside one, a session runs one only where the person's own words in that session name it.
+- **R8** — A branch or a history rewrite is never a skill's or a grant's. Where a grant is armed through the framework, the plugin's `PreToolUse` hook refuses a shell command that creates, renames or deletes a branch; rewrites history — `git rebase`, `git commit --amend`, `git reset --hard`, `git filter-branch`, `git filter-repo`; stashes; or stages or commits all that is tracked. Outside one, a session runs one only where the person's own words in that session name it. A push is bound by no hook in any state: the maintainer withdrew the refusal on 2026-12-09, and a push is the person's act or the session's, as the person's words in that session decide.
 
   Grounds, read on 2026-11-15 from 16,779 transcript files of the sales consumers, `eternal` and
   `ifsora`: every command was split into its shell commands, heredoc bodies left out, and each

@@ -1,7 +1,7 @@
 """The bounds hook refuses what no armed run may do to the repository, and a hand write of a
 file a script owns.
 
-«A push, a branch or a history rewrite is never a skill's or a grant's.» (SPEC-010 R8)
+«A branch or a history rewrite is never a skill's or a grant's.» (SPEC-010 R8)
 «A file a script derives or captures is written by that script alone.» (SPEC-010 R9) These tests
 are Validation items 6 and 7 of SPEC-010, over fixture repositories: what is refused and in which
 state, what always goes ahead, what is never read as a command, and that the hook never fails a
@@ -31,9 +31,6 @@ import goal  # noqa: E402
 GRANT_SCHEMA = json.loads((REPO / "src/claude/schemas/grant.json").read_text(encoding="utf-8"))
 
 REFUSED_UNDER_AN_ARMED_RUN = [
-    "git push",
-    "git push -u origin main 2>&1 | tail -5",
-    "git push origin --delete master",
     "git checkout -b feature",
     "git checkout -B feature",
     "git switch -c feature",
@@ -60,16 +57,23 @@ REFUSED_UNDER_AN_ARMED_RUN = [
     "git commit -am 'everything'",
     "git commit -a -m everything",
     "git commit --all -m everything",
-    "git status && git push",
-    "git add -- a.txt; git commit -m one -- a.txt; git push",
-    "GIT_TERMINAL_PROMPT=0 timeout 120 git push -u origin main",
-    "git -C . push",
-    "bash -c 'git push'",
+    "git status && git stash",
+    "git add -- a.txt; git commit -m one -- a.txt; git stash",
+    "GIT_TERMINAL_PROMPT=0 timeout 120 git rebase origin/main",
+    "git -C . stash",
+    "bash -c 'git stash'",
     "sh -c \"git stash && git stash pop\"",
-    "echo $(git push)",
+    "echo $(git stash)",
 ]
 
 ALWAYS_GO_AHEAD = [
+    "git push",
+    "git push -u origin main 2>&1 | tail -5",
+    "git push origin --delete master",
+    "git push --force",
+    "git status && git push",
+    "git -C . push",
+    "bash -c 'git push'",
     "git status --porcelain",
     "git log --oneline -5",
     "git diff -- a.txt",
@@ -210,9 +214,9 @@ def test_what_r8_does_not_name_runs_while_a_grant_is_armed(home, command):
 
 def test_the_reason_names_each_act_once(home):
     arm(home)
-    reason = denied(hook(shell("git push; git push origin main; git stash", home)))
+    reason = denied(hook(shell("git stash; git stash; git rebase origin/main", home)))
     assert "a grant is armed" in reason
-    assert reason.count("`git push`") == 1 and "`git stash`" in reason
+    assert reason.count("`git stash`") == 1 and "`git rebase`" in reason
 
 
 @pytest.mark.parametrize("contract", ["grant-armed/1", None])
@@ -224,7 +228,7 @@ def test_a_record_of_another_contract_arms_no_refusal(home, contract):
     path = goal.armed_path(home).with_name("grant.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record), encoding="utf-8")
-    assert denied(hook(shell("git push", home))) is None
+    assert denied(hook(shell("git stash", home))) is None
 
 
 def test_a_goal_record_left_from_before_arms_no_refusal(home):
@@ -232,32 +236,32 @@ def test_a_goal_record_left_from_before_arms_no_refusal(home):
     path = goal.armed_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"contract": "goal-armed/1", "slug": SLUG}), encoding="utf-8")
-    assert denied(hook(shell("git push", home))) is None
+    assert denied(hook(shell("git stash", home))) is None
 
 
 def test_a_cd_into_an_armed_project_is_followed(home, tmp_path):
     arm(home)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    assert denied(hook(shell(f"cd {home} && git push", elsewhere))) is not None
-    assert denied(hook(shell(f"git -C {home} push", elsewhere))) is not None
-    assert denied(hook(shell("git push", elsewhere))) is None, \
+    assert denied(hook(shell(f"cd {home} && git stash", elsewhere))) is not None
+    assert denied(hook(shell(f"git -C {home} stash", elsewhere))) is not None
+    assert denied(hook(shell("git stash", elsewhere))) is None, \
         "a directory no Siegard project holds is not this hook's"
 
 
 def test_a_session_below_the_toplevel_is_read_at_the_toplevel(home):
     arm(home)
-    assert denied(hook(shell("git push", home / "target"))) is not None
+    assert denied(hook(shell("git stash", home / "target"))) is not None
 
 
 def test_a_project_without_siegard_json_is_never_refused(foreign):
-    assert denied(hook(shell("git push --force", foreign))) is None
+    assert denied(hook(shell("git stash", foreign))) is None
 
 
 def test_an_ended_grant_refuses_nothing(home):
     record = arm(home)
     record.unlink()
-    assert denied(hook(shell("git push", home))) is None
+    assert denied(hook(shell("git stash", home))) is None
 
 
 @pytest.mark.parametrize("stdin", [
@@ -266,9 +270,9 @@ def test_an_ended_grant_refuses_nothing(home):
     json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
                 "tool_input": {"command": 7}}),
     json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": "/no/such/dir",
-                "tool_input": {"command": "git push"}}),
+                "tool_input": {"command": "git stash"}}),
     json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
-                "tool_input": {"command": "git push 'unterminated"}}),
+                "tool_input": {"command": "git stash 'unterminated"}}),
 ])
 def test_input_it_cannot_read_never_fails_a_session(stdin):
     done = hook(stdin)
@@ -277,7 +281,7 @@ def test_input_it_cannot_read_never_fails_a_session(stdin):
 
 def test_a_command_shlex_cannot_split_is_still_read(home):
     arm(home)
-    assert denied(hook(shell("git push 'unterminated", home))) is not None
+    assert denied(hook(shell("git stash 'unterminated", home))) is not None
 
 
 # ------------------------------------------------------------------ the write bound (R9)
@@ -369,6 +373,6 @@ def test_the_hook_is_declared_for_the_shell_and_for_every_writing_tool():
 
 def test_the_session_rules_state_the_bound_the_hook_holds():
     rules = " ".join((HOOKS / "rules.md").read_text(encoding="utf-8").split())
-    assert ("a push, a branch, a stash or a rewrite only on the person's own words in this "
+    assert ("a branch, a stash or a rewrite only on the person's own words in this "
             "session, never while a grant is armed.") in rules
     assert "never `git add -A`, a branch, a push" not in rules

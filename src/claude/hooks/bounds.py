@@ -5,9 +5,9 @@ The harness runs this on `PreToolUse`, as `hooks/hooks.json` declares: for the B
 the tools that write a file. Two bounds a session's rules state are decidable from the command and
 from disk, so a script holds them rather than a prompt:
 
-«A push, a branch or a history rewrite is never a skill's or a grant's. Where a grant is armed
+«A branch or a history rewrite is never a skill's or a grant's. Where a grant is armed
 through the framework, the plugin's `PreToolUse` hook refuses a shell command
-that runs `git push`; creates, renames or deletes a branch; rewrites history — `git rebase`, `git
+that creates, renames or deletes a branch; rewrites history — `git rebase`, `git
 commit --amend`, `git reset --hard`, `git filter-branch`, `git filter-repo`; stashes; or stages or
 commits all that is tracked.» (SPEC-010 R8)
 
@@ -21,7 +21,7 @@ commits all that is tracked.» (SPEC-010 R8)
   word, past variable assignments and the wrappers `env`, `command`, `nohup`, `time`, `nice` and
   `timeout`; the command handed to `bash -c` or `sh -c` is read the same way. A `git` word inside
   a quoted argument, a heredoc or another command's arguments is never read as one.
-- **Which acts.** `push`; `checkout` with `-b`, `-B` or `--orphan`; `switch` with `-c`, `-C`,
+- **Which acts.** `checkout` with `-b`, `-B` or `--orphan`; `switch` with `-c`, `-C`,
   `--create`, `--force-create` or `--orphan`; `worktree add` with `-b` or `-B`; `branch` naming a
   branch, or with a flag that deletes, moves, copies or forces one; `rebase`; `commit --amend`;
   `reset --hard`; `filter-branch` and `filter-repo`; `stash` but `list` and `show`; `add` with
@@ -158,8 +158,6 @@ def acts_of(command: str, start: Path, depth: int = 0) -> list[tuple[str, Path]]
 def act_of(verb: str, rest: list[str]) -> str | None:
     flags = {word.split("=", 1)[0] for word in rest if word.startswith("-")}
     paths = [word for word in rest if not word.startswith("-")]
-    if verb == "push":
-        return "`git push`"
     if verb in ("rebase", "filter-branch", "filter-repo"):
         return f"`git {verb}`, which rewrites history"
     if verb == "commit" and "--amend" in flags:
@@ -238,7 +236,7 @@ def shell_refusal(record: dict) -> str | None:
             refused.append(act)
     if not refused:
         return None
-    return (f"Siegard refuses this command: {armed} is armed for this project, and a push, a "
+    return (f"Siegard refuses this command: {armed} is armed for this project, and a "
             f"branch or a history rewrite is never a skill's or a grant's. It runs "
             f"{'; '.join(dict.fromkeys(refused))}. Leave it out and go on with the route; where "
             f"the act is needed, hand it to the person, who runs it or ends the grant.")

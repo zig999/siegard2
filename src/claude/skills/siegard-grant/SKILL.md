@@ -123,7 +123,7 @@ Where `analyse` is among the doors, the specification it writes is disclosed and
 afterwards. The report also says what the grant never takes, whatever the words say: a choice only
 the person makes — a contradiction between the ask and the specification, two readings of one piece
 of evidence, a finding's worth without a policy —, an edit of a standard or of the project file, a
-push, a branch, an edit by a session outside a skill, `CLAUDE.md`, and anything outside this
+branch, an edit by a session outside a skill, `CLAUDE.md`, and anything outside this
 project; and that another session in this project goes on as without a grant, until the person writes in it, which moves the grant there and leaves the first.
 
 **Refused.** `body`: nothing was armed, how many reasons the script gave, and that each is below.
