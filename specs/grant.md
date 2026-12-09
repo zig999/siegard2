@@ -191,7 +191,7 @@ bound a script on disk decides.
 
 - **R16** — A grant binds to the session that armed it: `grant.py --arm` records the session id
   the harness sets in the command's environment, `CLAUDE_CODE_SESSION_ID`, and arming again in
-  another session moves the binding, its ended-log line naming the session it left, and arming again in the bound session keeps the reach R18 holds. A message the person types in another session moves the binding to that session, one line of `grant-checks.jsonl` naming the one it left; a background task's notice is no message of the person's, and moves nothing. The plugin's `UserPromptSubmit` hook makes the move. Only the bound session's stops are
+  another session moves the binding, its ended-log line naming the session it left, and arming again in the bound session keeps the reach R18 holds. A message the person types in another session moves the binding to that session, one line of `grant-checks.jsonl` naming the one it left; a background task's notice is no message of the person's, and moves nothing. The plugin's `UserPromptSubmit` hook makes the move. `grant.py --read` prints as its first line the session the grant is bound to and the session it runs in, and says whether the two are one, so that a reader of its first lines knows where the binding stands; a session's start line is the binding as it stood at the start and a person's message there moves it. Only the bound session's stops are
   answered by continuation; a stop of another session is answered as without a grant, and its
   start carries one line naming the bound session. A stop is allowed where `--next` answers the
   scope's end with nothing left to take; where the initiative's log ends on a stop line R4 of

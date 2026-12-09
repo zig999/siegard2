@@ -534,6 +534,20 @@ def test_the_grant_binds_to_the_session_the_environment_names_and_a_later_arming
     assert gone["session_id"] == "first" and "the binding moves from session first" in gone["reason"]
 
 
+def test_read_prints_the_binding_first_so_a_cut_of_its_head_still_shows_it(project):
+    """«`grant.py --read` prints as its first line the session the grant is bound to and the
+    session it runs in, and says whether the two are one, so that a reader of its first lines knows
+    where the binding stands» (SPEC-011 R16)"""
+    assert arm(project, "--commits", session="first").returncode == 0
+    here = grant("--read", str(project["home"]), session="first").stdout.splitlines()
+    assert here[0] == "bound session: first; this session: first; the binding is here"
+    away = grant("--read", str(project["home"]), session="second").stdout.splitlines()
+    assert away[0] == "bound session: first; this session: second; the binding is elsewhere"
+    none = grant("--read", str(project["home"]), session=None).stdout.splitlines()
+    assert none[0] == ("bound session: first; this session: none named by the harness; "
+                       "the binding is elsewhere")
+
+
 def test_a_grant_armed_where_the_harness_names_no_session_is_bound_to_none(project):
     result = arm(project, "--commits", session=None)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -1185,7 +1199,7 @@ def test_disarming_a_project_grant_returns_the_project_to_no_grant(project, tmp_
 def test_a_closure_ends_a_grant_that_names_the_initiative_and_not_one_that_names_none(project):
     assert arm(project, "--commits", slug=None).returncode == 0
     (project["home"] / "plans" / SLUG / "closure.md").write_text("closed\n", encoding="utf-8")
-    assert grant("--read", str(project["home"])).stdout.startswith("{")
+    assert grant("--read", str(project["home"])).stdout.splitlines()[1] == "{"
     assert armed(project).exists()
 
 

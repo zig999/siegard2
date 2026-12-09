@@ -54,7 +54,8 @@ Usage:  grant.py --arm <project-root> [--slug <slug>] [--target <key>] [--doors 
         grant.py --disarm <project-root>
                                     end the armed grant, which is what /siegard-grant --clear runs
         grant.py --read <project-root>
-                                    print the armed grant, or say none is armed
+                                    print the bound session and this one, then the armed grant,
+                                    or say none is armed
         grant.py --decide <project-root> (--record <file> | --latest <skill> --after <commit>) --slug <slug>
                                     answer each decision of a handoff record; --latest reads the
                                     newest record `handoff.py --render` kept for that skill after
@@ -196,6 +197,17 @@ def session_now() -> str | None:
     """The session a command runs in, as the harness names it in the command's environment, or
     None where it names none."""
     return (os.environ.get(SESSION_VARIABLE) or "").strip() or None
+
+
+def binding_line(held: dict, session: str | None) -> str:
+    """The first line of `--read`: the bound session and the one the command runs in, first so
+    that a reader of its first lines sees where the binding stands. «`grant.py --read` prints as its
+    first line the session the grant is bound to and the session it runs in, and says whether the two
+    are one, so that a reader of its first lines knows where the binding stands» (SPEC-011 R16)."""
+    bound = held.get("session_id") or "none"
+    here = session or "none named by the harness"
+    verdict = "the binding is here" if session and bound == session else "the binding is elsewhere"
+    return f"bound session: {bound}; this session: {here}; {verdict}"
 
 
 def elsewhere(home: Path) -> list[str]:
@@ -1483,6 +1495,7 @@ def main(argv: list[str]) -> int:
                 except goal.Refused:
                     print("no grant is armed in this project")
                     return 0
+                print(binding_line(held, session_now()))
                 print(json.dumps(held, indent=2))
                 if ended:
                     print(f"ended: {ended}")
