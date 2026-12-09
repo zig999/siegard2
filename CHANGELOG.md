@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.8.1 — 2026-12-09
+
+`grant.py --read` prints as its first line the session the grant is bound to and the session it runs in, and says whether the two are one, before the armed grant's JSON (SPEC-011 R16). (`dc010f2`)
+
 ## 6.8.0 — 2026-12-07
 
 The framework no longer carries text between sibling projects' sessions: `bin/relay.py` is removed, SPEC-010 R4 and R5 are withdrawn, and the session rules lose the bullet that named it. (`a986b3e`)
