@@ -99,9 +99,13 @@ write nothing further, and say so in the report.
 Write each rule to the shape `schemas/standard.json`'s `rule` branch requires: `id` (a prefix of
 your own choosing, stable across categories so a citation stays legible), `statement`, `because`,
 `decided_by`, `applies_to` scoped to where the evidence actually reached (never `src` broadly where
-the tool's own configuration only touches one directory), and `seen_at` naming the exact file the
-rule was read from — a config's path for a `tool` rule, the conversation or document the person's
-words came from for a `reading` rule, where that can be named at all.
+the tool's own configuration only touches one directory), and `seen_at` naming a file of the
+project's own tree where the rule is already obeyed, spelled from the target source root — the
+tool's configuration file for a `tool` rule, a source file that shows the convention for a `reading`
+rule. «A rule that no file of the tree shows omits the field» (SPEC-007 R9): a rule read from the
+person's words alone carries no `seen_at`, and its origin is the ask `bin/ask.py --record` kept
+under its digest, which the commit cites. A path outside the tree, absolute or climbing out with
+`..`, is reported by `deliver.py --standard`, never refused.
 
 Declare `decides` on a step only where the person stated that this step is what checks a named
 Architecture Constraint, or the step's own configuration names the boundary the constraint states —

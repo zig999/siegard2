@@ -20,6 +20,10 @@ open, and each has one answer:
   remark;
 - a long `statement` no scenario pins is where a concrete case would settle it, unless the rule
   is genuinely abstract;
+- a `statement` carrying more than one modal (`MUST`, `MUST NOT`) is one sentence holding several
+  obligations — split the second into its own rule unless it is the exception to the first;
+- a rule a contract's refusal names, with no scenario anchored, is a condition a caller meets
+  that no concrete case pins — anchor a scenario to it, unless the rule is genuinely abstract;
 - prose naming more siblings than the fields declare is a node arguing rather than governing —
   «A sentence carrying both keeps the boundary and drops the argument» (SPEC-001 R14);
 - a `why` at the far end of the log is where the same argument went instead — «`why` carries one claim a

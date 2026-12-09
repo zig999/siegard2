@@ -101,7 +101,7 @@
         "seen_at": {
           "type": "string",
           "minLength": 1,
-          "description": "A path in this project where the rule is already obeyed. Optional and worth writing: a rule with an example is a rule an implementer can follow without guessing the shape, and it is the same discipline an inventory node applies to a convention — one observed at nowhere is an opinion."
+          "description": "A file of this project's own tree where the rule is already obeyed, spelled from the target source root: «A rule's `seen_at` names a file of the project's own tree where the rule is already obeyed, spelled from the target source root» (SPEC-007 R9). `deliver.py --standard` reports an absolute path or one that climbs out of the tree with `..`, and `--against` reports a path the tree holds no file at yet; neither is refused, because a standard is written before the code its rules will govern. Optional and worth writing: a rule with an example is a rule an implementer can follow without guessing the shape — and a rule that no file of the tree shows omits the field, since one observed at nowhere is an opinion."
         }
       }
     },

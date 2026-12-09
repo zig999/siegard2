@@ -1442,6 +1442,27 @@ def shared_phrases(nodes: dict[str, dict]) -> list[tuple[frozenset[str], str]]:
                   key=lambda pair: (-(len(pair[1].split()) * len(pair[0])), pair[1]))
 
 
+def refusal_named_rules(nodes: dict[str, dict]) -> dict[str, list[str]]:
+    """Every rule a contract's refusal names, with the contracts that name it. A refusal naming a
+    rule is the surface saying a caller can meet that condition, and the rule states the condition
+    and never its answer, so the concrete case that pins it is a scenario's to hold. `--shape`
+    reports the ones no scenario is anchored to and refuses none of them, as
+    «a rule a contract's refusal names that no scenario is anchored to»
+    (SPEC-003 §Validation required before acceptance)."""
+    named: dict[str, set[str]] = {}
+    for identity, node in nodes.items():
+        answers = node["front"].get("answers") if node["cls"] == "contract" else None
+        for answer in answers if isinstance(answers, list) else []:
+            for refusal in listed(answer, "refusals") if isinstance(answer, dict) else []:
+                rule = refusal.get("rule") if isinstance(refusal, dict) else None
+                if isinstance(rule, str) and rule in nodes and nodes[rule]["cls"] == "rule":
+                    named.setdefault(rule, set()).add(identity)
+    return {rule: sorted(holders) for rule, holders in named.items()}
+
+
+MODAL = re.compile(r"\b(?:MUST NOT|MUST|SHALL NOT|SHALL)\b")
+
+
 SELF_REFERENCE = re.compile(
     r"\b(that statement|this statement|this specification'?s?|this node|no node stated"
     r"|stated here)\b", re.I)
@@ -1495,6 +1516,9 @@ def shape_of(nodes: dict[str, dict], declared: dict[str, set[str]] | None = None
             "expression_words": len(expression.split()) if expression else None,
             "sentences": len([s for s in SENTENCE.split(statement) if s.strip()])
                          if statement else None,
+            "modals": len(MODAL.findall(" ".join(
+                front.get(f) for f in NORMATIVE
+                if isinstance(front, dict) and isinstance(front.get(f), str)))),
             "names": named,
             "unheld": unheld,
             "ambiguous": ambiguous,
@@ -1588,15 +1612,17 @@ def print_shape(nodes: dict[str, dict], root: Path, problems: list[str],
         print(f"read over a specification with {len(set(problems))} problem(s); "
               f"a node that did not parse is not measured.")
     print(f"\n{'class':<12}{'n':>5}{'words':>9}{'p90':>7}{'max':>7}"
-          f"{'stmt':>7}{'p90':>7}{'max':>7}{'>1 sentence':>13}")
+          f"{'stmt':>7}{'p90':>7}{'max':>7}{'>1 sentence':>13}{'>1 modal':>10}")
     for cls in sorted({entry["cls"] for entry in read.values()}):
         held = [entry for entry in read.values() if entry["cls"] == cls]
         words = [entry["words"] for entry in held]
         stated = [entry["statement_words"] for entry in held
                   if entry["statement_words"] is not None]
         multi = sum(1 for entry in held if (entry["sentences"] or 0) > 1)
+        modal = sum(1 for entry in held if entry["modals"] > 1)
         columns = (f"{percentile(stated, 0.5):>7}{percentile(stated, 0.9):>7}"
-                   f"{max(stated):>7}{multi:>13}") if stated else f"{'-':>7}{'-':>7}{'-':>7}{'-':>13}"
+                   f"{max(stated):>7}{multi:>13}{modal:>10}") if stated \
+            else f"{'-':>7}{'-':>7}{'-':>7}{'-':>13}{'-':>10}"
         print(f"{cls:<12}{len(held):>5}{percentile(words, 0.5):>9}"
               f"{percentile(words, 0.9):>7}{max(words):>7}{columns}")
         if len(held) < DISTRIBUTION:
@@ -1614,6 +1640,19 @@ def print_shape(nodes: dict[str, dict], root: Path, problems: list[str],
         print(f"{mark(identity)} {read[identity]['sentences']} sentences  "
               f"{read[identity]['statement_words']:>4}w  {identity}")
     if not multi:
+        print("  (none)")
+
+    modal = sorted((identity for identity, entry in read.items() if entry["modals"] > 1),
+                   key=lambda identity: (-read[identity]["modals"], identity))
+    print(f"\nstatement carrying more than one modal — {len(modal)}; one sentence can carry several "
+          f"obligations, and a rule claiming one condition is read as one:")
+    shown = cut(modal, lambda identity: [identity])
+    for identity in shown:
+        print(f"{mark(identity)} {read[identity]['modals']} modals  "
+              f"{read[identity]['statement_words'] or 0:>4}w  {identity}")
+    if len(modal) > len(shown):
+        print(f"  ... and {len(modal) - len(shown)} more, past the cut")
+    if not modal:
         print("  (none)")
 
     outgrew = sorted((identity for identity, entry in read.items()
@@ -1647,6 +1686,29 @@ def print_shape(nodes: dict[str, dict], root: Path, problems: list[str],
             print(f"{mark(identity)} {read[identity]['statement_words']:>4}w  {identity}")
         if not long_unpinned:
             print(below_distribution(len(stated), "statement(s)"))
+
+    rules = {identity: entry for identity, entry in read.items() if entry["cls"] == "rule"}
+    if rules:
+        by_type: dict[str, list[int]] = {}
+        for identity, entry in rules.items():
+            kind = str(nodes[identity]["front"].get("type", "rule"))
+            held = by_type.setdefault(kind, [0, 0])
+            held[0] += 1
+            held[1] += 1 if entry["scenarios"] else 0
+        pinned = sum(held[1] for held in by_type.values())
+        kinds = ", ".join(f"{kind} {held[1]} of {held[0]}" for kind, held in sorted(by_type.items()))
+        print(f"\n{len(rules)} rule(s): {pinned} rule(s) anchored by a scenario — {pinned} of "
+              f"{len(rules)} ({kinds}); a count, never a threshold.")
+    named_rules = refusal_named_rules(nodes)
+    unpinned = sorted(rule for rule in named_rules if rule in read and read[rule]["scenarios"] == 0)
+    print(f"\nrules a contract's refusal names, with no scenario anchored — {len(unpinned)} of "
+          f"{len(named_rules)} named; a condition a caller meets that no concrete case pins "
+          f"(an abstract rule legitimately has none):")
+    for identity in cut(unpinned, lambda rule: [rule]):
+        print(f"{mark(identity)} {read[identity]['statement_words'] or 0:>4}w  {identity}  "
+              f"(named by {', '.join(named_rules[identity])})")
+    if not unpinned:
+        print("  (none)")
 
     logs = sorted(identity for identity, entry in read.items() if entry["cls"] == "log")
     stated = sorted(w for identity in logs for w in read[identity].get("why_words", []))

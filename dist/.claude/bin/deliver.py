@@ -732,6 +732,63 @@ def _read_standard(path: Path, validator) -> tuple[dict | None, list[str]]:
     return (None if problems else data), problems
 
 
+def seen_at_outside(seen_at: str) -> bool:
+    """Whether a `seen_at` names a path outside the project's own tree: absolute, or climbing out
+    of it with `..`. Read as the path it is, on either separator, because the registry is written
+    on one machine and read on another. Decidable with no tree, so it is the one half of the
+    report a registry gets without `--against`."""
+    spelled = seen_at.strip()
+    return (spelled.startswith(("/", "\\")) or bool(re.match(r"^[A-Za-z]:", spelled))
+            or ".." in re.split(r"[\\/]", spelled))
+
+
+SEEN_AT_NAMED = 8
+
+
+def file_held(tree: Path, relative: str) -> bool:
+    """Whether the tree holds a file at a path. A name the filesystem refuses outright — a
+    `seen_at` written as prose runs past its limit — is a name no file answers to."""
+    try:
+        return (tree / relative).is_file()
+    except OSError:
+        return False
+
+
+def seen_at_named(data: dict) -> list[tuple[str, str]]:
+    return [(rule["id"], rule["seen_at"]) for rule in listed(data, "rules")
+            if isinstance(rule, dict) and isinstance(rule.get("id"), str)
+            and isinstance(rule.get("seen_at"), str)]
+
+
+def seen_at_outside_report(data: dict) -> str | None:
+    """«A check of the registry reports how many of its `seen_at` paths are absolute or climb out
+    of the tree with `..`, and refuses nothing» (SPEC-007 R9). One line, silent where none is."""
+    named = seen_at_named(data)
+    outside = [rule_id for rule_id, at in named if seen_at_outside(at)]
+    if not outside:
+        return None
+    shown = ", ".join(outside[:SEEN_AT_NAMED])
+    more = f", and {len(outside) - SEEN_AT_NAMED} more" if len(outside) > SEEN_AT_NAMED else ""
+    return (f"  {len(outside)} of {len(named)} seen_at path(s) are absolute or climb out of the "
+            f"tree: {shown}{more}")
+
+
+def seen_at_report(data: dict, tree: Path) -> str | None:
+    """«A check of the registry against a tree reports how many of the paths it names the tree
+    holds no file at, and refuses nothing, because a standard is written before the code its rules
+    will govern» (SPEC-007 R9). A path outside the tree is counted by the line above and not here,
+    so one rule is never counted twice. One line, silent where every path stands."""
+    named = seen_at_named(data)
+    gone = [rule_id for rule_id, at in named
+            if not seen_at_outside(at) and not file_held(tree, at.strip())]
+    if not gone:
+        return None
+    shown = ", ".join(gone[:SEEN_AT_NAMED])
+    more = f", and {len(gone) - SEEN_AT_NAMED} more" if len(gone) > SEEN_AT_NAMED else ""
+    return (f"  {len(gone)} of {len(named)} seen_at path(s) name nothing {tree} holds: "
+            f"{shown}{more}")
+
+
 def command_problems(data: dict) -> list[str]:
     """One registry's commands, against itself and against the rules that expect them. The join is
     the step name: a rule says a tool decides it, a command says how that tool is run, and
@@ -4080,6 +4137,10 @@ def check_standard(named: str, against: str | None = None,
              "; a package a delivery needs and this list omits is a stop that names it")
           + ". What they pull in transitively is nobody's approval and the lockfile's record")
 
+    outside = seen_at_outside_report(data)
+    if outside:
+        print(outside)
+
     presupposed = listed(data, "presupposes")
     if against is None:
         print(f"  it presupposes {len(presupposed)} artifact(s)"
@@ -4094,6 +4155,9 @@ def check_standard(named: str, against: str | None = None,
     before_tests = rules_before_tests(data, tree)
     if before_tests:
         print(before_tests)
+    unseen = seen_at_report(data, tree)
+    if unseen:
+        print(unseen)
     if not presupposed:
         print(f"  it presupposes nothing, so {tree} holds everything it needs to")
         return 1 if unresolved else 0

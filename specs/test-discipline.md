@@ -442,6 +442,8 @@ left out — so the file set the review that followed was handed never held them
   above held, or a wave whose command ended open while its returns arrived after, withdraws
   `--wait` from the skills.
 
+- **R37** — A reading of what decides the nodes a trace binds counts nodes and never a rate. `bin/trace.py --owed` states, per class of node, how many are decided by a certification that still stands, how many by a reading with a test a refused certification said would close it, and how many by a reading alone; the count names a state of each node, and no percentage stands in for it (R14).
+
 ### When a proof-only re-delivery finds the implementation does not stand
 
 - **R32** — A proof-only re-delivery whose suite is red on a test its own test author wrote, which the diagnosis reads as `code`, has found that the implementation does not stand, and the same invocation goes on as the task's re-delivery, once: the task implementer is handed the failing test and the diagnosis as the red it must answer, writes the source, the build runs, the implementation record is rewritten whole over that build, and the suite runs again. The implementer changes no file the project declares as its tests but those the test-author already wrote, and a declared test changed since the implementer was spawned is put back and ends the invocation: `bin/deliver.py --red-guard` holds the tree before the spawn, checks it after each return, and restores what moved. The test is not edited to answer it, and the proof is written over the suite that passed. A second suite red the diagnosis reads as `code`, or an implementer that returns no mapping, ends the invocation as a red no change to the task's own files can answer.
@@ -594,6 +596,12 @@ left out — so the file set the review that followed was handed never held them
     proves each; `/review-change` and `/reconcile` wait for a wave in that one command, end no
     turn before it returns and name no sleep of their own — `tests/test_skill_contract.py` proves
     each.
+23. For R37: `bin/trace.py --owed <target-root>` prints, per class of node the trace binds, the nodes decided by a
+    certification that still stands, the nodes decided by a reading with a testable remainder a refused certification named, and the
+    nodes decided by a reading alone, prints no percentage, prints nothing over a trace that binds nothing, and exits as it did without the
+    block — `tests/test_reconcile.py` proves each. Read on 2026-12-09 over the trace of three consumer repositories, the trace
+    recorded `decided_by: test` on 38 of 122 bindings (`bff`), 92 of 356 (`productorder`) and 205 of 596 (`salese2e`), a figure
+    no form printed per class until this one.
 
 ## Readings
 

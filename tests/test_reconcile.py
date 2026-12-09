@@ -1102,3 +1102,56 @@ def test_a_restate_on_a_target_the_project_file_does_not_resolve_stands_unchecke
     done = owed(consumer)
     assert ("1 of them on a target the project file does not resolve, so unchecked and kept"
             in done.stdout)
+
+
+# ------------------------------------------------- what decides the nodes the trace binds
+
+def test_owed_counts_the_bound_nodes_by_what_decides_them_per_class(declared, write_record):
+    """A figure of how many bindings a test decides is a figure the trace already held and no form
+    printed, so a reader took a count of files for one of nodes. Per class, three states a node is
+    in, and no percentage: «Coverage is stated per obligation, never as a figure» (SPEC-004 R14)
+    forbids the latter and a count names a state."""
+    proof_at(declared)
+    certified = write_record(record_of([CERTIFIED]), slug="certified")
+    assert run("--bind-record", declared / "backend", declared / "specs",
+               certified).returncode == 0
+    assert bind(declared, OTHER, FILE).returncode == 0
+    done = owed(declared)
+    assert "what decides the nodes the trace binds" in done.stdout, done.stdout
+    assert "domain: 1 by a certified test, 0 by reading with a test owed, 1 by reading" \
+        in done.stdout
+    assert "%" not in done.stdout.split("what decides the nodes the trace binds")[1]
+
+
+def test_owed_counts_a_node_a_refused_certification_left_with_a_testable_remainder(
+        declared, write_record):
+    assert bind(declared, OTHER, FILE).returncode == 0
+    write_record(record_of([dict(TESTABLE, node=OTHER, encoded_at=[FILE])]), slug="refused")
+    done = owed(declared)
+    assert "domain: 0 by a certified test, 1 by reading with a test owed, 0 by reading" \
+        in done.stdout, done.stdout
+
+
+def test_owed_says_nothing_of_deciders_where_the_trace_binds_nothing(declared):
+    done = owed(declared)
+    assert "what decides the nodes the trace binds" not in done.stdout
+    assert done.returncode == 0
+
+
+def test_owed_counts_only_the_nodes_bound_to_files_of_the_target_it_is_asked_about(
+        consumer, write_record):
+    """One trace serves every target under a git toplevel, so the count of a target is the nodes
+    bound to at least one file under it, and never the whole trace repeated for each."""
+    (consumer / "siegard.json").write_text(
+        json.dumps({"specification_root": "specs",
+                    "targets": {"backend": "backend", "frontend": "web"}}, indent=2),
+        encoding="utf-8")
+    (consumer / "web").mkdir()
+    (consumer / "web" / "app.ts").write_text("export const app = 1;\n", encoding="utf-8")
+    assert bind(consumer, NODE, FILE).returncode == 0
+    assert run("--bind", consumer / "web", consumer / "specs", OTHER, "app.ts").returncode == 0
+    backend = run("--owed", consumer / "backend").stdout
+    web = run("--owed", consumer / "web").stdout
+    assert "domain: 0 by a certified test, 0 by reading with a test owed, 1 by reading" in backend
+    assert "domain: 0 by a certified test, 0 by reading with a test owed, 1 by reading" in web
+    assert "2 by reading" not in backend + web, "a target counted the other target's nodes"

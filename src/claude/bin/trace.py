@@ -2610,7 +2610,20 @@ def owed_reading(target: Path) -> tuple[dict | None, list[str]]:
                     if node not in live and node not in certified
                     and any(under(f, [offset]) for s in said for f in s["files"])}
     both_ways = sorted(node for node in testable if node in certified and node not in live)
+    # What decides each bound node of this target, per class: a certification that still stands, a
+    # reading with a test a refused certification said would close it, or a reading alone. A node
+    # is this target's when a file it is bound to sits under it. Counted by node and
+    # never as a rate: «counts nodes and never a rate» (SPEC-004 R37). The trace counts bindings
+    # by file, and a reader took that count for one of nodes.
+    deciders: dict[str, list[int]] = {}
+    for node in sorted({e.get("node") for e in (declared or {}).get("bindings") or []
+                        if isinstance(e, dict) and isinstance(e.get("node"), str)
+                        and any(isinstance(f, dict) and isinstance(f.get("path"), str)
+                                and under(f["path"], [offset]) for f in e.get("files") or [])}):
+        slot = deciders.setdefault(node.split("/")[0], [0, 0, 0])
+        slot[0 if node in live else 1 if node in listed_nodes else 2] += 1
     return {"home": home, "offset": offset, "unreadable": unreadable, "listed": listed,
+            "deciders": deciders,
             "both_ways_pairs": answered_both_ways, "stated": unstated_of(home),
             "restated": [e for e in restated if e["standing"]],
             "restated_gone": [e for e in restated if not e["standing"]],
@@ -2801,6 +2814,12 @@ def owed(target: Path, show_all: bool = False, plan_root: Path | None = None) ->
               f"certification in another are not listed above, and the trace holds no live "
               f"certification for them; which is current is a reading of the records: "
               f"{', '.join(both_ways)}")
+    if reading["deciders"]:
+        print("\nwhat decides the nodes the trace binds, per class — a count of nodes, never a "
+              "coverage figure:")
+        for cls, (test, owed_test, by_reading_alone) in sorted(reading["deciders"].items()):
+            print(f"  {cls}: {test} by a certified test, {owed_test} by reading with a test owed, "
+                  f"{by_reading_alone} by reading")
     return 1 if total or reading["unreadable"] else 0
 
 

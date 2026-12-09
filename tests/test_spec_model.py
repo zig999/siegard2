@@ -1895,3 +1895,135 @@ def test_a_constraint_stating_an_answer_is_a_signal(spec_root):
     said = signals_of(spec_root)
     assert "a constraint whose statement states what an operation answers — 1" in said
     assert f"constraints/{path.stem}  HTTP 503" in said
+
+
+# ------------------------------------------------- the rules a refusal names, and no scenario pins
+
+def refusing(spec_root, *rules: str) -> None:
+    write_desk(spec_root, [{"operation": "resolve-case", "accepted": "HTTP 200 carrying the case",
+                            "refusals": [{"rule": rule, "answer": "HTTP 422 reporting a refusal"}
+                                         for rule in rules]},
+                           {"operation": "read-case",
+                            "refusals": [{"when": "No case is held at the requested identity.",
+                                          "answer": "HTTP 404 reporting case-not-found"}]}])
+
+
+def refusal_section(output: str) -> str:
+    at = output.index("rules a contract's refusal names")
+    return output[at:at + 1100]
+
+
+def test_shape_names_a_rule_a_refusal_names_that_no_scenario_pins(spec_root):
+    refusing(spec_root, "rules/troubleshooting/hypothesis-requires-evidence",
+             "rules/troubleshooting/alert-opens-case")
+    done = run_node("--shape", str(spec_root))
+    assert done.returncode == 0, done.stdout
+    found = refusal_section(done.stdout)
+    assert "with no scenario anchored — 1 of 2 named" in found
+    assert "rules/troubleshooting/alert-opens-case" in found
+    assert "rules/troubleshooting/hypothesis-requires-evidence" not in found, \
+        "a rule a scenario is anchored to has its concrete case"
+
+
+def test_shape_names_such_a_rule_without_the_distribution_cut(spec_root):
+    """The far end of a class is the p90 and needs ten statements to exist; a refusal's rule is
+    named by the contract, so this list holds whatever the class's size."""
+    refusing(spec_root, "rules/troubleshooting/alert-opens-case")
+    found = refusal_section(run_node("--shape", str(spec_root)).stdout)
+    assert "below the" not in found.split("\n\n")[0], found
+    assert "rules/troubleshooting/alert-opens-case" in found
+
+
+def test_shape_says_none_where_every_named_rule_is_pinned(spec_root):
+    refusing(spec_root, "rules/troubleshooting/hypothesis-requires-evidence")
+    found = refusal_section(run_node("--shape", str(spec_root)).stdout)
+    assert "with no scenario anchored — 0 of 1 named" in found
+    assert "(none)" in found
+
+
+def test_shape_says_none_where_no_refusal_names_a_rule(spec_root):
+    found = refusal_section(run_node("--shape", str(spec_root)).stdout)
+    assert "with no scenario anchored — 0 of 0 named" in found and "(none)" in found
+
+
+def test_shape_counts_rules_pinned_by_a_scenario_per_type(spec_root):
+    done = run_node("--shape", str(spec_root))
+    assert "rule(s) anchored by a scenario — 1 of 3" in done.stdout, done.stdout
+
+
+def test_shape_marks_a_scoped_rule_a_refusal_names(spec_root):
+    refusing(spec_root, "rules/troubleshooting/alert-opens-case")
+    done = run_node("--shape", "--of", "rules/troubleshooting/alert-opens-case", str(spec_root))
+    row = next(line for line in done.stdout.splitlines() if "(named by" in line)
+    assert row.startswith(">") and "rules/troubleshooting/alert-opens-case" in row
+    plain = run_node("--shape", str(spec_root))
+    assert next(line for line in plain.stdout.splitlines() if "(named by" in line)[0] == " "
+
+
+# ------------------------------------------------------ a statement carrying more than one modal
+
+THREE_MODALS = ("A case MUST be opened by an alert, the alert MUST NOT be raised twice for one "
+                "reading, and a closed case MUST carry its resolution.")
+
+
+def modal_section(output: str) -> str:
+    at = output.index("statement carrying more than one modal")
+    return output[at:at + 700]
+
+
+def test_shape_names_a_statement_carrying_more_than_one_modal(spec_root):
+    """One sentence, so `statement_problems` lets it through, and three obligations, so a reader
+    sees three conditions where the rule claims one."""
+    rewrite(spec_root, "rules/troubleshooting/alert-opens-case.md",
+            lambda front: front.update(statement=THREE_MODALS))
+    assert problems_of(spec_root) == [], "one sentence is one sentence, whatever it carries"
+    done = run_node("--shape", str(spec_root))
+    assert done.returncode == 0, done.stdout
+    found = modal_section(done.stdout)
+    assert "statement carrying more than one modal — 1" in found
+    assert "3 modals" in found and "rules/troubleshooting/alert-opens-case" in found
+
+
+def test_shape_counts_a_modal_and_its_negation_as_two_and_one_as_one(spec_root):
+    rewrite(spec_root, "rules/troubleshooting/alert-opens-case.md",
+            lambda front: front.update(statement="A case MUST NOT be opened twice for one alert "
+                                                 "unless the first was closed."))
+    found = modal_section(run_node("--shape", str(spec_root)).stdout)
+    assert "statement carrying more than one modal — 0" in found
+    assert "(none)" in found
+
+
+def test_shape_counts_the_modals_of_an_expression_beside_its_statement(spec_root):
+    def both(front):
+        front.update(statement="A case MUST be opened by an alert.",
+                     expression="alert -> case, and the case MUST carry the alert")
+    rewrite(spec_root, "rules/troubleshooting/alert-opens-case.md", both)
+    found = modal_section(run_node("--shape", str(spec_root)).stdout)
+    assert "statement carrying more than one modal — 1" in found and "2 modals" in found
+
+
+def test_shape_puts_the_modal_count_in_the_class_table(spec_root):
+    rewrite(spec_root, "rules/troubleshooting/alert-opens-case.md",
+            lambda front: front.update(statement=THREE_MODALS))
+    table = run_node("--shape", str(spec_root)).stdout.split("\n\n")[1]
+    assert ">1 modal" in table.splitlines()[0]
+    rule = next(line for line in table.splitlines() if line.startswith("rule "))
+    assert rule.split()[-1] == "1", rule
+
+
+def test_shape_marks_a_scoped_node_carrying_more_than_one_modal(spec_root):
+    rewrite(spec_root, "rules/troubleshooting/alert-opens-case.md",
+            lambda front: front.update(statement=THREE_MODALS))
+    done = run_node("--shape", "--of", "rules/troubleshooting/alert-opens-case", str(spec_root))
+    row = next(line for line in modal_section(done.stdout).splitlines() if "3 modals" in line)
+    assert row.startswith(">")
+
+
+def test_shape_answers_over_a_refusals_value_that_is_not_a_list(spec_root):
+    """`--shape` reads a specification that still has problems, and a `refusals` of the wrong type
+    is one the schema reports; reading it must not stop the measurement."""
+    write_desk(spec_root, [{"operation": "resolve-case", "accepted": "HTTP 200", "refusals": 3},
+                           {"operation": "read-case", "refusals": True}])
+    done = run_node("--shape", str(spec_root))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Traceback" not in done.stderr and "rules a contract's refusal names" in done.stdout

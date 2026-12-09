@@ -93,7 +93,10 @@ obligation lives.
   hatch: it is a definition (SPEC-001 R3, the element's), an example (a Scenario's), or a second
   condition (a second Rule's), and each already has a home. The check is a speed bump, not a
   wall — a semicolon evades it — and its worth is that the rule is named at the moment of
-  writing rather than in a report after.
+  writing rather than in a report after. `--shape` reads what that check cannot: it counts the
+  modals (`MUST`, `MUST NOT`, `SHALL`, `SHALL NOT`) the normative fields carry and names the
+  statements carrying more than one — a count and never a refusal, because one condition can
+  state a modal and the exception to it.
 - **`statement` governs.** Where both are declared, `expression` restates the condition
   `statement` fixes in a form a consumer evaluates directly, and adds no obligation of its
   own. An obligation that reaches the specification through `expression` alone is one no
@@ -291,6 +294,7 @@ layer → Architecture Constraint.
 10. A `policy` constraining a Contract validates sound, and counts it toward no aggregate; an
     `invariant` or a `state-machine` constraining a Contract is refused — a fixture proves each.
 11. `spec.py --shape` reports, and refuses none of: a rule or a constraint whose `statement`
-    states what an operation answers, a constraint declaring no `fitness`, and a refusal condition
-    written alike under more than one operation — a fixture proves each is reported, and that a
-    specification carrying them still validates sound.
+    states what an operation answers, a constraint declaring no `fitness`, a refusal condition
+    written alike under more than one operation, a rule a contract's refusal names that no scenario is
+    anchored to, and a statement carrying more than one modal — a fixture proves each is reported,
+    and that a specification carrying them still validates sound.

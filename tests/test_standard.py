@@ -857,3 +857,129 @@ def test_implement_task_hands_the_test_author_the_tests_view():
     block = (REPO / "src/claude/skills/implement-task/references/delegation.md").read_text()
     test_author = block.split("## What step 5 hands the test-author", 1)[1]
     assert "deliver.py --standard <the project's registry> --tests" in test_author
+
+
+# ------------------------------------------------------------------- where a rule is seen
+
+def with_seen_at(tmp_path: Path, **seen) -> Path:
+    """The registry's first rules, each carrying the `seen_at` named for its id."""
+    rules = [{**rule, **({"seen_at": seen[rule["id"]]} if rule["id"] in seen else {})}
+             for rule in base()["rules"]]
+    return broken(tmp_path, base(rules=rules))
+
+
+@pytest.mark.parametrize("seen", ["../inventory/standards/backend.json STK-01",
+                                  "src/../../elsewhere.ts", "..\\inventory\\standard.json",
+                                  "/home/someone/project/src/app.ts", "C:\\project\\src\\app.ts"])
+def test_a_seen_at_outside_the_tree_is_reported_and_never_refused(tmp_path, contract, seen):
+    """A registry written before this was read still holds: refusing it would stop every
+    delivery and review that reads the standard, on a field that is only worth writing."""
+    data, problems = deliver.load_standard(with_seen_at(tmp_path, **{"ARC-01": seen}), contract)
+    assert problems == [] and data is not None
+    done = invoke("--standard", str(with_seen_at(tmp_path, **{"ARC-01": seen})))
+    assert done.returncode == 0, done.stdout
+    assert "1 of 1 seen_at path(s) are absolute or climb out of the tree: ARC-01" in done.stdout
+
+
+def test_a_seen_at_that_names_no_file_yet_is_held(tmp_path, contract):
+    """A standard is written before the code its rules will govern, so a path nothing holds yet is
+    the tree's to report and never the registry's to refuse."""
+    data, problems = deliver.load_standard(
+        with_seen_at(tmp_path, **{"ARC-01": "src/not-written-yet.ts"}), contract)
+    assert problems == [] and data is not None
+
+
+def test_a_rule_the_tree_does_not_show_omits_the_field(tmp_path, contract):
+    data, problems = deliver.load_standard(broken(tmp_path, base()), contract)
+    assert problems == [] and data is not None
+    assert all("seen_at" not in rule for rule in data["rules"])
+
+
+def test_standalone_says_nothing_of_seen_at_where_every_path_stays_in_the_tree(tmp_path):
+    done = invoke("--standard", str(with_seen_at(tmp_path, **{"ARC-01": "src/app.ts"})))
+    assert done.returncode == 0, done.stdout
+    assert "seen_at" not in done.stdout
+
+
+def test_the_reading_view_stays_json_whatever_a_seen_at_says(tmp_path):
+    """`--reading` is read by a script as JSON, so a report line may never ride beside it."""
+    registry = with_seen_at(tmp_path, **{"ARC-01": "../elsewhere.ts"})
+    done = invoke("--standard", str(registry), "--reading")
+    assert done.returncode == 0, done.stdout
+    assert isinstance(json.loads(done.stdout), list)
+
+
+def test_against_counts_the_paths_it_names_that_the_tree_does_not_hold(tmp_path):
+    tree = tmp_path / "tree"
+    (tree / "src").mkdir(parents=True)
+    (tree / "src/app.ts").write_text("", encoding="utf-8")
+    registry = with_seen_at(tmp_path, **{"ARC-01": "src/app.ts", "ARC-02": "src/missing.ts",
+                                          "PRH-01": "src/also-missing.ts"})
+    done = invoke("--standard", str(registry), "--against", str(tree))
+    assert done.returncode == 0, done.stdout
+    assert "2 of 3 seen_at path(s) name nothing" in done.stdout
+    assert "ARC-02" in done.stdout and "PRH-01" in done.stdout
+    assert "ARC-01" not in done.stdout.split("seen_at path(s)")[1].splitlines()[0]
+
+
+def test_against_counts_an_outside_path_once_and_apart_from_the_missing_ones(tmp_path):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    registry = with_seen_at(tmp_path, **{"ARC-01": "../elsewhere.ts", "ARC-02": "src/missing.ts"})
+    done = invoke("--standard", str(registry), "--against", str(tree))
+    assert done.returncode == 0, done.stdout
+    assert "1 of 2 seen_at path(s) are absolute or climb out of the tree: ARC-01" in done.stdout
+    assert "1 of 2 seen_at path(s) name nothing" in done.stdout and "ARC-02" in done.stdout
+
+
+def test_against_says_nothing_where_every_seen_at_stands(tmp_path):
+    tree = tmp_path / "tree"
+    (tree / "src").mkdir(parents=True)
+    (tree / "src/app.ts").write_text("", encoding="utf-8")
+    registry = with_seen_at(tmp_path, **{"ARC-01": "src/app.ts"})
+    done = invoke("--standard", str(registry), "--against", str(tree))
+    assert done.returncode == 0, done.stdout
+    assert "seen_at" not in done.stdout
+
+
+def test_against_says_nothing_of_seen_at_where_no_rule_names_one(tmp_path):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    done = invoke("--standard", str(broken(tmp_path, base())), "--against", str(tree))
+    assert done.returncode == 0, done.stdout
+    assert "seen_at" not in done.stdout
+
+
+def test_the_seen_at_report_refuses_nothing_and_names_a_bounded_list(tmp_path):
+    """A registry of many unresolved paths still exits 0 and prints a bounded line."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    extra = [{"id": f"XYZ-{n:02d}", "statement": f"Rule {n} holds.", "because": "It is a fixture.",
+              "decided_by": "reading", "seen_at": f"src/gone-{n}.ts",
+              "applies_to": [{"under": "src", "suffix": ".ts"}]} for n in range(1, 31)]
+    done = invoke("--standard", str(broken(tmp_path, base(rules=base()["rules"] + extra))),
+                  "--against", str(tree))
+    assert done.returncode == 0, done.stdout
+    line = next(l for l in done.stdout.splitlines() if "seen_at path(s) name nothing" in l)
+    assert line.strip().startswith("30 of 30") and "and 22 more" in line and len(line) < 400
+
+
+def test_a_seen_at_too_long_for_the_filesystem_is_counted_and_never_crashes(tmp_path):
+    """A `seen_at` written as prose runs past the filesystem's name limit, and asking the tree
+    whether it holds that name raises: the report counts it as a path the tree does not hold."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    registry = with_seen_at(tmp_path, **{"ARC-01": "x" * 400,
+                                          "ARC-02": "src/" + "y" * 300 + "/a.ts"})
+    done = invoke("--standard", str(registry), "--against", str(tree))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "2 of 2 seen_at path(s) name nothing" in done.stdout and "Traceback" not in done.stderr
+
+
+def test_a_seen_at_naming_a_directory_is_not_a_file_the_tree_holds(tmp_path):
+    tree = tmp_path / "tree"
+    (tree / "src").mkdir(parents=True)
+    registry = with_seen_at(tmp_path, **{"ARC-01": "src"})
+    done = invoke("--standard", str(registry), "--against", str(tree))
+    assert done.returncode == 0, done.stdout
+    assert "1 of 1 seen_at path(s) name nothing" in done.stdout
