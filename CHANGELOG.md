@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 6.9.0 — 2026-12-09
+
+`deliver.py --standard` counts the `seen_at` paths that leave the project's tree or hold no file (SPEC-007 R9), `spec.py --shape` lists the rules a contract's refusal names that no scenario is anchored to and the statements carrying more than one modal, and `trace.py --owed` counts per class the nodes a certified test, a reading owed a test and a reading alone decide (SPEC-004 R37); none refuses, and `tools/audit_protocol.py` fixes the sample and the interval of an audit. (`e0fff1c`)
+
 ## 6.8.1 — 2026-12-09
 
 `grant.py --read` prints as its first line the session the grant is bound to and the session it runs in, and says whether the two are one, before the armed grant's JSON (SPEC-011 R16). (`dc010f2`)
