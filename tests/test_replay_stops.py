@@ -288,3 +288,22 @@ def test_an_earlier_grant_is_translated_to_v3_with_its_session_state_apart(tmp_p
     assert grant.read_session(siegard, "the-session", out)["reach"]["initiative"] == \
         state["reach"]["initiative"]
     assert replay.grant_for(out, tree, clone, "other") is out
+
+def test_the_session_bound_at_a_stop_is_read_from_the_moves_around_it(tmp_path):
+    """A `grant-armed/2` record holds the binding it ended with; the binding at a stop is the last
+    move before it, else the session the first move after it left, else the record's."""
+    consumer = tmp_path / "consumer"
+    (consumer / ".git/siegard").mkdir(parents=True)
+    moves = [{"at": "2026-12-02T10:00:00Z", "session_id": "b", "event": "rebound", "left": "a"},
+             {"at": "2026-12-02T12:00:00Z", "session_id": "c", "event": "rebound", "left": "b"},
+             {"at": "2026-12-01T09:00:00Z", "session_id": "z", "event": "rebound", "left": "y"}]
+    (consumer / ".git/siegard/grant-checks.jsonl").write_text(
+        "\n".join(json.dumps(m) for m in moves) + "\n", encoding="utf-8")
+    held = {"contract": "grant-armed/2", "armed_at": "2026-12-02T08:00:00Z", "session_id": "c"}
+    assert replay.bound_at(consumer, "2026-12-02T09:00:00", held) == "a"
+    assert replay.bound_at(consumer, "2026-12-02T11:00:00", held) == "b"
+    assert replay.bound_at(consumer, "2026-12-02T13:00:00", held) == "c"
+    assert replay.bound_at(consumer, "2026-12-02T13:00:00", {**held, "contract": "grant-armed/3"}) \
+        is None
+    (consumer / ".git/siegard/grant-checks.jsonl").unlink()
+    assert replay.bound_at(consumer, "2026-12-02T09:00:00", held) == "c"

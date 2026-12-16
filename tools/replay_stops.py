@@ -173,6 +173,35 @@ def grant_at(consumer: Path, at: str) -> dict | None:
     return found[0] if found else None
 
 
+def bound_at(consumer: Path, at: str, grant: dict | None) -> str | None:
+    """The session a `grant-armed/2` grant was bound to at that time, from the `rebound` lines of
+    the consumer's `grant-checks.jsonl`: the session of the last move at or before it since the
+    grant was armed; else the session the first move after it left, while that grant stood; else
+    the session the record names. A `grant-armed/2` record holds the binding it ended with, so a
+    point replayed in the session bound at its stop carries this as `bound`, and `build` binds
+    the replayed session in its place — the arm reads the stop as the bound session's, as it was."""
+    if not grant or grant.get("contract") != "grant-armed/2":
+        return None
+    armed, ended = grant.get("armed_at", "")[:19], grant.get("ended_at", "9999")[:19]
+    path = consumer / ".git/siegard/grant-checks.jsonl"
+    moves = []
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if entry.get("event") == "rebound" and armed <= entry.get("at", "")[:19] <= ended:
+                moves.append(entry)
+    before = [m for m in moves if m["at"][:19] <= at]
+    if before:
+        return before[-1].get("session_id")
+    after = [m for m in moves if m["at"][:19] > at]
+    if after:
+        return after[0].get("left")
+    return grant.get("session_id")
+
+
 def plugin_version_at(consumer: Path, at: str) -> str | None:
     """The plugin version the consumer's session ran at that time, read from the plugin's cache
     paths its transcripts carry."""
@@ -384,6 +413,9 @@ def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
     if point.get("grant"):
         held = {k: v for k, v in point["grant"].items() if k not in ("ended", "reason", "ended_at")}
         recorded, held = held, grant_for(held, tree, clone, session)
+        if held.get("contract") == "grant-armed/2" and point.get("bound") == point["session"]:
+            held = {**held, "session_id": session, "blocks": 0, "last_answer": None,
+                    "paused": None, "person_turn": False}
         grant.write_text(json.dumps({**held, "project_root": str(clone), "version": version},
                                     indent=2), encoding="utf-8")
         state = session_for(recorded, held, session)
@@ -748,6 +780,7 @@ def hook(chosen: list[dict], root: Path, tree: Path) -> list[dict]:
                      "blocked": said.get("decision") == "block",
                      "said": ((said.get("reason") or said.get("systemMessage") or "")
                               .splitlines() or [""])[0][:200],
+                     "reason": (said.get("reason") or said.get("systemMessage") or "")[:1500],
                      "door": next((c.get("door") for c in logged if c.get("door")), None),
                      "events": [c.get("event") for c in logged], "reach": seeded})
         rows[-1]["after_run"] = next_after_run(meta, tree, seeded)
