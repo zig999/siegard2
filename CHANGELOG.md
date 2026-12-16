@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 7.0.0 — 2026-12-16
+
+A grant holds for every session of the project: the record `grant-armed/3` is written once at arming, each session keeps its own turn, pause, answer count and reach under `.git/siegard/grant-session/`, and continuation answers every session's stop; a door continuation answered to one session is not taken by another until the first invokes it or stops (`claimed-elsewhere`). A `grant-armed/2` record is ended as `contract` at the next session start; re-arming is the migration (README, "Across a major") (SPEC-011 R2, R10, R16, R18). (`0115d87`)
+
 ## 6.10.0 — 2026-12-09
 
 The plugin's `PreToolUse` hook no longer refuses `git push`, under a grant or without one: a push is bound by no hook in any state; a branch, a history rewrite, a stash and a commit of all that is tracked are still refused while a grant is armed (SPEC-010 R8, SPEC-011 R8). (`3e24404`)
