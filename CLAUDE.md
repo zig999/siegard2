@@ -305,7 +305,7 @@ Four bounds hold it, and giving up any of them is a proposal, never a change:
   those that held is the criterion that narrows the grant back to derived ones, and a reverted
   derived one is a defect in the fact that decided it.
 - **A grant's continuation reaches the project and never beyond the person's words.** Under a
-  grant the person armed, the bound session's stop is not allowed for want of a named
+  grant the person armed, a session's stop is not allowed for want of a named
   initiative: the grant continues over what the project holds live and what the recorded words
   still ask for, and a stop is allowed only on a stop line of a class SPEC-008 R21 holds or
   where the session records that those words are met. It opens no initiative and takes no door
