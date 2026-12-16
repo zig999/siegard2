@@ -60,14 +60,12 @@ def append(home: Path, line: str, log: str = LOG) -> None:
 
 def grant_record(slug: str | None, **changed) -> dict:
     """A record of the contract `grant.py` reads, every field the schema requires present."""
-    record = {"contract": "grant-armed/2", "project_root": ".", "slug": slug, "target": "app",
+    record = {"contract": "grant-armed/3", "project_root": ".", "slug": slug, "target": "app",
               "doors": ["analyse", "plan-work", "implement-task", "review-change", "reconcile"],
               "budget": 3, "commits": False, "close": False, "correct": None, "criterion": None,
               "words": {"path": "telemetry/asks/grant.md", "sha256": "0123456789abcdef"},
               "version": "6.0.0", "since": "0000000", "armed_at": "2026-11-28T00:00:00Z",
-              "mark": "fedcba9876543210", "untouched": [], "session_id": "s-one", "blocks": 0,
-              "last_answer": None, "paused": None, "person_turn": False,
-              "reach": {"ask": None, "initiative": None}}
+              "mark": "fedcba9876543210", "untouched": []}
     record.update(changed)
     return record
 
@@ -144,9 +142,11 @@ def test_a_judged_door_with_no_grant_armed_is_refused(home):
 
 
 @pytest.mark.parametrize("record", [{"contract": "grant-armed/1", "slug": SLUG, "routes": True},
+                                    {"contract": "grant-armed/2", "slug": SLUG,
+                                     "session_id": "s-one"},
                                     {"slug": SLUG}])
 def test_a_judged_door_under_a_record_of_another_contract_is_refused(home, record):
-    """«A record of another contract than `grant-armed/2` is no grant» (SPEC-011 R2)."""
+    """«A record of another contract than `grant-armed/3` is no grant» (SPEC-011 R2)."""
     (home / ".git" / "siegard").mkdir(exist_ok=True)
     (home / ".git" / "siegard" / "grant.json").write_text(json.dumps(record), encoding="utf-8")
     append(home, JUDGED)

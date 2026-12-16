@@ -14,10 +14,10 @@ data in each language the handoff record admits, matched without case or accents
 opens with a slash command or with a word of going ahead hands the step and gains nothing. Reads the harness's event record on stdin
 for the prompt and the working directory, and prints one JSON object whose `additionalContext` is
 `LINE`. It never blocks a message: every path out exits 0, and every failure — a project it cannot
-resolve, a record it cannot read — prints nothing. In the session a grant is bound to, it also
-records the message beside the binding, whatever the message says: «the instant of the person's
-next message, recorded beside the binding by the plugin's `UserPromptSubmit` hook» (SPEC-011 R16)
-ends a pause of continuation.
+resolve, a record it cannot read — prints nothing. Where a grant is armed, it also records the
+message in this session's state, whatever the message says: «A message the person types in a
+session, recorded by the plugin's `UserPromptSubmit` hook, opens that session's turn as the
+person's and ends that session's pause» (SPEC-011 R16).
 """
 from __future__ import annotations
 
@@ -95,9 +95,9 @@ def persons_own(prompt: str) -> bool:
 
 
 def noted(record: dict) -> None:
-    """The person's message in the session a grant is bound to, recorded beside the binding: it
-    ends a pause of continuation and opens a turn the person's message opened.
-    Nothing is printed, and every failure leaves the record as it was."""
+    """The person's message, recorded in this session's state where a grant is armed: it ends
+    this session's pause of continuation and opens a turn the person's message opened. Nothing is
+    printed, and every failure leaves the state as it was."""
     session = record.get("session_id")
     if not isinstance(session, str) or not session or not persons_own(str(record.get("prompt") or "")):
         return

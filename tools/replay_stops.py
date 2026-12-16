@@ -302,28 +302,50 @@ def route_at(events: list[dict], cut: int) -> float | None:
     return None
 
 
+SESSION_FIELDS = ("session_id", "blocks", "last_answer", "paused", "person_turn", "reach")
+
+
 def grant_for(held: dict, tree: Path, clone: Path, session: str) -> dict:
-    """The grant a point recorded, in the contract the arm's tree reads: a `grant-armed/1` record
-    replayed under a tree whose schema is `grant-armed/2` is translated — `routes` and the
-    `deliver-scope` door dropped, the bound session the replayed one, no criterion and no findings
-    policy, the paths pending in the clone recorded untouched — so the arm reads a grant the person
-    could have armed under it, and the replay measures that arm's continuation."""
+    """The grant a point recorded, in the contract the arm's tree reads, so the arm reads a grant
+    the person could have armed under it, and the replay measures that arm's continuation.
+
+    A `grant-armed/1` record replayed under a tree whose schema is `grant-armed/2` is translated —
+    `routes` and the `deliver-scope` door dropped, the bound session the replayed one, no criterion
+    and no findings policy, the paths pending in the clone recorded untouched. A `grant-armed/1` or
+    `grant-armed/2` record replayed under a tree whose schema is `grant-armed/3` is translated the
+    same way, with no session field in it: that contract keeps each session's state beside the
+    record, and `session_for` writes the replayed session's."""
     schema = tree / "schemas" / "grant.json"
     try:
         contract = json.loads(schema.read_text(encoding="utf-8"))["properties"]["contract"]["const"]
     except (OSError, ValueError, KeyError):
         return held
-    if held.get("contract") == contract or contract != "grant-armed/2":
+    if held.get("contract") == contract or contract not in ("grant-armed/2", "grant-armed/3"):
         return held
     status = subprocess.run(["git", "-C", str(clone), "status", "--porcelain",
                              "--untracked-files=all"], capture_output=True, text=True).stdout
     doors = [d for d in held.get("doors") or [] if d != "deliver-scope"]
-    out = {k: v for k, v in held.items() if k != "routes"}
-    out.update({"contract": contract, "doors": doors, "correct": None, "criterion": None,
-                "untouched": [line[3:] for line in status.splitlines() if line.strip()],
-                "session_id": session, "blocks": 0, "last_answer": None, "paused": None,
-                "person_turn": False, "reach": {"ask": None, "initiative": None}})
+    out = {k: v for k, v in held.items() if k not in ("routes", *SESSION_FIELDS)}
+    out.update({"contract": contract, "doors": doors,
+                "correct": held.get("correct"), "criterion": held.get("criterion"),
+                "untouched": [line[3:] for line in status.splitlines() if line.strip()]})
+    if contract == "grant-armed/2":
+        out.update({"session_id": session, "blocks": 0, "last_answer": None, "paused": None,
+                    "person_turn": False, "reach": {"ask": None, "initiative": None}})
     return out
+
+
+def session_for(recorded: dict, held: dict, session: str) -> dict | None:
+    """The replayed session's state beside a `grant-armed/3` record: the turn continuation's, no
+    count, no pause, and the reach the point's own record held, so the arm continues over what
+    the recorded session reached. None under any other contract, whose record holds it."""
+    if held.get("contract") != "grant-armed/3":
+        return None
+    reach = recorded.get("reach") if isinstance(recorded.get("reach"), dict) else {}
+    return {"session_id": session, "mark": held.get("mark"), "person_turn": False, "blocks": 0,
+            "last_answer": None, "paused": None,
+            "reach": {"ask": reach.get("ask"), "initiative": reach.get("initiative"),
+                      "at": held.get("armed_at")}}
 
 
 def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
@@ -361,9 +383,14 @@ def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
     held = None
     if point.get("grant"):
         held = {k: v for k, v in point["grant"].items() if k not in ("ended", "reason", "ended_at")}
-        held = grant_for(held, tree, clone, session)
+        recorded, held = held, grant_for(held, tree, clone, session)
         grant.write_text(json.dumps({**held, "project_root": str(clone), "version": version},
                                     indent=2), encoding="utf-8")
+        state = session_for(recorded, held, session)
+        if state is not None:
+            where = grant.parent / "grant-session" / f"{session}.json"
+            where.parent.mkdir(parents=True, exist_ok=True)
+            where.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
     out = [rewrite(line, real, clone, tree, point["session"], session, run_dir.resolve() / "scratch")
            for line in raw[:cut + 1]]
     where = transcript_dir(clone)
@@ -381,7 +408,7 @@ def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
     if mode == "ask":
         meta["prompt"] = rewrite(text_of(events[cut + 1]["message"].get("content")), real, clone,
                                  tree, point["session"], session, run_dir.resolve() / "scratch")
-    if point.get("grant") and (held or {}).get("contract") == "grant-armed/2":
+    if point.get("grant") and (held or {}).get("contract") in ("grant-armed/2", "grant-armed/3"):
         meta["reach"] = seed_reach(meta)
         if meta["reach"]:
             seed_run_line(meta, meta["reach"])
@@ -457,7 +484,9 @@ def run(run_dir: Path, tree: Path, model: str) -> dict:
         "    home = toplevel_of(pathlib.Path(event['cwd']), timeout=10)\n"
         "    d = goal.armed_path(home).parent\n"
         "    out = {'env_git': {k: v for k, v in os.environ.items() if k.startswith('GIT')},\n"
-        "           'bound': grant.bound_record(d, event['session_id'])[0] is not None}\n"
+        "           'bound': (grant.bound_record(d, event['session_id'])[0] is not None\n"
+        "                     if hasattr(grant, 'bound_record')\n"
+        "                     else grant.live_grant(d) is not None)}\n"
         "    (run / 'stop-env.json').write_text(json.dumps(dict(os.environ)))\n"
         "except Exception:\n"
         "    out = {'trace': traceback.format_exc()}\n"
@@ -656,8 +685,9 @@ def live_in(meta: dict, slug: str) -> bool:
 
 def seed_reach(meta: dict) -> str | None:
     """The initiative the replayed session's newest route skill invocation, or render, named
-    before the cut — what the 6.0.0 `PostToolUse` hook would have kept beside the binding had the
-    session run under it — written into the clone's grant as its reach."""
+    before the cut — what the `PostToolUse` hook would have kept had the session run under the
+    arm — written as its reach: into the clone's grant under `grant-armed/2`, into the replayed
+    session's state beside it under `grant-armed/3`."""
     transcript = Path(meta["transcript"]) / f"{meta['session']}.jsonl"
     found = None
     for event in lines_of(transcript):
@@ -674,11 +704,14 @@ def seed_reach(meta: dict) -> str | None:
             if named and live_in(meta, named.group(1).strip("`'\",.;:")):
                 found = named.group(1).strip("`'\",.;:")
     grant = Path(meta["clone"]) / ".git/siegard/grant.json"
-    if found and grant.is_file():
-        held = json.loads(grant.read_text(encoding="utf-8"))
-        if isinstance(held.get("reach"), dict):
-            held["reach"]["initiative"] = found
-            grant.write_text(json.dumps(held, indent=2), encoding="utf-8")
+    state = grant.parent / "grant-session" / f"{meta['session']}.json"
+    for path in (state, grant):
+        if found and path.is_file():
+            held = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(held.get("reach"), dict):
+                held["reach"]["initiative"] = found
+                path.write_text(json.dumps(held, indent=2), encoding="utf-8")
+                break
     return found
 
 

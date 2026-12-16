@@ -4,9 +4,9 @@
 A grant is the person's own words, decided in advance, for the stops the framework would hand
 back: «A grant is armed only by the person's own invocation of `/siegard-grant`, a skill closed to
 the model, whose arguments are the person's words.» (SPEC-011 R1) With a grant armed it is the one
-authority a session goes on under — a door, a route, a commit, the closing of an initiative and
-whether a stop of the bound session continues — each held to a gate this script decides from disk
-and git alone. Without one, every next step is the person's.
+authority every session of the project goes on under — a door, a route, a commit, the closing of
+an initiative and whether a session's stop continues — each held to a gate this script decides from
+disk and git alone. Without one, every next step is the person's.
 
 **`--arm` records the words, then the grant.** The words are the person's invocation of
 `/siegard-grant` as typed — its flags, and any sentence after them — and are copied whole, by
@@ -15,30 +15,32 @@ that names nothing is refused and arms nothing. A `--criterion` is written whole
 one sentence on one line, under its digest, and the deciders read it as data: «a criterion alone is no clause»
 (SPEC-011 R2). The grant is told apart by its mark, the words' digest taken with the instant it
 was armed, so two grants armed with the same invocation never share one. It records the paths
-pending at arming, which the completion state leaves to the person, and the session that armed
-it, which is the bound session: «A grant binds to the session that armed it» (SPEC-011 R16). The
-record sits inside the repository's git directory, never in the tree, and a project holds one
-armed grant; a record of an earlier contract is ended as `contract` and read as none.
+pending at arming, which the completion state leaves to the person. The record sits inside the
+repository's git directory, never in the tree, and a project holds one armed grant; a record of an
+earlier contract is ended as `contract` and read as none. «A grant holds for every session of the
+project: continuation answers the stop of each, and no session holds the grant apart from
+another.» (SPEC-011 R16) The record is written at arming and by nothing after: what continuation
+tracks for a session — its turn, its answer count, its pause, its reach — is that session's state,
+one file per session under `grant-session/`, which only that session's hooks and commands write.
 
 **`--decide` answers a stop's record, one line per decision.** `stop: <why>`, `take: <door> —
 precondition unmet — <fact>`, `judge:` followed by the doors, the budget left and the criterion
 line, which the door decider reads, or `step: <command>` for a step `deliver.py --next` printed
 that is no door. «A decision that carries `settles` is `stop`: the choice is the person's.»
-(SPEC-011 R4) Outside the bound session it answers `stop`: «Where the grant is bound to another
-session, `--decide` answers every decision `stop: the grant is bound to another session`, and no
-obligation is recorded.» (SPEC-011 R9)
+(SPEC-011 R4) «`--decide` answers in every session of the project alike, reading the state of the
+session whose id the command's environment carries» (SPEC-011 R9).
 
 **`--commit` and `--close` are the gates.** «A first line `accepts` is the authorization of that
 commit; a first line `refuses` stops it unless the person's own words in the session name it.»
 (SPEC-011 R7) The first line of each answer is `accepts` or `refuses`, a `refused:` line follows
 for every refusal and a `checked:` line for every check that passed.
 
-**Continuation answers the bound session's stops.** The plugin's `Stop` hook calls
-`continuation`, which reads the next step `deliver.py --next` answers over the initiative the
-grant reaches and blocks the stop with the door or the command, or allows it where nothing is left
-to take, the stop is classed, the grant does not hold the door, or the answer repeats with nothing
-a check could see changed — the fourth time running, which pauses continuation until the person's
-next message.
+**Continuation answers every session's stops.** The plugin's `Stop` hook calls `continuation`,
+which reads the next step `deliver.py --next` answers over the initiative a session's reach
+names and blocks the stop with the door or the command, or allows it where nothing is left to take,
+the stop is classed, the grant does not hold the door, another session holds the door's claim, or
+the answer repeats with nothing a check could see changed — the fourth time running in that
+session, which pauses that session's continuation until the person's next message in it.
 
 Declared dependencies: PyYAML and jsonschema (through goal.py and spec.py, its siblings, which this
 script imports; it runs ask.py and project.py as commands).
@@ -54,8 +56,8 @@ Usage:  grant.py --arm <project-root> [--slug <slug>] [--target <key>] [--doors 
         grant.py --disarm <project-root>
                                     end the armed grant, which is what /siegard-grant --clear runs
         grant.py --read <project-root>
-                                    print the bound session and this one, then the armed grant,
-                                    or say none is armed
+                                    print this session and its state, then the armed grant, or
+                                    say none is armed
         grant.py --decide <project-root> (--record <file> | --latest <skill> --after <commit>) --slug <slug>
                                     answer each decision of a handoff record; --latest reads the
                                     newest record `handoff.py --render` kept for that skill after
@@ -81,6 +83,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -98,12 +101,13 @@ import turn  # noqa: E402
 CANNOT_RUN = 2
 REFUSED = 1
 ALLOWED = ("analyse", "plan-work", "implement-task", "review-change", "reconcile")
-CONTRACT = "grant-armed/2"
+CONTRACT = "grant-armed/3"
 CORRECTABLE = ("contradicts",)
 CORRECTIVE_DOORS = ("plan-work", "implement-task", "review-change")
 SESSION_VARIABLE = "CLAUDE_CODE_SESSION_ID"
 ARMED_FILE = "grant.json"
 ENDED_FILE = "grants-ended.jsonl"
+SESSION_DIR = "grant-session"
 ASK_LINE = re.compile(r"^ask: (\S+) \(sha256 ([0-9a-f]{16})\)")
 CREDENTIALS = re.compile(r"(^\.env|\.(pem|key|p12|pfx|jks)$|^id_(rsa|dsa|ecdsa|ed25519)|"
                          r"credential|secret|(^|/)\.ssh/|(^|/)\.aws/)", re.I)
@@ -123,12 +127,18 @@ def read_grant(path: Path) -> dict | None:
     return record if record is not None and record.get("contract") == CONTRACT else None
 
 
-def end_grant(path: Path, record: dict, ended: str, reason: str) -> None:
+def end_grant(path: Path, record: dict, ended: str, reason: str,
+              keep_sessions: bool = False) -> None:
+    """The record appended, ended, to the log beside it, and removed. «An ended grant takes every
+    session's state with it; an arming that replaces a grant keeps them.» (SPEC-011 R3) An arming
+    passes `keep_sessions`, so each session's reach outlasts it."""
     done = {**record, "ended": ended, "reason": reason,
             "ended_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     with (path.parent / ENDED_FILE).open("a", encoding="utf-8") as log:
         log.write(json.dumps(done) + "\n")
     path.unlink(missing_ok=True)
+    if not keep_sessions:
+        shutil.rmtree(path.parent / SESSION_DIR, ignore_errors=True)
 
 
 def mark_of(held: dict) -> str:
@@ -199,22 +209,99 @@ def session_now() -> str | None:
     return (os.environ.get(SESSION_VARIABLE) or "").strip() or None
 
 
-def binding_line(held: dict, session: str | None) -> str:
-    """The first line of `--read`: the bound session and the one the command runs in, first so
-    that a reader of its first lines sees where the binding stands. «`grant.py --read` prints as its
-    first line the session the grant is bound to and the session it runs in, and says whether the two
-    are one, so that a reader of its first lines knows where the binding stands» (SPEC-011 R16)."""
-    bound = held.get("session_id") or "none"
-    here = session or "none named by the harness"
-    verdict = "the binding is here" if session and bound == session else "the binding is elsewhere"
-    return f"bound session: {bound}; this session: {here}; {verdict}"
+def instant() -> str:
+    """Now, to the microsecond, in a form whose order is its string order."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def session_path(siegard_dir: Path, session: str) -> Path:
+    return siegard_dir / SESSION_DIR / f"{re.sub(r'[^A-Za-z0-9_-]', '_', session)}.json"
+
+
+def reach_read(raw: object) -> dict:
+    reach = raw if isinstance(raw, dict) else {}
+    return {key: reach.get(key) if isinstance(reach.get(key), str) and reach.get(key) else None
+            for key in ("ask", "initiative", "at")}
+
+
+def read_session(siegard_dir: Path, session: str, held: dict | None) -> dict:
+    """A session's state, «read with every field empty where it is missing or unreadable»
+    (SPEC-011 R16). The turn, the answer count and the pause count only under the grant they were
+    recorded under, its mark kept beside them; the reach counts under any: «arming again keeps
+    every session's reach» (SPEC-011 R16)."""
+    try:
+        raw = json.loads(session_path(siegard_dir, session).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = None
+    if not isinstance(raw, dict):
+        raw = {}
+    mark = mark_of(held) if held else None
+    state = {"session_id": session, "mark": mark, "person_turn": False, "blocks": 0,
+             "last_answer": None, "paused": None, "reach": reach_read(raw.get("reach"))}
+    if mark is not None and raw.get("mark") == mark:
+        blocks = raw.get("blocks")
+        state.update({"person_turn": raw.get("person_turn") is True,
+                      "blocks": blocks if isinstance(blocks, int) and blocks >= 0 else 0,
+                      "last_answer": raw.get("last_answer") if isinstance(raw.get("last_answer"), str) else None,
+                      "paused": raw.get("paused") if isinstance(raw.get("paused"), str) else None})
+    return state
+
+
+def write_session(siegard_dir: Path, state: dict) -> None:
+    """A session's state, written by that session's hooks and commands alone, whole, through a
+    file of the writing process's own, so two writers never share a half-written one."""
+    path = session_path(siegard_dir, state["session_id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    held = path.with_name(f"{path.stem}.{os.getpid()}.tmp")
+    held.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
+    held.replace(path)
+
+
+def keep_reach(state: dict, **named: str) -> None:
+    """A session's reach, gaining what it named and the instant it was kept."""
+    state["reach"] = {**state["reach"], **named, "at": instant()}
+
+
+def newest_reach(siegard_dir: Path) -> dict:
+    """The reach kept last by any session of the project, empty where none was kept."""
+    found: tuple[str, dict] | None = None
+    for path in sorted((siegard_dir / SESSION_DIR).glob("*.json")):
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        reach = reach_read(raw.get("reach") if isinstance(raw, dict) else None)
+        if (reach["ask"] or reach["initiative"]) and reach["at"] \
+                and (found is None or reach["at"] > found[0]):
+            found = (reach["at"], reach)
+    return found[1] if found else reach_read(None)
+
+
+def session_reach(siegard_dir: Path, state: dict) -> dict:
+    """The reach a session continues over: its own, or, «where the session recorded neither, the
+    reach of the session whose reach was recorded last, read as the session's own»
+    (SPEC-011 R18)."""
+    own = state["reach"]
+    return own if own["ask"] or own["initiative"] else newest_reach(siegard_dir)
+
+
+def session_line(siegard_dir: Path, session: str | None, held: dict, fields: dict) -> str:
+    """The first line of `--read`: «`grant.py --read` prints as its first line the session it runs
+    in and that session's state — whose turn it is, its pause, its reach — so that a reader of its
+    first lines knows where that session stands» (SPEC-011 R16)."""
+    if not session:
+        return "this session: none named by the harness; every session of the project holds the grant"
+    state = read_session(siegard_dir, session, held)
+    reach = reach_of(fields, held, session_reach(siegard_dir, state))
+    return (f"this session: {session}; turn: {'the person' if state['person_turn'] else 'continuation'}; "
+            f"paused: {state['paused'] or 'no'}; reach: {reach or 'none'}")
 
 
 def elsewhere(home: Path) -> list[str]:
-    """The refusal where the arming runs in another project than the one named: a
-    grant binds to its arming session, and an arming from elsewhere binds a project it
-    never touches — «in another project than the root it names» (SPEC-011 R1). Where the harness names no session, or the directory is no
-    repository, nothing is refused."""
+    """The refusal where the arming runs in another project than the one named: an arming from
+    elsewhere arms a project that session never touches — «in another project than the root it
+    names» (SPEC-011 R1). Where the harness names no session, or the directory is no repository,
+    nothing is refused."""
     if not session_now():
         return []
     here = goal.command(["git", "-C", str(Path.cwd()), "rev-parse", "--show-toplevel"])
@@ -223,9 +310,9 @@ def elsewhere(home: Path) -> list[str]:
     mine = Path(here[1].strip()).resolve()
     if mine == home.resolve():
         return []
-    return [f"this arming is working in {mine}, and the root named is {home}: a grant binds the "
-            f"session that armed it, so it is armed from a session working in that project — open "
-            f"one there, or name this session's own project"]
+    return [f"this arming is working in {mine}, and the root named is {home}: a grant is armed "
+            f"from a session working in the project it names — open one there, or name this "
+            f"session's own project"]
 
 
 def pending_at_arming(fields: dict) -> list[str]:
@@ -248,7 +335,7 @@ def ended_contract(path: Path) -> str | None:
 
 def end_other_contract(path: Path) -> str | None:
     """Ends a record of another contract at the grant's place, in the ended log, as `contract`:
-    «A record of another contract than `grant-armed/2` is no grant» (SPEC-011 R2)."""
+    «A record of another contract than `grant-armed/3` is no grant» (SPEC-011 R2)."""
     other = ended_contract(path)
     if other is None:
         return None
@@ -346,23 +433,21 @@ def arm(project_root: Path, slug: str | None, target: str | None, doors: list[st
               "since": goal.git(fields["home"], "rev-parse", "HEAD"),
               "armed_at": armed_at,
               "mark": hashlib.sha256(f"{digest} {armed_at}".encode("utf-8")).hexdigest()[:16],
-              "untouched": pending_at_arming(fields), "session_id": session or session_now(),
-              "blocks": 0, "last_answer": None, "paused": None, "person_turn": True,
-              "reach": {"ask": None, "initiative": None}}
-    if held and held.get("session_id") and held["session_id"] == record["session_id"] \
-            and isinstance(held.get("reach"), dict):
-        record["reach"] = {"ask": held["reach"].get("ask"),
-                           "initiative": held["reach"].get("initiative")}
+              "untouched": pending_at_arming(fields)}
     held_contract = json.loads((BIN.parent / "schemas" / "grant.json").read_text(encoding="utf-8"))
     broken = sorted(error.message for error in Draft202012Validator(held_contract).iter_errors(record))
     if broken:
         return [f"the record does not satisfy schemas/grant.json: {reason}" for reason in broken], None
     if path.exists():
-        bound = (held or {}).get("session_id")
-        moved = f"; the binding moves from session {bound}" if bound and bound != record["session_id"] else ""
         end_grant(path, held, "ended" if over is not None else "replaced",
-                  (over if over is not None else "replaced by a new arming") + moved)
+                  over if over is not None else "replaced by a new arming", keep_sessions=True)
     goal.write_armed(path, record)
+    arming = session or session_now()
+    if arming:
+        # «the invocation that arms the grant being that message in the session that armed it»
+        state = read_session(path.parent, arming, record)
+        state.update({"person_turn": True, "blocks": 0, "last_answer": None, "paused": None})
+        write_session(path.parent, state)
     routes = any(door in doors for door in ROUTE_DOORS)
     summary = [f"armed: {path}", f"words: {record['words']['path']} (sha256 {digest})",
                f"mark: (grant sha256 {record['mark']}) — the words with the instant armed",
@@ -371,7 +456,7 @@ def arm(project_root: Path, slug: str | None, target: str | None, doors: list[st
                f"commits: {'yes' if commits else 'no'}", f"close: {'yes' if close else 'no'}",
                f"correct: {correct or 'none — every finding is reported, none corrected'}",
                f"criterion: {kept['path'] + ' (sha256 ' + kept['sha256'] + ')' if kept else 'none'}",
-               f"bound session: {record['session_id'] or 'none named by the harness'}",
+               "sessions: every session of the project",
                f"plugin: {record['version']}"] + ([goal.GRANT_ROUTES_LINE] if routes else []) \
         + ([goal.GRANT_COMMITS_LINE] if commits else [])
     return ([said] if said else []) + summary, record
@@ -647,12 +732,8 @@ def decide(project_root: Path, record: dict, slug: str | None = None,
     lines = [f"grant: {held.get('slug') or 'every live initiative'} (sha256 {mark_of(held)})",
              CARRY]
     session = session or session_now()
-    if held.get("session_id") and session and session != held["session_id"]:
-        lines += [f"decision {number}: stop: the grant is bound to another session"
-                  for number in range(1, len(decisions) + 1)] or \
-                 ["stop: the grant is bound to another session"]
-        return lines, 0
-    if held.get("person_turn") and decisions:
+    person_turn = bool(session) and read_session(path.parent, session, held)["person_turn"]
+    if person_turn and decisions:
         lines += [f"decision {number}: stop: the turn the person's message opened invoked no door"
                   for number in range(1, len(decisions) + 1)]
         return lines, 0
@@ -928,9 +1009,9 @@ def gate_mode(environment: dict) -> str:
 
 
 def gate_log(siegard_dir: Path, session: str, event: str, mode: str, **more) -> None:
-    """One line of `grant-checks.jsonl`: «Each recording, carrying out, block and release is one
-    line of `grant-checks.jsonl` beside the grant, carrying the `mode` it was answered under.»
-    (SPEC-011 R12)"""
+    """One line of `grant-checks.jsonl`: «Each recording and carrying out is one line of
+    `grant-checks.jsonl` beside the grant, carrying the `mode` it was answered under.»
+    (SPEC-011 R12) Continuation's answers are lines of the same log."""
     entry = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
              "session_id": session, "event": event, "mode": mode, **more}
     with (siegard_dir / CHECKS_FILE).open("a", encoding="utf-8") as log:
@@ -986,32 +1067,6 @@ def obligation_reason(obligation: dict) -> str:
             f"`reserved` or `none` return is the stop it was.")
 
 
-def stop_answer(siegard_dir: Path, session: str, environment: dict) -> dict | None:
-    """What a session's stop is answered with under a live grant: blocked once where the grant
-    answered this session's stop and the answer was not carried out, the next stop allowed
-    whatever it holds; under `measure` the line is logged and the stop allowed. The turn record
-    is left for the `Stop` hook, which clears it once the stop is allowed."""
-    mode = gate_mode(environment)
-    state = turn.read(siegard_dir, session)
-    if not state["obligations"]:
-        return None
-    key, lines = "obligation", [o["line"] for o in state["obligations"]]
-    reason = ("The grant armed in this project answered this session's stop, and its answer "
-              "was not carried out:\n" + "\n".join(f"- {obligation_reason(o)}"
-                                                    for o in state["obligations"]))
-    if key in state["blocked"]:
-        gate_log(siegard_dir, session, "released", mode, kind=key, lines=lines)
-        return None
-    if mode == GATE_MEASURE:
-        gate_log(siegard_dir, session, "measured", mode, kind=key, lines=lines)
-        return None
-    state["blocked"].append(key)
-    turn.write(siegard_dir, state)
-    gate_log(siegard_dir, session, "blocked", mode, kind=key, lines=lines)
-    return {"decision": "block",
-            "reason": reason + "\nThe next stop of this session is allowed whatever it holds."}
-
-
 TOKEN = re.compile(r"[\w./-]+")
 ASKED = re.compile(r"ask\.py\b.*--record")
 SLUG_TOKEN = r"[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-]|\.\w)"
@@ -1020,16 +1075,16 @@ SKILL_SLUG = re.compile(rf"(?:--slug|\bslug)[ \t]+({SLUG_TOKEN})")
 SLUG_HEAD = re.compile(SLUG_TOKEN)
 
 
-def reach_of(fields: dict, held: dict) -> str | None:
-    """The initiative a grant naming none continues over: the one whose slug, or an `epic/` or
-    `task/` reach of it, appears as a whole token in the newest ask the bound session recorded;
-    else the one the newest route skill invocation or render named; else the one live initiative
-    where the project holds exactly one, and «where the project holds several and none of these
-    names one, the first in slug order» (SPEC-011 R18); None where the project holds none."""
+def reach_of(fields: dict, held: dict, reach: dict) -> str | None:
+    """The initiative a grant naming none continues over, read from the reach a session continues
+    over (`session_reach`): the one whose slug, or an `epic/` or `task/` reach of it, appears as a
+    whole token in the reach's ask; else the one its route skill invocation or render named; else
+    the one live initiative where the project holds exactly one, and «where the project holds
+    several and none of these names one, the first in slug order» (SPEC-011 R18); None where the
+    project holds none."""
     if held.get("slug"):
         return held["slug"]
     live = covered(fields, held)
-    reach = held.get("reach") or {}
     asked = reach.get("ask")
     if asked:
         try:
@@ -1055,38 +1110,27 @@ def reach_of(fields: dict, held: dict) -> str | None:
     return live[0] if live else None
 
 
-def bound_record(siegard_dir: Path, session: str) -> tuple[dict | None, Path]:
-    path = siegard_dir / ARMED_FILE
-    held = live_grant(siegard_dir)
-    if held is None or not session or held.get("session_id") != session:
-        return None, path
-    return held, path
-
-
 def note_prompt(siegard_dir: Path, session: str) -> None:
-    """The person's message in a session: where the grant is bound to another session, the binding
-    moves here — the person is talking to this session now — and the move is one line of
-    `grant-checks.jsonl` naming the one it left; then, in the bound one, the message ends
-    a pause and opens a turn the person's message opened — «allowed and not counted» where no
-    door's entry point is invoked in it."""
+    """The person's message in a session: «A message the person types in a session, recorded by
+    the plugin's `UserPromptSubmit` hook, opens that session's turn as the person's and ends that
+    session's pause» (SPEC-011 R16). No other session's state is read or written."""
     held = live_grant(siegard_dir)
     if held is None or not session:
         return
-    left = held.get("session_id")
-    if left != session:
-        held["session_id"] = session
-        gate_log(siegard_dir, session, "rebound", gate_mode(os.environ), left=left)
-    held.update({"paused": None, "blocks": 0, "last_answer": None, "person_turn": True})
-    goal.write_armed(siegard_dir / ARMED_FILE, held)
+    state = read_session(siegard_dir, session, held)
+    state.update({"paused": None, "blocks": 0, "last_answer": None, "person_turn": True})
+    write_session(siegard_dir, state)
 
 
 def note_tool(siegard_dir: Path, session: str, tool: str, given: dict, output: str) -> None:
-    """What a tool call of the bound session leaves beside the binding: the newest ask the
-    session recorded and the initiative of the newest render, which R18 reads; and a door's entry
-    point invoked, which makes the turn one continuation answers."""
-    held, path = bound_record(siegard_dir, session)
-    if held is None:
+    """What a tool call of a session leaves in that session's state: the newest ask that session
+    recorded and the initiative of the newest route skill invocation or render, which R18 reads,
+    each with the instant it was kept; and a door's entry point invoked, which makes the turn one
+    continuation answers."""
+    held = live_grant(siegard_dir)
+    if held is None or not session:
         return
+    state = read_session(siegard_dir, session, held)
     changed = False
     if tool == "Bash":
         command = str(given.get("command") or "")
@@ -1096,27 +1140,26 @@ def note_tool(siegard_dir: Path, session: str, tool: str, given: dict, output: s
             if found:
                 try:
                     fields = goal.resolve(Path(held["project_root"]), held["target"])
-                    held["reach"] = {**(held.get("reach") or {}),
-                                     "ask": goal.relative(fields, Path(found.group(1)))}
+                    keep_reach(state, ask=goal.relative(fields, Path(found.group(1))))
                     changed = True
                 except goal.Refused:
                     pass
         if "handoff.py" in command and "--render" in command:
             named = RENDERED_SLUG.search(command)
             if named:
-                held["reach"] = {**(held.get("reach") or {}), "initiative": named.group(1)}
+                keep_reach(state, initiative=named.group(1))
                 changed = True
     elif tool == "Skill" and turn.skill_of(given) in ALLOWED:
         named = SKILL_SLUG.search(str(given.get("args") or "")) \
             if turn.skill_of(given) != "reconcile" else None
         if named:
-            held["reach"] = {**(held.get("reach") or {}), "initiative": named.group(1)}
+            keep_reach(state, initiative=named.group(1))
             changed = True
-        if held.get("person_turn"):
-            held["person_turn"] = False
+        if state["person_turn"]:
+            state["person_turn"] = False
             changed = True
     if changed:
-        goal.write_armed(path, held)
+        write_session(siegard_dir, state)
 
 
 ANSWER_KIND = re.compile(r"^(?:decision \d+: )?(take|judge|stop|step):")
@@ -1146,27 +1189,36 @@ def kept_render(siegard_dir: Path, since: float | None) -> dict | None:
         return None
 
 
-def carried_out_entries(siegard_dir: Path, since_commit: str, home: Path) -> dict[str, int]:
-    """How many times each door's entry point was invoked since the run's window opened: the
-    `fulfilled` lines of `grant-checks.jsonl` at or after the instant of the commit that opens it,
-    each naming the door its `take:` line ends on. A line that cannot be read counts for nothing."""
+def checks_since(siegard_dir: Path, since_commit: str, home: Path) -> list[dict]:
+    """The lines of `grant-checks.jsonl` at or after the instant of the commit that opens a run's
+    window, in the order they were written. A line that cannot be read is left out."""
     path = siegard_dir / CHECKS_FILE
     if not path.is_file():
-        return {}
+        return []
     opened = subprocess.run(["git", "-C", str(home), "show", "-s", "--format=%cI", since_commit],
                             capture_output=True, text=True).stdout.strip()
     try:
         floor = datetime.fromisoformat(opened).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     except ValueError:
         floor = ""
-    found: dict[str, int] = {}
+    found = []
     for raw in path.read_text(encoding="utf-8").splitlines():
         try:
             entry = json.loads(raw)
         except json.JSONDecodeError:
             continue
-        if not isinstance(entry, dict) or entry.get("event") != "fulfilled" \
-                or str(entry.get("at") or "") < floor:
+        if isinstance(entry, dict) and str(entry.get("at") or "") >= floor:
+            found.append(entry)
+    return found
+
+
+def carried_out_entries(siegard_dir: Path, since_commit: str, home: Path) -> dict[str, int]:
+    """How many times each door's entry point was invoked since the run's window opened: the
+    `fulfilled` lines of `grant-checks.jsonl` at or after the instant of the commit that opens it,
+    each naming the door its `take:` line ends on. A line that cannot be read counts for nothing."""
+    found: dict[str, int] = {}
+    for entry in checks_since(siegard_dir, since_commit, home):
+        if entry.get("event") != "fulfilled":
             continue
         for line in entry.get("lines") or []:
             answer = ANSWER.match(str(line).strip())
@@ -1234,22 +1286,22 @@ def taken_in_run(fields: dict, held: dict, initiative: str, label: str,
 MET_LINE = re.compile(r"^(?:- )?met: (\S+) — (.+)$")
 
 
-def met_token(held: dict) -> str:
-    """What a `met:` line names: the file name of the newest recorded ask without its extension, or
-    the grant's mark where none was recorded: «The `<token>` is the file name of the newest recorded
-    ask without its extension, or the grant's mark where none was recorded» (SPEC-011 R18)."""
-    asked = (held.get("reach") or {}).get("ask")
+def met_token(held: dict, reach: dict) -> str:
+    """What a `met:` line names: «The `<token>` is the file name of the newest recorded ask without
+    its extension — the ask the session's reach holds — or the grant's mark where none was
+    recorded» (SPEC-011 R18)."""
+    asked = reach.get("ask")
     return Path(asked).stem if asked else mark_of(held)
 
 
-def words_met(fields: dict, held: dict) -> bool:
+def words_met(fields: dict, held: dict, reach: dict) -> bool:
     """Whether the delivery root's own log holds, on disk, a `met:` line naming the token: «A stop
     is allowed where that log holds, on disk, a `met:` line naming the token, and a `met:` line
     naming another token allows nothing» (SPEC-011 R18)."""
     path = routing_log(fields)
     if not path.is_file():
         return False
-    token = met_token(held)
+    token = met_token(held, reach)
     for line in path.read_text(encoding="utf-8").splitlines():
         found = MET_LINE.match(line.strip())
         if found and found.group(1) == token:
@@ -1257,21 +1309,41 @@ def words_met(fields: dict, held: dict) -> bool:
     return False
 
 
-def project_continuation(siegard_dir: Path, session: str, held: dict, path: Path, fields: dict,
-                         mode: str) -> dict | None:
+def repeated(siegard_dir: Path, session: str, state: dict, digest: str, mode: str,
+             **facts) -> dict | None:
+    """A session's answer count over one more answer: a pause, said to the person, where the
+    same answer comes «a fourth time running in that session with nothing a check could see
+    changed, which pauses that session's continuation until the person's next message in it»
+    (SPEC-011 R16); else None, the count kept in the session's state."""
+    blocks = state["blocks"]
+    if digest == state["last_answer"] and blocks >= goal.PAUSE_AFTER:
+        state["paused"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        write_session(siegard_dir, state)
+        gate_log(siegard_dir, session, "paused", mode, digest=digest, **facts)
+        return {"systemMessage": f"Siegard: continuation paused in this session — the same answer "
+                                 f"came {blocks + 1} times running with nothing a check could see "
+                                 f"changed; your next message here ends the pause."}
+    state.update({"blocks": blocks + 1 if digest == state["last_answer"] else 1,
+                  "last_answer": digest})
+    write_session(siegard_dir, state)
+    return None
+
+
+def project_continuation(siegard_dir: Path, session: str, held: dict, state: dict, reach: dict,
+                         fields: dict, mode: str) -> dict | None:
     """The answer to a stop of a grant naming no initiative over a project holding no live one:
     «the stop is not allowed for want of one: the continuation blocks it, its reason naming the
     recorded ask and the command that records the words met» (SPEC-011 R18). Allowed once the
     words are met; paused as any answer is when the same one comes a fourth time running."""
-    token = met_token(held)
-    if words_met(fields, held):
-        held.update({"blocks": 0, "last_answer": None})
-        goal.write_armed(path, held)
+    token = met_token(held, reach)
+    if words_met(fields, held, reach):
+        state.update({"blocks": 0, "last_answer": None})
+        write_session(siegard_dir, state)
         gate_log(siegard_dir, session, "allowed", mode, reason="the recorded words are met",
                  token=token, **{"class": "words-met"})
         return {"systemMessage": f"Siegard: the project holds no live initiative and the "
                                  f"recorded words are met ({token})."}
-    asked = (held.get("reach") or {}).get("ask")
+    asked = reach.get("ask")
     record = shlex.quote(f"met: {token} — <what the words asked and where it stands>")
     root = shlex.quote(str(held["project_root"]))
     reason = ("The grant continues over the project, which holds no live initiative. "
@@ -1284,17 +1356,9 @@ def project_continuation(siegard_dir: Path, session: str, held: dict, path: Path
                 f"`python3 -B {shlex.quote(str(BIN / 'deliver.py'))} --log {root} --line {record}`. "
                 "Open no initiative the recorded words do not reach.")
     digest = hashlib.sha256(json.dumps(["project", token]).encode("utf-8")).hexdigest()[:16]
-    blocks = int(held.get("blocks") or 0)
-    if digest == held.get("last_answer") and blocks >= goal.PAUSE_AFTER:
-        held.update({"paused": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
-        goal.write_armed(path, held)
-        gate_log(siegard_dir, session, "paused", mode, digest=digest, token=token)
-        return {"systemMessage": f"Siegard: continuation paused — the same answer came "
-                                 f"{blocks + 1} times running with nothing a check could see "
-                                 f"changed; your next message ends the pause."}
-    held.update({"blocks": blocks + 1 if digest == held.get("last_answer") else 1,
-                 "last_answer": digest})
-    goal.write_armed(path, held)
+    paused = repeated(siegard_dir, session, state, digest, mode, token=token)
+    if paused is not None:
+        return paused
     gate_log(siegard_dir, session, "continued", mode, digest=digest, token=token, project=True)
     if mode == GATE_MEASURE:
         return None
@@ -1304,14 +1368,40 @@ def project_continuation(siegard_dir: Path, session: str, held: dict, path: Path
 STOP_CLASS_KEY = "class"
 
 
-def stop_class_of(record: dict, taken_twice: bool) -> dict:
+def claimed_elsewhere(siegard_dir: Path, session: str, fields: dict, held: dict,
+                      initiative: str, door: str | None, task: str | None) -> str | None:
+    """Which session holds a door's claim, or None: «A door continuation answered to another
+    session's stop is that session's claim while `grant-checks.jsonl` holds, after the `continued`
+    line naming the same initiative, door and task, no later line of that session but an
+    `in-flight` one» (SPEC-011 R10). The run's window bounds the lines read, so a new `run:` line
+    ends every claim."""
+    if not door:
+        return None
+    opened = goal.window_since(fields, initiative, held["since"])
+    holding: dict[str, bool] = {}
+    for entry in checks_since(siegard_dir, opened, fields["home"]):
+        other = entry.get("session_id")
+        if not isinstance(other, str) or not other or other == session:
+            continue
+        if entry.get("event") == "allowed" and entry.get(STOP_CLASS_KEY) == "in-flight":
+            continue
+        holding[other] = (entry.get("event") == "continued"
+                          and entry.get("initiative") == initiative
+                          and entry.get("door") == door and entry.get("task") == task)
+    return next((other for other, holds in holding.items() if holds), None)
+
+
+def stop_class_of(record: dict, taken_twice: bool, claimed: bool = False) -> dict:
     """What an allowed stop is classed as, decided by the code that stops and never read from a
     model's text: «Each `allowed` line carries a `class`» (SPEC-011 R12). `taken-in-run` where the
-    door was taken twice; `end` where `--next` answers that nothing is left; `stop-line` where the
-    record is the initiative's stop line, carrying `stop_class`, the class it opens with, «Each stop line carries one class, and each class names one stop» (SPEC-008 R21);
+    door was taken twice; `claimed-elsewhere` where another session holds the door's claim; `end`
+    where `--next` answers that nothing is left; `stop-line` where the record is the initiative's
+    stop line, carrying `stop_class`, the class it opens with, «Each stop line carries one class, and each class names one stop» (SPEC-008 R21);
     `decision-stop` for every other stop a decision answers."""
     if taken_twice:
         return {STOP_CLASS_KEY: "taken-in-run"}
+    if claimed:
+        return {STOP_CLASS_KEY: "claimed-elsewhere"}
     if record.get("kind") == "end":
         return {STOP_CLASS_KEY: "end"}
     found = goal.STOP_LINE.match(goal.log_line(str(record.get("stop") or "")))
@@ -1321,22 +1411,25 @@ def stop_class_of(record: dict, taken_twice: bool) -> dict:
 
 
 def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | None:
-    """What a stop of the bound session is answered with: a block naming the door or the command
-    the next step is, or None — the stop allowed — where nothing is left to take, the stop is
-    classed, the grant does not hold the door, the door was taken over the same task in the same
-    mode in the run, or the same answer comes a fourth time running with nothing a check could see
-    changed, which pauses continuation; where the project holds no live initiative, the stop is
-    blocked until the recorded words are met. An allowed stop that says something to the person returns
-    `{"systemMessage": ...}`."""
-    held, path = bound_record(siegard_dir, session)
-    if held is None:
+    """What a session's stop is answered with: a block naming the door or the command the next
+    step is, or None — the stop allowed — where nothing is left to take, the stop is classed, the
+    grant does not hold the door, the door was taken over the same task in the same mode in the
+    run, another session holds the door's claim, or the same answer comes a fourth time running in
+    that session with nothing a check could see changed, which pauses its continuation;
+    where the project holds no live initiative, the stop is blocked until the recorded words are
+    met. «A grant holds for every session of the project: continuation answers the stop of each,
+    and no session holds the grant apart from another.» (SPEC-011 R16) An allowed stop that says
+    something to the person returns `{"systemMessage": ...}`."""
+    held = live_grant(siegard_dir)
+    if held is None or not session:
         return None
     mode = gate_mode(environment)
-    if held.get("paused"):
+    state = read_session(siegard_dir, session, held)
+    if state["paused"]:
         return None
-    if held.get("person_turn"):
-        held["person_turn"] = False
-        goal.write_armed(path, held)
+    if state["person_turn"]:
+        state["person_turn"] = False
+        write_session(siegard_dir, state)
         gate_log(siegard_dir, session, "allowed", mode,
                  reason="the turn the person's message opened invoked no door",
                  **{"class": "person-turn"})
@@ -1345,15 +1438,15 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
     try:
         project_root = Path(held["project_root"])
         fields = goal.resolve(project_root, held["target"])
-        initiative = reach_of(fields, held)
+        reach = session_reach(siegard_dir, state)
+        initiative = reach_of(fields, held, reach)
         if initiative is None:
-            return project_continuation(siegard_dir, session, held, path, fields, mode)
-        state = turn.read(siegard_dir, session)
+            return project_continuation(siegard_dir, session, held, state, reach, fields, mode)
+        turned = turn.read(siegard_dir, session)
         import deliver
-        record = kept_render(siegard_dir, state.get("route_at"))
+        record = kept_render(siegard_dir, turned.get("route_at"))
         if record is None or not record.get("decisions"):
-            ask = (held.get("reach") or {}).get("ask")
-            record = deliver.next_record(project_root, initiative, held["target"], ask,
+            record = deliver.next_record(project_root, initiative, held["target"], reach.get("ask"),
                                          held["since"], list(held.get("untouched") or []),
                                          held.get("correct"))
         lines, _ = decide(project_root, record, initiative, session)
@@ -1373,21 +1466,28 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
                                    .encode("utf-8")).hexdigest()[:16]
     facts = {"initiative": initiative, "door": door.get("entry"), "task": task,
              "record_mode": record.get("mode"), "record": record_digest}
-    taken_twice = False
+    taken_twice, holder = False, None
     if kind == "take" and decided and taken_in_run(fields, held, initiative, label, siegard_dir):
         kind, taken_twice = "stop", True
         lines = [f"stop: {label} was already taken over this task in this mode in the run"]
+    if kind in ("take", "judge"):
+        holder = claimed_elsewhere(siegard_dir, session, fields, held, initiative,
+                                   door.get("entry"), task)
+        if holder is not None:
+            kind = "stop"
+            lines = [f"stop: {label or door.get('entry')} is claimed by session {holder}, which "
+                     f"was answered with it and has not invoked it"]
     if kind == "stop":
         said = next((line.split("stop: ", 1)[1] for line in lines if "stop: " in line),
                     "nothing is left to take")
         gate_log(siegard_dir, session, "allowed", mode, reason=said,
-                 **stop_class_of(record, taken_twice), **facts)
-        held.update({"blocks": 0, "last_answer": None})
-        goal.write_armed(path, held)
+                 **stop_class_of(record, taken_twice, holder is not None), **facts)
+        state.update({"blocks": 0, "last_answer": None})
+        write_session(siegard_dir, state)
         return {"systemMessage": f"Siegard: {initiative} — {said}"}
     if kind in ("take", "judge"):
-        state["obligations"], state["blocked"] = obligations_from("\n".join(lines)), []
-        turn.write(siegard_dir, state)
+        turned["obligations"], turned["blocked"] = obligations_from("\n".join(lines)), []
+        turn.write(siegard_dir, turned)
     if kind == "step":
         reason = ("The grant's continuation answers this stop with the run's next step, which is "
                   "no door. Run it as written, then go on:\n" + "\n".join(lines[2:]))
@@ -1405,17 +1505,9 @@ def continuation(siegard_dir: Path, session: str, environment: dict) -> dict | N
     digest = hashlib.sha256(json.dumps([kind, label, task, record.get("mode"),
                                         (record.get("step") or {}).get("command")])
                             .encode("utf-8")).hexdigest()[:16]
-    blocks = int(held.get("blocks") or 0)
-    if digest == held.get("last_answer") and blocks >= goal.PAUSE_AFTER:
-        held.update({"paused": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
-        goal.write_armed(path, held)
-        gate_log(siegard_dir, session, "paused", mode, digest=digest, **facts)
-        return {"systemMessage": f"Siegard: continuation paused — the same answer came "
-                                 f"{blocks + 1} times running with nothing a check could see "
-                                 f"changed; your next message ends the pause."}
-    held.update({"blocks": blocks + 1 if digest == held.get("last_answer") else 1,
-                 "last_answer": digest})
-    goal.write_armed(path, held)
+    paused = repeated(siegard_dir, session, state, digest, mode, **facts)
+    if paused is not None:
+        return paused
     gate_log(siegard_dir, session, "continued" if kind != "step" else "step", mode,
              digest=digest, **facts)
     if mode == GATE_MEASURE:
@@ -1491,11 +1583,11 @@ def main(argv: list[str]) -> int:
                 return 0
             if flag == "--read":
                 try:
-                    held, _, path, ended = standing(project_root)
+                    held, fields, path, ended = standing(project_root)
                 except goal.Refused:
                     print("no grant is armed in this project")
                     return 0
-                print(binding_line(held, session_now()))
+                print(session_line(path.parent, session_now(), held, fields))
                 print(json.dumps(held, indent=2))
                 if ended:
                     print(f"ended: {ended}")

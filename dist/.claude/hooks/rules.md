@@ -1,6 +1,6 @@
 # Siegard
 
-These rules ship with Siegard 6.10.0. The plugin's hooks place them in every session and every
+These rules ship with Siegard 7.0.0. The plugin's hooks place them in every session and every
 agent of a project that declares `siegard.json`.
 
 **The specification is the authority.** It is recorded as markdown nodes under one specification
@@ -65,7 +65,7 @@ the one that applies; never restate it from memory.
   `/reconcile` as an option, run `bin/door.py --check <skill> --project
   <project-root>` with the inputs the option carries — a first line `refuses` excludes it, its
   `refused:` line the fact named beside it, and a `not decided:` line is never read as accepted.
-  In the session a grant is bound to, the plugin's `Stop` hook answers the stop; in any other,
+  Under an armed grant, the plugin's `Stop` hook answers the stop; with none armed,
   where the person's own message says to proceed and one option remains, take it, and write
   `decided: <door> — <criterion> — <deciding fact>` in the run's orchestration log, or else in the
   next commit's body. Where nothing excludes one and the choice is of cost or of reading the ask,

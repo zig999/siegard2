@@ -1,4 +1,4 @@
-"""Continuation: the plugin's `Stop` hook answers the bound session's stops from the grant
+"""Continuation: the plugin's `Stop` hook answers every session's stops from the grant
 (SPEC-011 R16, validation 11).
 
 Each test builds the consumer repository `test_grant.py` builds, arms a grant there under a session
@@ -68,6 +68,25 @@ def session_start(project: dict, session: str) -> dict:
     return json.loads(done.stdout) if done.stdout.strip() else {}
 
 
+def state_of(project: dict, session: str = BOUND) -> dict:
+    """A session's state as continuation reads it, under the grant armed now."""
+    return grant_script.read_session(gate_dir(project), session,
+                                     grant_script.live_grant(gate_dir(project)))
+
+
+def set_reach(project: dict, session: str = BOUND, **reach: str) -> None:
+    """A session's reach, emptied, then holding what `reach` names, kept now."""
+    state = state_of(project, session)
+    state["reach"] = {"ask": None, "initiative": None, "at": None}
+    if reach:
+        grant_script.keep_reach(state, **reach)
+    grant_script.write_session(gate_dir(project), state)
+
+
+def reach_now(project: dict, session: str = BOUND) -> dict:
+    return grant_script.session_reach(gate_dir(project), state_of(project, session))
+
+
 def log_line(project: dict, line: str, committed: bool = True) -> None:
     path = project["home"] / "deliveries" / SLUG / "orchestration.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +101,7 @@ def run_opened(project: dict) -> None:
 
 
 def ready(project: dict, *flags: str) -> None:
-    """A project whose doors' checks hold every input, a grant armed by the bound session, and its
+    """A project whose doors' checks hold every input, a grant armed by the session BOUND names, and its
     run's log opened, so the next step is the first task's delivery."""
     declare_no_standard(project)
     assert arm(project, *flags).returncode == 0
@@ -97,8 +116,8 @@ def test_arming_opens_a_turn_of_the_person_s_and_its_stop_is_allowed(project):
     invoked in it, allowed and not counted» (SPEC-011 R16): the invocation that arms the grant is
     that message, so the stop that ends its turn starts nothing."""
     assert arm(project, "--doors", "plan-work,implement-task", person_turn=True).returncode == 0
-    assert record_of(project)["session_id"] == BOUND
-    assert record_of(project)["person_turn"] is True
+    assert "session_id" not in record_of(project)
+    assert state_of(project)["person_turn"] is True
     assert answer(stop(project)) == {}
     [line] = checks(project)
     assert line["event"] == "allowed" and "invoked no door" in line["reason"]
@@ -135,28 +154,16 @@ def test_a_step_command_names_the_target_where_the_project_declares_two(project)
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_a_later_arming_in_another_session_moves_the_binding(project):
-    assert arm(project, "--doors", "plan-work", session="first").returncode == 0
-    assert blocked(stop(project, "first"))
-    assert arm(project, "--doors", "plan-work", session="second").returncode == 0
-    before = len(checks(project))
-    assert answer(stop(project, "first")) == {}
-    assert len(checks(project)) == before
-    assert blocked(stop(project, "second"))
 
-
-def test_another_session_s_stop_is_answered_as_without_a_grant(project):
-    """«a stop of another session is answered as without a grant, and its start carries one line
-    naming the bound session» (SPEC-011 R16)."""
-    assert arm(project, "--doors", "plan-work").returncode == 0
-    assert answer(stop(project, "another")) == {}
-    assert checks(project) == []
-    assert grant_script.continuation(gate_dir(project), "another", {}) is None
-    started = session_start(project, "another")
-    assert BOUND in started["systemMessage"] and "bound to another session" in started["systemMessage"]
-    assert "a message you type here" in started["systemMessage"]
-    own = session_start(project, BOUND)
-    assert "bound to another session" not in json.dumps(own)
+def test_a_stop_of_a_session_other_than_the_arming_one_is_answered_by_continuation(project):
+    """«A grant holds for every session of the project: continuation answers the stop of each,
+    and no session holds the grant apart from another.» (SPEC-011 R16)"""
+    ready(project, "--doors", "plan-work,implement-task")
+    done = answer(stop(project, "another"))
+    assert done.get("decision") == "block" and "/implement-task" in done["reason"]
+    [line] = checks(project)
+    assert line["event"] == "continued" and line["session_id"] == "another"
+    assert "another session" not in json.dumps(session_start(project, "another"))
 
 
 # ------------------------------------------------------------------- a door (R10, R16)
@@ -380,12 +387,12 @@ def test_the_turn_the_person_s_message_opened_is_allowed_and_not_counted(project
     in it, allowed and not counted» (SPEC-011 R16)."""
     ready(project, "--doors", "plan-work,implement-task")
     assert blocked(stop(project))
-    counted = record_of(project)
+    counted = state_of(project)
     grant_script.note_prompt(gate_dir(project), BOUND)
-    assert record_of(project)["person_turn"] is True
+    assert state_of(project)["person_turn"] is True
     done = answer(stop(project))
     assert done.get("decision") != "block"
-    held = record_of(project)
+    held = state_of(project)
     assert held["person_turn"] is False and held["blocks"] == 0
     assert checks(project)[-1]["event"] == "allowed"
     assert "person's message" in checks(project)[-1]["reason"]
@@ -398,38 +405,38 @@ def test_a_door_invoked_in_the_person_s_turn_makes_it_one_continuation_answers(p
     grant_script.note_prompt(gate_dir(project), BOUND)
     grant_script.note_tool(gate_dir(project), BOUND, "Skill",
                            {"skill": "siegard:implement-task", "args": TASK}, "")
-    assert record_of(project)["person_turn"] is False
+    assert state_of(project)["person_turn"] is False
     assert blocked(stop(project))
 
 
-def test_the_user_prompt_hook_records_the_person_s_message_beside_the_binding(project):
+def test_the_user_prompt_hook_records_the_person_s_message_in_the_session_s_state(project):
     ready(project, "--doors", "plan-work,implement-task")
     event = {"hook_event_name": "UserPromptSubmit", "session_id": BOUND,
              "cwd": str(project["home"]), "prompt": "go on"}
     done = subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")],
                           input=json.dumps(event), capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    assert record_of(project)["person_turn"] is True
+    assert state_of(project)["person_turn"] is True
 
 
-def test_the_person_s_message_in_another_session_moves_the_binding_there(project):
-    """«a message the person types in another session moves the binding to that session, one line
-    of `grant-checks.jsonl` naming the one it left» (SPEC-011 R16)."""
+def test_the_person_s_message_opens_a_turn_in_its_own_session_only(project):
+    """«A message the person types in a session, recorded by the plugin's `UserPromptSubmit`
+    hook, opens that session's turn as the person's and ends that session's pause» (SPEC-011
+    R16): another session's turn stays continuation's."""
     ready(project, "--doors", "plan-work,implement-task")
     event = {"hook_event_name": "UserPromptSubmit", "session_id": "another",
              "cwd": str(project["home"]), "prompt": "go on"}
     done = subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")],
                           input=json.dumps(event), capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    held = record_of(project)
-    assert held["session_id"] == "another" and held["person_turn"] is True
-    moved = [line for line in checks(project) if line["event"] == "rebound"]
-    assert len(moved) == 1 and moved[0]["left"] == BOUND and moved[0]["session_id"] == "another"
-    assert grant_script.continuation(gate_dir(project), BOUND, {}) is None
-    assert "bound to another session" in json.dumps(session_start(project, BOUND))
+    assert state_of(project, "another")["person_turn"] is True
+    assert state_of(project)["person_turn"] is False
+    assert "session_id" not in record_of(project)
+    assert blocked(stop(project))
+    assert [line["event"] for line in checks(project)] == ["continued"]
 
 
-def test_a_notice_in_another_session_moves_nothing(project):
+def test_a_notice_in_another_session_opens_no_turn_there(project):
     """«a background task's notice is no message of the person's» (SPEC-011 R16)."""
     ready(project, "--doors", "plan-work,implement-task")
     event = {"hook_event_name": "UserPromptSubmit", "session_id": "another",
@@ -437,8 +444,8 @@ def test_a_notice_in_another_session_moves_nothing(project):
              "prompt": "<task-notification>\n<task-id>x</task-id>\n</task-notification>"}
     subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")],
                    input=json.dumps(event), capture_output=True, text=True)
-    assert record_of(project)["session_id"] == BOUND
-    assert [line for line in checks(project) if line["event"] == "rebound"] == []
+    assert state_of(project, "another")["person_turn"] is False
+    assert checks(project) == []
 
 
 # ------------------------------------------------------------------- the pause (R16)
@@ -450,15 +457,15 @@ def test_the_fourth_identical_answer_pauses_and_the_person_s_message_ends_the_pa
     ready(project, "--doors", "plan-work,implement-task")
     for count in (1, 2, 3):
         assert blocked(stop(project)), count
-        assert record_of(project)["blocks"] == count
+        assert state_of(project)["blocks"] == count
     fourth = answer(stop(project))
     assert fourth.get("decision") != "block"
     assert "continuation paused" in fourth["systemMessage"]
-    assert record_of(project)["paused"] is not None
+    assert state_of(project)["paused"] is not None
     assert [line["event"] for line in checks(project)] == ["continued"] * 3 + ["paused"]
     assert answer(stop(project)).get("decision") != "block"
     grant_script.note_prompt(gate_dir(project), BOUND)
-    held = record_of(project)
+    held = state_of(project)
     assert held["paused"] is None and held["blocks"] == 0 and held["last_answer"] is None
     assert answer(stop(project)).get("decision") != "block"
     assert blocked(stop(project))
@@ -480,12 +487,15 @@ def test_a_stop_with_background_work_in_flight_is_allowed_and_not_counted(projec
     assert blocked(stop(project))
 
 
-def test_background_work_in_another_session_leaves_no_line(project):
-    """The line is the bound session's: a stop of another session with work in flight is left
-    alone and recorded nowhere."""
+def test_background_work_in_any_session_leaves_its_line(project):
+    """«A stop while the session holds background work in flight is allowed and not counted, one
+    line of `grant-checks.jsonl` carrying the number of tasks in flight» (SPEC-011 R16), in
+    whichever session it is."""
     ready(project, "--doors", "plan-work,implement-task")
     assert answer(stop(project, session="another-session", background_tasks=[{"id": "b1"}])) == {}
-    assert checks(project) == []
+    [line] = checks(project)
+    assert line["session_id"] == "another-session" and line["class"] == "in-flight"
+    assert line["background"] == 1
 
 
 def test_a_failure_of_the_hook_allows_the_stop(project):
@@ -568,20 +578,20 @@ def test_a_stop_the_harness_marks_as_already_continued_is_still_answered(project
 
 
 def test_a_route_skill_invocation_naming_a_slug_is_the_reach(project):
-    """«else over the initiative the bound session's newest route skill invocation or kept render
-    named» (SPEC-011 R18): a `/plan-work … slug <slug>` the bound session invoked is kept beside
-    the binding."""
+    """«else over the initiative the session's newest route skill invocation or kept render
+    named» (SPEC-011 R18): a `/plan-work … slug <slug>` the session invoked is kept in
+    its state."""
     ready(project, "--doors", "plan-work,implement-task")
     grant_script.note_tool(gate_dir(project), BOUND, "Skill",
                            {"skill": "siegard:plan-work", "args": f". target backend slug {SLUG} — x"},
                            "")
-    assert record_of(project)["reach"]["initiative"] == SLUG
+    assert state_of(project)["reach"]["initiative"] == SLUG
 
 
 def test_the_one_live_initiative_is_the_reach_of_a_grant_naming_none(project):
     """«else over the one live initiative where the project holds exactly one» (SPEC-011 R18)."""
     ready(project, "--doors", "plan-work,implement-task")
-    assert record_of(project)["reach"] == {"ask": None, "initiative": None}
+    assert reach_now(project)["ask"] is None and reach_now(project)["initiative"] is None
     assert blocked(stop(project))
 
 
@@ -602,11 +612,11 @@ def test_a_reconcile_slug_is_never_the_reach(project):
     grant_script.note_tool(gate_dir(project), BOUND, "Skill",
                            {"skill": "siegard:reconcile", "args": ". --slug reconcile-1 --file a"},
                            "")
-    assert record_of(project)["reach"]["initiative"] is None
+    assert state_of(project)["reach"]["initiative"] is None
 
 
 def test_a_slug_a_sentence_ends_on_is_named_without_the_period(project):
-    """«over the initiative the bound session's newest route skill invocation or kept render
+    """«over the initiative the session's newest route skill invocation or kept render
     named» (SPEC-011 R18): a slug is `[a-z0-9]` words joined by hyphens, so the period, comma or
     parenthesis that ends the sentence naming it is no part of it, and a token that is no slug
     names none."""
@@ -615,15 +625,12 @@ def test_a_slug_a_sentence_ends_on_is_named_without_the_period(project):
                           ("handoff.py --render --slug some-slug, --target backend", "some-slug"),
                           ("handoff.py --render --slug some_slug --target backend", None),
                           ("handoff.py --render --slug some.slug --target backend", None)):
-        held = record_of(project)
-        held["reach"] = {"ask": None, "initiative": None}
-        (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
-                                                                         encoding="utf-8")
+        set_reach(project)
         grant_script.note_tool(gate_dir(project), BOUND, "Bash", {"command": command}, "")
-        assert record_of(project)["reach"]["initiative"] == slug, command
+        assert state_of(project)["reach"]["initiative"] == slug, command
     grant_script.note_tool(gate_dir(project), BOUND, "Skill",
                            {"skill": "siegard:plan-work", "args": "go over slug other-slug."}, "")
-    assert record_of(project)["reach"]["initiative"] == "other-slug"
+    assert state_of(project)["reach"]["initiative"] == "other-slug"
 
 
 def test_a_reach_stored_with_a_period_is_read_without_it(project):
@@ -632,12 +639,9 @@ def test_a_reach_stored_with_a_period_is_read_without_it(project):
     (SPEC-011 R18)."""
     declare_no_standard(project)
     assert arm(project, "--doors", "plan-work,implement-task", slug=None).returncode == 0
-    held = record_of(project)
-    held["reach"] = {"ask": None, "initiative": "analysed-but-unplanned."}
-    (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
-                                                                     encoding="utf-8")
+    set_reach(project, initiative="analysed-but-unplanned.")
     fields = goal.resolve(project["home"], None)
-    assert grant_script.reach_of(fields, record_of(project)) == "analysed-but-unplanned"
+    assert grant_script.reach_of(fields, record_of(project), reach_now(project)) == "analysed-but-unplanned"
 
 
 def test_a_background_task_s_notice_opens_no_turn_of_the_person_s(project):
@@ -650,25 +654,22 @@ def test_a_background_task_s_notice_opens_no_turn_of_the_person_s(project):
              "cwd": str(project["home"]), "prompt": notice}
     subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")], input=json.dumps(event),
                    capture_output=True, text=True)
-    assert record_of(project)["person_turn"] is False
+    assert state_of(project)["person_turn"] is False
     event["prompt"] = "pode seguir"
     subprocess.run([sys.executable, "-B", str(HOOKS / "next_step.py")], input=json.dumps(event),
                    capture_output=True, text=True)
-    assert record_of(project)["person_turn"] is True
+    assert state_of(project)["person_turn"] is True
 
 
 def test_an_initiative_a_route_named_before_it_holds_a_plan_is_still_the_reach(project):
-    """«else over the initiative the bound session's newest route skill invocation or kept render
+    """«else over the initiative the session's newest route skill invocation or kept render
     named» (SPEC-011 R18): an `/analyse` over a new slug names an initiative whose plan is next, so
     it is reached while no `closure.md` closes it."""
     declare_no_standard(project)
     assert arm(project, "--doors", "plan-work,implement-task", slug=None).returncode == 0
-    held = record_of(project)
-    held["reach"] = {"ask": None, "initiative": "analysed-but-unplanned"}
-    (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
-                                                                     encoding="utf-8")
+    set_reach(project, initiative="analysed-but-unplanned")
     fields = goal.resolve(project["home"], None)
-    assert grant_script.reach_of(fields, record_of(project)) == "analysed-but-unplanned"
+    assert grant_script.reach_of(fields, record_of(project), reach_now(project)) == "analysed-but-unplanned"
 
 
 def test_a_closed_initiative_a_route_named_is_never_the_reach(project):
@@ -677,12 +678,9 @@ def test_a_closed_initiative_a_route_named_is_never_the_reach(project):
     work = project["home"] / "plans" / "finished-run"
     work.mkdir(parents=True)
     (work / "closure.md").write_text("closed\n", encoding="utf-8")
-    held = record_of(project)
-    held["reach"] = {"ask": None, "initiative": "finished-run"}
-    (project["home"] / ".git" / "siegard" / "grant.json").write_text(json.dumps(held),
-                                                                     encoding="utf-8")
+    set_reach(project, initiative="finished-run")
     fields = goal.resolve(project["home"], None)
-    assert grant_script.reach_of(fields, record_of(project)) != "finished-run"
+    assert grant_script.reach_of(fields, record_of(project), reach_now(project)) != "finished-run"
 
 
 # ------------------------------------------------------------------ the project's continuation (R18)
@@ -723,9 +721,7 @@ def test_the_token_is_the_newest_recorded_ask_without_its_extension(project):
     """«The `<token>` is the file name of the newest recorded ask without its extension»
     (SPEC-011 R18)."""
     closed_project(project)
-    held = record_of(project)
-    held["reach"] = {"ask": "siegard/telemetry/ask-20261202T135935Z.md", "initiative": None}
-    (gate_dir(project) / "grant.json").write_text(json.dumps(held), encoding="utf-8")
+    set_reach(project, ask="siegard/telemetry/ask-20261202T135935Z.md")
     reason = answer(stop(project))["reason"]
     assert "met: ask-20261202T135935Z — " in reason
     assert "siegard/telemetry/ask-20261202T135935Z.md" in reason
@@ -761,4 +757,19 @@ def test_of_several_live_initiatives_the_first_in_slug_order_is_the_reach(projec
     other.mkdir(parents=True)
     (other / "plan.json").write_text("{}", encoding="utf-8")
     fields = goal.resolve(project["home"], None)
-    assert grant_script.reach_of(fields, record_of(project)) == "aaa-second"
+    assert grant_script.reach_of(fields, record_of(project), reach_now(project)) == "aaa-second"
+
+
+def test_an_unrendered_decision_under_a_grant_is_answered_by_continuation(project):
+    """«A stop that hands a decision with no render printed since the session's last stop is
+    answered by continuation (R10) where the project holds an armed grant» (SPEC-011 R13): the
+    door is continuation's, and the handoff check logs nothing of it."""
+    ready(project, "--doors", "plan-work,implement-task")
+    handed = ("The plan is ready and its one task waits.\n\n"
+              "- **Recommended** `deliver`: /implement-task over the late fee. It is the only "
+              "task. It would change if you want the plan changed first.\n\nReply with the word.")
+    done = answer(stop(project, last_assistant_message=handed,
+                       env={"SIEGARD_HANDOFF_STOP": "enforce"}))
+    assert done.get("decision") == "block"
+    assert done["reason"].startswith("The grant's continuation answers this stop")
+    assert not (gate_dir(project) / "handoff-checks.jsonl").exists()

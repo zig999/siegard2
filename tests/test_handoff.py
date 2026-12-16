@@ -1262,7 +1262,7 @@ def arm(home: Path, slug: str | None = SLUG, target: str = "app") -> dict:
     record = json.loads(grant.grant_path(home).read_text(encoding="utf-8"))
     schema = json.loads((REPO / "src/claude/schemas/grant.json").read_text(encoding="utf-8"))
     jsonschema.validate(record, schema)
-    assert record["contract"] == "grant-armed/2"
+    assert record["contract"] == "grant-armed/3"
     return record
 
 

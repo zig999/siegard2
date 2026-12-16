@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
 """Answers a session's stop, in a Siegard project: the grant's continuation first, then the
-grant's obligations outside the bound session, then the handoff check.
+handoff check.
 
 The harness runs this on `Stop`, as `hooks/hooks.json` declares.
 
-- **Continuation.** Where the project holds a grant and the stop is the bound session's, the stop
-  is answered by `bin/grant.py`'s `continuation`: «Only the bound session's stops are answered by
-  continuation; a stop of another session is answered as without a grant» (SPEC-011 R16). It
+- **Continuation.** Where the project holds a grant, every session's stop is answered by
+  `bin/grant.py`'s `continuation`: «A grant holds for every session of the project: continuation
+  answers the stop of each, and no session holds the grant apart from another.» (SPEC-011 R16) It
   blocks with the door or the command the next step is — the next step `bin/deliver.py --next`
   answers, decided by the grant — or allows the stop where nothing is left to take, the stop is
-  classed, the grant does not hold the door, the turn was opened by the person's message and
-  invoked no door, or the same answer came a fourth time running, which pauses continuation. Where
-  the project holds no live initiative it blocks until a `met:` line records the words met.
-- **Obligations.** Outside the bound session, a stop that left a grant's answer uncarried is
-  blocked once, the next stop allowed whatever it holds.
+  classed, the grant does not hold the door, another session holds the door's claim, the turn was
+  opened by the person's message in this session and invoked no door, or the same answer came a
+  fourth time running in this session, which pauses its continuation. Where the project holds no
+  live initiative it blocks until a `met:` line records the words met.
 - **The handoff check.** A stop continuation does not answer with a door is held to what
   `bin/handoff.py --check` decides: «Where continuation (SPEC-011 R16) does not answer the stop in
   a project that declares `siegard.json`, the plugin's `Stop` hook reads the event's
   `last_assistant_message` and the session's turn record» (SPEC-008 R15).
 
 A stop while the session still has background work in flight is left alone, uncounted: the
-session is waiting to be woken. In the bound session it leaves one line of `grant-checks.jsonl`,
+session is waiting to be woken. Where a grant is armed it leaves one line of `grant-checks.jsonl`,
 an `allowed` carrying the number of tasks in flight. It never fails a session and never traps one: every path out exits
 0, silent in a project that declares no `siegard.json`, and every failure allows the stop.
 """
@@ -80,7 +79,7 @@ def main() -> int:
     if isinstance(waiting, list) and waiting:
         try:
             with contextlib.redirect_stderr(io.StringIO()):
-                if grant.bound_record(siegard_dir, session)[0] is not None:
+                if grant.live_grant(siegard_dir) is not None:
                     grant.gate_log(siegard_dir, session, "allowed", grant.gate_mode(os.environ),
                                    reason="background work in flight", background=len(waiting),
                                    **{"class": "in-flight"})
@@ -88,21 +87,14 @@ def main() -> int:
             pass
         return 0
     reply: dict = {}
-    bound = False
     try:
         with contextlib.redirect_stderr(io.StringIO()):
-            bound = grant.bound_record(siegard_dir, session)[0] is not None
-            answer = grant.continuation(siegard_dir, session, os.environ) if bound else None
+            answer = grant.continuation(siegard_dir, session, os.environ)
         if answer and answer.get("decision") == "block":
             print(json.dumps(answer))
             return 0
         if answer:
             reply.update(answer)
-        if not bound and grant.live_grant(siegard_dir) is not None:
-            held = grant.stop_answer(siegard_dir, session, os.environ)
-            if held is not None:
-                print(json.dumps({**reply, **held}))
-                return 0
     except (Exception, SystemExit):
         pass
     try:

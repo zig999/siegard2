@@ -20,7 +20,10 @@ For one stop — the last assistant message before a person's turn — the tool:
    re-versioned to the arm's plugin version so it is live. Under an arm whose schema is
    `grant-armed/2` (6.0.0), a `grant-armed/1` point is translated first (`grant_for`): `routes` and
    the `deliver-scope` door are dropped, the bound session is the replayed one, and the paths
-   pending in the clone are recorded untouched. `goal.json` is left out because the file
+   pending in the clone are recorded untouched. Under an arm whose schema is `grant-armed/3`
+   (7.0.0), a `grant-armed/1` or `grant-armed/2` point is translated the same way with no session
+   field in the record, and the replayed session's state is written beside it under
+   `grant-session/` (`session_for`), holding the reach the point's record held. `goal.json` is left out because the file
    on disk is the goal armed now, not the one armed at the stop: a session that read it would
    answer a goal another session armed;
 3. cuts the session transcript and rewrites every path in it — the consumer, its parent directory,

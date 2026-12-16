@@ -201,6 +201,17 @@ reading them differently. The rewrite that brings them across is a tool in this 
 `tools/`, which the plugin does not carry — clone this repository and run it from there, once
 per project, over the project's own files.
 
+**7.0.0 — the grant holds for every session.** Before 7.0.0 a grant was bound to the one
+session that armed it or that the person last typed in, and every other session's stop went
+unanswered. From 7.0.0 the grant record `grant-armed/3` holds the authorization alone and is
+written once, at arming; each session keeps its own turn, pause, answer count and reach beside it,
+under `.git/siegard/grant-session/`, and the plugin's `Stop` hook answers every session's stop.
+Two sessions are never continued over the same door and task at once: the second is allowed with
+class `claimed-elsewhere` until the first invokes the door or stops. A `grant-armed/2` record is
+not carried across: at the first session start the plugin ends it in the ended log as `contract`
+and says so in one line, and `/siegard:siegard-grant` arms a new one. No rewrite tool is needed:
+re-arming is the migration.
+
 **6.0.0 — the grant is the one authority.** A grant armed before 6.0.0 held `commits` as a
 filter; from 6.0.0 it is the authorization, and the session you arm it in goes on by itself from
 the work you ask for. A grant record of the earlier contract is not carried across: at the first

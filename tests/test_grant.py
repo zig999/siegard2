@@ -161,12 +161,16 @@ def next_free_second(home: Path) -> None:
 
 def end_the_arming_turn(home: Path) -> None:
     """The turn that armed the grant gone — a door's entry point was invoked after it — so a
-    stop or a render is answered as the grant answers it (SPEC-011 R16)."""
-    path = home / ".git" / "siegard" / "grant.json"
-    if path.is_file():
-        held = json.loads(path.read_text(encoding="utf-8"))
-        held["person_turn"] = False
-        path.write_text(json.dumps(held), encoding="utf-8")
+    stop or a render is answered as the grant answers it (SPEC-011 R16). The turn is the arming
+    session's state, never the grant's record."""
+    siegard_dir = home / ".git" / "siegard"
+    held = grant_script.live_grant(siegard_dir)
+    if held is None:
+        return
+    for path in (siegard_dir / grant_script.SESSION_DIR).glob("*.json"):
+        state = grant_script.read_session(siegard_dir, path.stem, held)
+        state["person_turn"] = False
+        grant_script.write_session(siegard_dir, state)
 
 
 def arm(project: dict, *flags: str, words: str = WORDS, slug: str | None = SLUG,
@@ -186,6 +190,19 @@ def armed(project: dict) -> Path:
 
 def record_of(project: dict) -> dict:
     return json.loads(armed(project).read_text(encoding="utf-8"))
+
+
+SESSION_FIELDS = {"session_id", "blocks", "last_answer", "paused", "person_turn", "reach"}
+
+
+def session_file(project: dict, session: str = BOUND) -> Path:
+    return armed(project).parent / grant_script.SESSION_DIR / f"{session}.json"
+
+
+def session_state(project: dict, session: str = BOUND) -> dict:
+    """A session's state as continuation reads it, under the grant armed now."""
+    return grant_script.read_session(armed(project).parent, session,
+                                     grant_script.live_grant(armed(project).parent))
 
 
 def handoff(*decisions: dict) -> dict:
@@ -224,7 +241,7 @@ def test_arming_records_the_words_verbatim_under_their_digest(project):
                  person_turn=True)
     assert result.returncode == 0, result.stdout + result.stderr
     held = record_of(project)
-    assert held["contract"] == "grant-armed/2" and held["slug"] == SLUG
+    assert held["contract"] == "grant-armed/3" and held["slug"] == SLUG
     assert held["doors"] == ["plan-work", "implement-task"] and held["budget"] == 2
     assert held["commits"] is True and held["close"] is False
     assert held["correct"] is None and held["criterion"] is None
@@ -232,10 +249,11 @@ def test_arming_records_the_words_verbatim_under_their_digest(project):
     words = project["home"] / held["words"]["path"]
     assert words.read_text(encoding="utf-8") == WORDS
     assert held["words"]["sha256"] == hashlib.sha256(WORDS.encode()).hexdigest()[:16]
-    assert held["session_id"] == BOUND and held["blocks"] == 0 and held["paused"] is None
-    assert held["last_answer"] is None and held["person_turn"] is True
-    assert held["reach"] == {"ask": None, "initiative": None}
-    assert f"bound session: {BOUND}" in result.stdout.splitlines()
+    assert not SESSION_FIELDS & set(held)
+    state = session_state(project)
+    assert state["person_turn"] is True and state["blocks"] == 0 and state["paused"] is None
+    assert state["last_answer"] is None and state["mark"] == held["mark"]
+    assert "sessions: every session of the project" in result.stdout.splitlines()
 
 
 def ended_grants(project: dict) -> list[dict]:
@@ -522,37 +540,43 @@ def test_correct_contradicts_is_recorded_beside_the_doors_it_needs(project):
     assert narrowed.returncode == 0, narrowed.stdout
 
 
-def test_the_grant_binds_to_the_session_the_environment_names_and_a_later_arming_moves_it(project):
-    """«`grant.py --arm` records the session id the harness sets in the command's environment,
-    `CLAUDE_CODE_SESSION_ID`, and arming again in another session moves the binding, its
-    ended-log line naming the session it left.» (SPEC-011 R16)"""
+def test_an_arming_opens_the_arming_session_s_turn_and_leaves_every_other_session_s_state(project):
+    """«the invocation that arms the grant being that message in the session that armed it», and
+    «No hook writes the grant's record» (SPEC-011 R16): an arming in a second session opens that
+    session's turn, writes nothing of a session into the record, and leaves the first session's
+    reach where it was."""
     assert arm(project, "--commits", session="first").returncode == 0
-    assert record_of(project)["session_id"] == "first"
-    assert arm(project, "--commits", session="second").returncode == 0
-    assert record_of(project)["session_id"] == "second"
+    first = session_state(project, "first")
+    grant_script.keep_reach(first, initiative="some-run")
+    grant_script.write_session(armed(project).parent, first)
+    assert arm(project, "--commits", session="second", person_turn=True).returncode == 0
+    assert not SESSION_FIELDS & set(record_of(project))
+    assert session_state(project, "second")["person_turn"] is True
+    assert session_state(project, "first")["reach"]["initiative"] == "some-run"
     [gone] = ended_grants(project)
-    assert gone["session_id"] == "first" and "the binding moves from session first" in gone["reason"]
+    assert gone["ended"] == "replaced" and gone["reason"] == "replaced by a new arming"
 
 
-def test_read_prints_the_binding_first_so_a_cut_of_its_head_still_shows_it(project):
-    """«`grant.py --read` prints as its first line the session the grant is bound to and the
-    session it runs in, and says whether the two are one, so that a reader of its first lines knows
-    where the binding stands» (SPEC-011 R16)"""
-    assert arm(project, "--commits", session="first").returncode == 0
+def test_read_prints_this_session_s_state_first_so_a_cut_of_its_head_still_shows_it(project):
+    """«`grant.py --read` prints as its first line the session it runs in and that session's
+    state — whose turn it is, its pause, its reach — so that a reader of its first lines knows
+    where that session stands» (SPEC-011 R16)"""
+    assert arm(project, "--commits", session="first", person_turn=True).returncode == 0
     here = grant("--read", str(project["home"]), session="first").stdout.splitlines()
-    assert here[0] == "bound session: first; this session: first; the binding is here"
+    assert here[0] == f"this session: first; turn: the person; paused: no; reach: {SLUG}"
     away = grant("--read", str(project["home"]), session="second").stdout.splitlines()
-    assert away[0] == "bound session: first; this session: second; the binding is elsewhere"
+    assert away[0] == f"this session: second; turn: continuation; paused: no; reach: {SLUG}"
     none = grant("--read", str(project["home"]), session=None).stdout.splitlines()
-    assert none[0] == ("bound session: first; this session: none named by the harness; "
-                       "the binding is elsewhere")
+    assert none[0] == ("this session: none named by the harness; every session of the project "
+                       "holds the grant")
 
 
-def test_a_grant_armed_where_the_harness_names_no_session_is_bound_to_none(project):
+def test_a_grant_armed_where_the_harness_names_no_session_writes_no_session_state(project):
     result = arm(project, "--commits", session=None)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert record_of(project)["session_id"] is None
-    assert "bound session: none named by the harness" in result.stdout.splitlines()
+    assert not SESSION_FIELDS & set(record_of(project))
+    assert not (armed(project).parent / grant_script.SESSION_DIR).exists()
+    assert "sessions: every session of the project" in result.stdout.splitlines()
 
 
 def test_the_paths_pending_at_arming_are_recorded_outside_the_telemetry_root(project):
@@ -563,8 +587,8 @@ def test_the_paths_pending_at_arming_are_recorded_outside_the_telemetry_root(pro
     assert not any(path.startswith("telemetry/") for path in held["untouched"])
 
 
-def v1_grant(project: dict) -> dict:
-    record = {"contract": "grant-armed/1", "project_root": str(project["home"]), "slug": SLUG,
+def v1_grant(project: dict, contract: str = "grant-armed/1") -> dict:
+    record = {"contract": contract, "project_root": str(project["home"]), "slug": SLUG,
               "target": "app", "doors": ["plan-work"], "budget": 0, "commits": True,
               "close": False, "words": {"path": "telemetry/ask.md", "sha256": "0" * 16},
               "version": "5.162.0", "since": project["since"], "armed_at": "2026-11-27T00:00:00Z",
@@ -575,7 +599,7 @@ def v1_grant(project: dict) -> dict:
 
 
 def test_a_grant_armed_1_record_is_no_grant_to_any_reader(project, tmp_path):
-    """«A record of another contract than `grant-armed/2` is no grant.» (SPEC-011 R2)"""
+    """«A record of another contract than `grant-armed/3` is no grant.» (SPEC-011 R2)"""
     v1_grant(project)
     assert "no grant is armed" in grant("--read", str(project["home"])).stdout
     decided = decide(project, handoff(with_recommended("/plan-work", "accepts")), tmp_path)
@@ -587,13 +611,14 @@ def test_a_grant_armed_1_record_is_no_grant_to_any_reader(project, tmp_path):
     assert armed(project).exists()
 
 
-def test_arming_over_a_grant_armed_1_record_ends_it_as_contract(project):
-    old = v1_grant(project)
+@pytest.mark.parametrize("contract", ["grant-armed/1", "grant-armed/2"])
+def test_arming_over_a_record_of_an_earlier_contract_ends_it_as_contract(project, contract):
+    old = v1_grant(project, contract)
     result = arm(project, "--commits")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "ended: a grant-armed/1 record, which this version does not read, as `contract`" \
+    assert f"ended: a {contract} record, which this version does not read, as `contract`" \
         in result.stdout
-    assert record_of(project)["contract"] == "grant-armed/2"
+    assert record_of(project)["contract"] == "grant-armed/3"
     [gone] = ended_grants(project)
     assert gone["ended"] == "contract" and gone["mark"] == old["mark"]
 
@@ -616,18 +641,18 @@ def test_a_turn_the_person_s_message_opened_takes_no_door_at_a_render(project, t
     assert "take:" in again
 
 
-def test_decide_outside_the_bound_session_stops_every_decision(project, tmp_path):
-    """«Where the grant is bound to another session, `--decide` answers every decision `stop: the
-    grant is bound to another session`, and no obligation is recorded.» (SPEC-011 R9)"""
+def test_decide_answers_alike_in_a_session_other_than_the_one_that_armed(project, tmp_path):
+    """«`--decide` answers in every session of the project alike, reading the state of the
+    session whose id the command's environment carries» (SPEC-011 R9)."""
     assert arm(project, "--doors", "plan-work,reconcile", "--budget", "2").returncode == 0
     record = handoff(with_recommended("/plan-work", "accepts"),
                      with_recommended("/plan-work", "accepts", door("b", "/reconcile", "accepts")))
-    out = decide(project, record, tmp_path, session="another").stdout
-    assert "decision 1: stop: the grant is bound to another session" in out
-    assert "decision 2: stop: the grant is bound to another session" in out
-    assert "take:" not in out and "judge:" not in out
-    assert grant_script.obligations_from(out) == []
-    assert "decision 1: take:" in decide(project, record, tmp_path).stdout
+    here = decide(project, record, tmp_path).stdout
+    away = decide(project, record, tmp_path, session="another").stdout
+    assert "decision 1: take:" in away and "decision 2: judge:" in away
+    assert "bound to another session" not in away
+    assert [o["kind"] for o in grant_script.obligations_from(away)] == ["take", "judge"]
+    assert away == here
 
 
 def test_decide_prints_a_step_record_as_its_command(project, tmp_path):
@@ -1497,18 +1522,24 @@ def gate_dir(project: dict) -> Path:
 
 
 def post_tool(project: dict, tool: str, given: dict, output: str = "",
-              session: str = "s1") -> subprocess.CompletedProcess:
+              session: str = "s1", env: dict | None = None) -> subprocess.CompletedProcess:
     event = {"hook_event_name": "PostToolUse", "session_id": session,
              "cwd": str(project["home"]), "tool_name": tool, "tool_input": given,
              "tool_response": {"stdout": "", "stderr": output}}
     return subprocess.run([sys.executable, "-B", str(HOOKS / "after_tool.py")],
-                          input=json.dumps(event), capture_output=True, text=True)
+                          input=json.dumps(event), capture_output=True, text=True,
+                          env={**os.environ, **(env or {})})
 
 
-def rendered(project: dict, output: str, session: str = "s1") -> None:
+def rendered(project: dict, output: str, session: str = "s1", env: dict | None = None) -> None:
     done = post_tool(project, "Bash", {"command": "python3 -B /p/bin/handoff.py --render r.json"},
-                     output, session)
+                     output, session, env)
     assert done.returncode == 0 and done.stdout == "", done
+
+
+def obligations_of(project: dict, session: str = "s1") -> list[dict]:
+    import turn
+    return turn.read(gate_dir(project), session)["obligations"]
 
 
 def stop_hook(project: dict, message: str = "Done.", session: str = "s1",
@@ -1543,114 +1574,74 @@ def test_a_renders_output_binds_one_obligation_per_take_and_judge_with_the_grant
     assert "stop:" in stopped and granting.obligations_from(stopped) == []
 
 
-def test_a_take_left_uncarried_blocks_the_stop_once_and_the_next_stop_is_released(
-        project, tmp_path):
-    assert arm(project, "--doors", "plan-work").returncode == 0
-    rendered(project, answer_printed(project, TAKE_RECORD, tmp_path))
-    first = stop_hook(project, "O plano está pronto. Quer que eu siga?")
-    held = json.loads(first.stdout)
-    assert held["decision"] == "block"
-    assert "decision 1: take: plan /plan-work" in held["reason"]
-    assert "/siegard:plan-work" in held["reason"]
-    second = stop_hook(project, "O plano está pronto. Quer que eu siga?")
-    assert second.returncode == 0 and "block" not in second.stdout
-    assert gate_events(project) == ["recorded", "blocked", "released"]
-
 
 def test_the_doors_skill_carries_a_take_out_and_another_skill_does_not(project, tmp_path):
+    """«A `take` is carried out by a `Skill` invocation of the door it named» (SPEC-011 R12)."""
     assert arm(project, "--doors", "plan-work").returncode == 0
     rendered(project, answer_printed(project, TAKE_RECORD, tmp_path))
     post_tool(project, "Skill", {"skill": "siegard:review-change"})
-    assert "block" in stop_hook(project).stdout
-    rendered(project, answer_printed(project, TAKE_RECORD, tmp_path))
+    assert [o["entry"] for o in obligations_of(project)] == ["plan-work"]
+    assert "fulfilled" not in gate_events(project)
     post_tool(project, "Skill", {"skill": "siegard:plan-work", "args": "x"})
-    done = stop_hook(project)
-    assert done.returncode == 0 and "block" not in done.stdout
-    assert "fulfilled" in gate_events(project)
+    assert obligations_of(project) == []
+    assert gate_events(project) == ["recorded", "fulfilled"]
 
 
 def test_the_door_decider_carries_a_judge_out_and_another_agent_does_not(project, tmp_path):
+    """«a `judge` by an `Agent` spawn of `siegard:door-decider`» (SPEC-011 R12)."""
     assert arm(project, "--doors", "plan-work,reconcile", "--budget", "2").returncode == 0
     judged = answer_printed(project, with_recommended(
         "/plan-work", "accepts", door("b", "/reconcile", "accepts")), tmp_path)
     rendered(project, judged)
     post_tool(project, "Agent", {"subagent_type": "siegard:task-implementer", "prompt": "p"})
-    held = json.loads(stop_hook(project).stdout)
-    assert held["decision"] == "block" and "siegard:door-decider" in held["reason"]
-    assert f"(grant sha256 {record_of(project)['mark']})" in held["reason"]
-    rendered(project, judged)
+    [left] = obligations_of(project)
+    assert left["kind"] == "judge" and left["mark"] == record_of(project)["mark"]
     post_tool(project, "Agent", {"subagent_type": "siegard:door-decider", "prompt": "p"})
-    assert "block" not in stop_hook(project).stdout
+    assert obligations_of(project) == []
+    assert gate_events(project) == ["recorded", "fulfilled"]
 
 
-def test_measure_logs_the_stop_and_never_blocks(project, tmp_path):
-    assert arm(project, "--doors", "plan-work").returncode == 0
-    rendered(project, answer_printed(project, TAKE_RECORD, tmp_path))
-    done = stop_hook(project, env={"SIEGARD_GRANT_STOP": "measure"})
-    assert done.returncode == 0 and "block" not in done.stdout
-    assert gate_events(project) == ["recorded", "measured"]
-
-
-DECISION_NAMING_A_DOOR = (
-    "The plan is ready and its one task waits.\n\n"
-    "- **Recommended** `deliver`: /implement-task over the late fee. It is the only task. "
-    "It would change if you want the plan changed first.\n\nReply with the word.")
-
-
-def test_an_unrendered_decision_naming_a_door_leaves_no_line_of_the_grants(project):
-    """«a stop that hands a decision with no render printed since the session's last stop is read
-    by the handoff check, from the session's turn record (SPEC-008 R15), and the grant logs no
-    line of its own for it.» (SPEC-011 R13)"""
-    assert arm(project, "--doors", "implement-task").returncode == 0
-    done = stop_hook(project, DECISION_NAMING_A_DOOR)
-    assert done.returncode == 0 and "block" not in done.stdout
-    assert gate_events(project) == []
 
 
 def test_every_line_of_the_grant_carries_the_mode_it_was_answered_under(project, tmp_path):
-    """«Each recording, carrying out, block and release is one line of `grant-checks.jsonl`
-    beside the grant, carrying the `mode` it was answered under.» (SPEC-011 R12)"""
+    """«Each recording and carrying out is one line of `grant-checks.jsonl` beside the grant,
+    carrying the `mode` it was answered under.» (SPEC-011 R12)"""
     assert arm(project, "--doors", "plan-work").returncode == 0
     rendered(project, answer_printed(project, TAKE_RECORD, tmp_path))
-    assert "block" in stop_hook(project).stdout
-    assert "block" not in stop_hook(project).stdout
-    rendered(project, answer_printed(project, TAKE_RECORD, tmp_path))
-    stop_hook(project, env={"SIEGARD_GRANT_STOP": "measure"})
+    post_tool(project, "Skill", {"skill": "siegard:plan-work", "args": "x"})
+    rendered(project, answer_printed(project, TAKE_RECORD, tmp_path),
+             env={"SIEGARD_GRANT_STOP": "measure"})
     path = gate_dir(project) / "grant-checks.jsonl"
     lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
     assert [(x["event"], x["mode"]) for x in lines] == [
-        ("recorded", "enforce"), ("blocked", "enforce"), ("released", "enforce"),
-        ("recorded", "enforce"), ("measured", "measure")]
+        ("recorded", "enforce"), ("fulfilled", "enforce"), ("recorded", "measure")]
 
 
-def test_a_stop_after_a_render_or_naming_no_door_is_not_blocked(project, tmp_path):
-    assert arm(project, "--doors", "plan-work").returncode == 0
-    stopped = answer_printed(project, with_recommended("/analyse", "accepts"), tmp_path)
-    rendered(project, stopped)
-    assert "block" not in stop_hook(project, DECISION_NAMING_A_DOOR).stdout
-    assert "block" not in stop_hook(project, "The tests pass. Shall I push the branch?").stdout
-    assert gate_events(project) == []
 
-
-def test_no_grant_leaves_the_stop_alone_and_a_grant_of_another_version_holds_it(project,
-                                                                                tmp_path):
+def test_no_grant_records_nothing_and_a_grant_of_another_version_records(project, tmp_path):
+    """«A change of the plugin's version ends no grant» (SPEC-011 R3): its answers are recorded
+    as this version's are, and without a grant nothing is."""
     rendered(project, "grant: x (sha256 0123456789abcdef)\ndecision 1: take: plan /plan-work\n")
-    assert "block" not in stop_hook(project, DECISION_NAMING_A_DOOR).stdout
+    assert obligations_of(project) == [] and gate_events(project) == []
     assert arm(project, "--doors", "plan-work").returncode == 0
     printed = answer_printed(project, TAKE_RECORD, tmp_path)
     held = record_of(project)
     held["version"] = "0.0.1"
     armed(project).write_text(json.dumps(held), encoding="utf-8")
     rendered(project, printed)
-    assert "block" in stop_hook(project, DECISION_NAMING_A_DOOR).stdout
-    assert gate_events(project) == ["recorded", "blocked"]
+    assert [o["entry"] for o in obligations_of(project)] == ["plan-work"]
+    assert gate_events(project) == ["recorded"]
 
 
 def test_another_sessions_obligation_is_not_this_sessions(project, tmp_path):
+    """A take or a judge a command prints «is an obligation of the session that ran it»
+    (SPEC-011 R12)."""
     assert arm(project, "--doors", "plan-work").returncode == 0
     rendered(project, answer_printed(project, TAKE_RECORD, tmp_path), session="other")
-    assert "block" not in stop_hook(project, session="s1").stdout
-    assert "block" in stop_hook(project, session="other").stdout
+    assert obligations_of(project, "s1") == []
+    assert [o["entry"] for o in obligations_of(project, "other")] == ["plan-work"]
+    post_tool(project, "Skill", {"skill": "siegard:plan-work", "args": "x"}, session="s1")
+    assert [o["entry"] for o in obligations_of(project, "other")] == ["plan-work"]
 
 
 def test_a_stop_awaiting_background_work_is_not_read(project, tmp_path):
@@ -1959,24 +1950,29 @@ def test_a_session_naming_no_session_to_the_script_is_never_refused_for_its_dire
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_re_arming_in_the_same_session_keeps_the_reach(project):
-    """A new arming by the session the grant is bound to keeps what the session reached — the ask
-    it recorded and the initiative a route named — so replacing a grant never forgets the work."""
-    assert arm(project, "--doors", "plan-work", slug=None).returncode == 0
-    held = record_of(project)
-    held["reach"] = {"ask": "siegard/telemetry/ask-x.md", "initiative": "some-run"}
-    armed(project).write_text(json.dumps(held), encoding="utf-8")
-    assert arm(project, "--doors", "plan-work", "--budget", "2", slug=None).returncode == 0
-    assert record_of(project)["reach"] == held["reach"]
+def test_an_ended_grant_takes_every_session_s_state_with_it(project):
+    """«An ended grant takes every session's state with it; an arming that replaces a grant keeps
+    them.» (SPEC-011 R3)"""
+    assert arm(project, "--doors", "plan-work", slug=None, session="first").returncode == 0
+    assert arm(project, "--doors", "plan-work", slug=None, session="second").returncode == 0
+    assert session_file(project, "first").is_file() and session_file(project, "second").is_file()
+    assert grant("--disarm", str(project["home"])).returncode == 0
+    assert not (armed(project).parent / grant_script.SESSION_DIR).exists()
 
 
-def test_re_arming_from_another_session_forgets_the_reach(project):
+@pytest.mark.parametrize("again", [BOUND, "another-session"])
+def test_arming_again_from_any_session_keeps_every_session_s_reach(project, again):
+    """«arming again keeps every session's reach (R18)» (SPEC-011 R16): a replacing grant never
+    forgets the work a session reached, whichever session arms it."""
     assert arm(project, "--doors", "plan-work", slug=None).returncode == 0
-    held = record_of(project)
-    held["reach"] = {"ask": "siegard/telemetry/ask-x.md", "initiative": "some-run"}
-    armed(project).write_text(json.dumps(held), encoding="utf-8")
-    assert arm(project, "--doors", "plan-work", slug=None, session="another-session").returncode == 0
-    assert record_of(project)["reach"] == {"ask": None, "initiative": None}
+    state = session_state(project)
+    grant_script.keep_reach(state, ask="siegard/telemetry/ask-x.md", initiative="some-run")
+    grant_script.write_session(armed(project).parent, state)
+    kept = session_state(project)["reach"]
+    assert arm(project, "--doors", "plan-work", "--budget", "2", slug=None,
+               session=again).returncode == 0
+    assert session_state(project)["reach"] == kept
+
 
 
 def test_a_judged_door_at_a_stop_naming_no_initiative_draws_on_the_project_budget(project, tmp_path):

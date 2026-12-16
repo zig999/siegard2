@@ -13,14 +13,14 @@ session's turn record under the repository's git directory (`hooks/turn.py`):
   `bin/grant.py`'s `after_tool` reads the call: a command that printed a grant's answer —
   `bin/handoff.py --render` or `bin/grant.py --decide` — records each `take:` and `judge:` as an
   obligation of the session; a `Skill` invocation of the door a `take:` named, or an `Agent` spawn
-  of `siegard:door-decider` over a `judge:`, carries it out: «A stop of a session whose obligation
-  is not carried out is blocked once by the plugin's `Stop` hook, its reason the grant's line and
-  what carries it out, and the session's next stop is allowed whatever it holds.» (SPEC-011 R12)
-- in the session the grant is bound to, `bin/grant.py`'s `note_tool` keeps beside the binding what
-  a grant naming no initiative reaches through: «The plugin's `PostToolUse` hook keeps, for the
-  bound session only, the path `ask.py --record` printed and the initiative the newest route skill
-  invocation or render named, under the repository's git directory, where an allowed stop does not
-  clear them.» (SPEC-011 R18)
+  of `siegard:door-decider` over a `judge:`, carries it out, one `fulfilled` line of
+  `grant-checks.jsonl` that the door guard and the claim read. «Continuation (R16) answers the stop
+  of every session, and this requirement records only» (SPEC-011 R12).
+- where a grant is armed, `bin/grant.py`'s `note_tool` keeps in this session's state what a grant
+  naming no initiative reaches through: «The plugin's `PostToolUse` hook keeps, in each session's
+  state, the path `ask.py --record` printed and the initiative the newest route skill invocation or
+  render named, each with the instant it was kept; an allowed stop does not clear them.»
+  (SPEC-011 R18)
 
 It reads only what the harness hands a hook — the call's input and its response — and never the
 session's transcript. It never fails a session and prints nothing: every path out exits 0, and

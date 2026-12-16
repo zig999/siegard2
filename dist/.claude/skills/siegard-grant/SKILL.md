@@ -1,6 +1,6 @@
 ---
 name: siegard-grant
-description: Use when a person wants the framework to go on without asking — choose the next route or door, commit the run's work, close an initiative — until the person clears it; or to clear a grant already armed. Records the person's invocation as typed — the flags are the authorization, a sentence after them is optional — and arms the grant for the project, or for one initiative, bound to this session; an invocation with no argument arms nothing and shows the grant armed. Closed to the model, so every argument is the person's own words. Without a grant, every next step is the person's to choose.
+description: Use when a person wants the framework to go on without asking — choose the next route or door, commit the run's work, close an initiative — until the person clears it; or to clear a grant already armed. Records the person's invocation as typed — the flags are the authorization, a sentence after them is optional — and arms the grant for the project, or for one initiative, for every session of the project; an invocation with no argument arms nothing and shows the grant armed. Closed to the model, so every argument is the person's own words. Without a grant, every next step is the person's to choose.
 argument-hint: "[<project-root>] [--clear | [--slug <slug>] [--target <key>] [--doors <skill>,...|none] [--budget <n>] [--commits] [--close] [--correct contradicts] [--criterion <one sentence>] [<a sentence of the person's own>]]"
 disable-model-invocation: true
 effort: low
@@ -11,10 +11,11 @@ You arm one grant and stop. «A grant is armed only by the person's own invocati
 `bin/grant.py` records the words, checks every bound and writes every file; this skill reads the
 invocation, hands the script exactly what the person said, and reports what the script printed.
 
-With a grant armed, the session the person last wrote in goes on by itself: at each stop, the
-plugin's `Stop` hook reads the next step the initiative takes and the grant decides it — «A grant
-binds to the session that armed it» (SPEC-011 R16). The person asks for the work in their own
-words, after arming — arming starts nothing; the grant says how far the session goes without asking.
+With a grant armed, every session of the project goes on by itself: at each stop, the plugin's
+`Stop` hook reads the next step the initiative takes and the grant decides it — «A grant holds for
+every session of the project: continuation answers the stop of each, and no session holds the grant
+apart from another.» (SPEC-011 R16) The person asks for the work in their own words, after arming —
+arming starts nothing; the grant says how far a session goes without asking.
 
 `${CLAUDE_PLUGIN_ROOT}` is set where this skill runs as an installed plugin. Where it is not, the
 plugin root is the directory that holds `schemas/` and `bin/` side by side.
@@ -78,14 +79,14 @@ WORDS
 ```
 
 The record it writes is held to the contract `${CLAUDE_PLUGIN_ROOT}/schemas/grant.json` before it is
-written. Arming while a grant stands ends that grant as `replaced` and arms the new one, bound to
-this session; the person needs no `--clear` first. The script refuses an invocation that names
+written. Arming while a grant stands ends that grant as `replaced` and arms the new one; the
+person needs no `--clear` first. The script refuses an invocation that names
 nothing, an arming from a session working in another project than the root, a slug that is not a live initiative, an entry point outside the list, a budget without
 doors, an arming with no clause, a criterion alone, a criterion on more than one line, and
 `--correct` without `plan-work`, `implement-task` and `review-change` among the doors; it prints
 every reason. On success it prints what it recorded — what the grant covers, the doors, the
-budget, the clauses, the criterion's digest, the words' digest and the grant's mark, the bound
-session, the target where it chose one, and the plugin's version — and the report quotes those
+budget, the clauses, the criterion's digest, the words' digest and the grant's mark, that it holds
+for every session of the project, the target where it chose one, and the plugin's version — and the report quotes those
 lines. A record already in place is ended by the arming, in one `ended:` line the report quotes as
 well, and for a replaced grant the report says what it held, so that a narrower grant is never a
 surprise. The words file is left uncommitted under the telemetry root; the run's measure commits
@@ -99,16 +100,16 @@ the conversation's>`. It prepares a report: write the full report through `bin/h
 --save-report <path>` to the path its `report` names, fill `body`, and hand the person what
 `handoff.py --render` prints — the opening «A handoff opens with what needs the person, and explains
 after» (SPEC-006 R1) states. `body` is two or three sentences for a person who knows the project but
-not this framework: that this session now goes on by itself from the work the person asks for, what
+not this framework: that every session of this project now goes on by itself from the work the person asks for, what
 the grant never does, and how the person ends it. It carries no flag, script name or slug. Then, in
 its own fenced block, the line that ends the grant: `/siegard:siegard-grant <project-root> --clear`.
 
 **Armed.** The report says, from the lines the script printed, what the grant takes:
 
-- the next step of the initiative, at each stop of this session: a door whose every other door its
+- the next step of the initiative, at each stop of any session of the project: a door whose every other door its
   own check excluded, and the steps between route skills — the log, the measure;
 - a door the door decider chooses, within the budget, counted for each initiative apart, reading
-  the criterion — none where the budget is zero, which the report says. The bound session spawns
+  the criterion — none where the budget is zero, which the report says. The session spawns
   `siegard:door-decider` where a `judge:` line says so — its judgment lives at
   `${CLAUDE_PLUGIN_ROOT}/agents/door-decider.md` — handing it the doors, the record's report and the
   criterion line, and nothing else;
@@ -124,7 +125,8 @@ afterwards. The report also says what the grant never takes, whatever the words 
 the person makes — a contradiction between the ask and the specification, two readings of one piece
 of evidence, a finding's worth without a policy —, an edit of a standard or of the project file, a
 branch, an edit by a session outside a skill, `CLAUDE.md`, and anything outside this
-project; and that another session in this project goes on as without a grant, until the person writes in it, which moves the grant there and leaves the first.
+project; and that every session in this project goes on under it, a session where the person is
+asking a question stopping when it is answered.
 
 **Refused.** `body`: nothing was armed, how many reasons the script gave, and that each is below.
 Then the script's reasons, verbatim, in one fenced block.

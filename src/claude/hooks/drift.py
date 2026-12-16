@@ -34,10 +34,9 @@ project is declared, because the plugin's scripts are no other project's to run.
 
 The same start ends, in one line said to the person and to the session, a record this version
 does not read: «At a session's start the plugin ends a record of another contract — a
-`grant-armed/1` grant as `contract`, a goal armed through the framework as `major` — in its ended
-log, and says so in one line naming `/siegard-grant`» (SPEC-011 R3). And where the grant is bound
-to another session it says so: «a stop of another session is answered as without a grant, and its
-start carries one line naming the bound session» (SPEC-011 R16).
+`grant-armed/1` or `grant-armed/2` grant as `contract`, a goal armed through the framework as
+`major` — in its ended log, and says so in one line naming `/siegard-grant`» (SPEC-011 R3). A grant
+holds for every session of the project, so no start names one session as the grant's.
 
 A grant armed with `commits` is the other record a start reads: the gate a commit asks,
 `grant.py --commit`, is placed in the session's context alone, at every start and after every
@@ -62,7 +61,7 @@ EVENT = "SessionStart"
 GIT_TIMEOUT_SECONDS = 10
 VALIDATORS = {"yaml": "PyYAML", "jsonschema": "jsonschema"}
 GRANT_FILE = "grant.json"
-GRANT_CONTRACT = "grant-armed/2"
+GRANT_CONTRACT = "grant-armed/3"
 
 
 def declares_a_project(root: Path) -> bool:
@@ -127,32 +126,6 @@ def migration_line(root: Path) -> str:
         return ""
     return (f"Siegard ended {' and '.join(ended)}, which this version does not read; "
             f"`/siegard-grant` arms a grant again under its words.")
-
-
-def bound_line(root: Path, session: object) -> str:
-    """One line where the grant is bound to a session other than the one starting; empty where
-    none is armed, where it is bound to this session or to none, or where it cannot be read."""
-    if not isinstance(session, str) or not session:
-        return ""
-    try:
-        sys.path.insert(0, str(PLUGIN_ROOT / "bin"))
-        from project import toplevel_of
-        with contextlib.redirect_stderr(io.StringIO()):
-            import goal
-        home = toplevel_of(root, timeout=GIT_TIMEOUT_SECONDS)
-        path = goal.armed_path(home).with_name(GRANT_FILE)
-        if not path.is_file():
-            return ""
-        held = goal.read_armed(path) or {}
-    except (Exception, SystemExit):
-        return ""
-    bound = held.get("session_id")
-    if held.get("contract") != GRANT_CONTRACT or not isinstance(bound, str) or not bound \
-            or bound == session:
-        return ""
-    return (f"Siegard: the grant armed at {held.get('armed_at', 'an unrecorded time')} is bound to "
-            f"another session ({bound}), whose stops it continues; this session's are answered as "
-            f"without a grant until a message you type here moves the binding.")
 
 
 def grant_line(root: Path) -> str:
@@ -278,10 +251,10 @@ def main() -> int:
     try:
         if not root.is_dir() or not declares_a_project(root):
             return 0
-        for line in (migration_line(root), bound_line(root, record.get("session_id"))):
-            if line:
-                told.append(line)
-                context.append(line)
+        moved = migration_line(root)
+        if moved:
+            told.append(moved)
+            context.append(moved)
         granted = grant_line(root)
         if granted:
             context.append(granted)

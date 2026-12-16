@@ -9,7 +9,10 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("replay_stops", REPO / "tools/replay_stops.py")
@@ -211,25 +214,77 @@ def test_the_grant_of_a_stop_is_the_one_armed_at_its_time(tmp_path):
     assert replay.grant_at(tmp_path, "2026-11-21T09:00:00")["mark"] == "new"
 
 
-def test_a_v1_grant_is_translated_to_the_contract_the_arm_reads(tmp_path):
-    """A `grant-armed/1` point replayed under a tree whose schema is `grant-armed/2` is translated:
-    `routes` and the `deliver-scope` door dropped, the bound session the replayed one."""
-    import jsonschema
+def grant_tree(tmp_path: Path, contract: str) -> Path:
+    """A tree whose schema reads `contract`, the rest of the real one's schema unchanged."""
+    tree = tmp_path / contract.replace("/", "-")
+    (tree / "schemas").mkdir(parents=True)
+    schema = json.loads((REPO / "src/claude/schemas/grant.json").read_text(encoding="utf-8"))
+    schema["properties"]["contract"]["const"] = contract
+    (tree / "schemas" / "grant.json").write_text(json.dumps(schema), encoding="utf-8")
+    return tree
+
+
+def a_clone(tmp_path: Path) -> Path:
     clone = tmp_path / "clone"
     clone.mkdir()
     subprocess.run(["git", "init", "-q", str(clone)], check=True)
     (clone / "pending.txt").write_text("x", encoding="utf-8")
-    tree = REPO / "src" / "claude"
-    held = {"contract": "grant-armed/1", "project_root": "/x", "slug": None, "target": "backend",
+    return clone
+
+
+V1_GRANT = {"contract": "grant-armed/1", "project_root": "/x", "slug": None, "target": "backend",
             "doors": ["plan-work", "implement-task", "review-change", "reconcile", "deliver-scope",
                       "analyse"], "budget": 10, "commits": True, "close": True, "routes": True,
             "words": {"path": "siegard/telemetry/ask-1.md", "sha256": "0" * 16},
             "version": "5.156.0", "since": "a" * 40, "armed_at": "2026-11-25T12:01:30Z",
             "mark": "1" * 16}
-    out = replay.grant_for(held, tree, clone, "the-session")
+V2_GRANT = {**{k: v for k, v in V1_GRANT.items() if k != "routes"},
+            "contract": "grant-armed/2", "doors": ["plan-work", "implement-task"],
+            "correct": None, "criterion": {"path": "siegard/telemetry/criterion-1.md",
+                                                  "sha256": "2" * 16}, "untouched": [],
+            "session_id": "recorded", "blocks": 2, "last_answer": "f" * 16, "paused": None,
+            "person_turn": False, "reach": {"ask": "siegard/telemetry/ask-1.md",
+                                            "initiative": "orders"}}
+
+
+def test_a_v1_grant_is_translated_to_the_contract_the_arm_reads(tmp_path):
+    """A `grant-armed/1` point replayed under a tree whose schema is `grant-armed/2` is translated:
+    `routes` and the `deliver-scope` door dropped, the bound session the replayed one."""
+    import jsonschema
+    clone = a_clone(tmp_path)
+    tree = grant_tree(tmp_path, "grant-armed/2")
+    out = replay.grant_for(dict(V1_GRANT), tree, clone, "the-session")
     assert out["contract"] == "grant-armed/2" and "routes" not in out
     assert "deliver-scope" not in out["doors"] and out["session_id"] == "the-session"
     assert out["untouched"] == ["pending.txt"]
+    assert replay.session_for(V1_GRANT, out, "the-session") is None
+    assert replay.grant_for(out, tree, clone, "other") is out
+
+
+@pytest.mark.parametrize("recorded", [V1_GRANT, V2_GRANT], ids=["v1", "v2"])
+def test_an_earlier_grant_is_translated_to_v3_with_its_session_state_apart(tmp_path, recorded):
+    """A `grant-armed/1` or `grant-armed/2` point replayed under the tree that reads
+    `grant-armed/3` is translated with no session field in the record, and the replayed session's
+    state beside it holds the reach the point's record held."""
+    import jsonschema
+    clone = a_clone(tmp_path)
+    tree = REPO / "src" / "claude"
+    out = replay.grant_for(dict(recorded), tree, clone, "the-session")
+    assert out["contract"] == "grant-armed/3" and "routes" not in out
+    assert not set(replay.SESSION_FIELDS) & set(out)
+    assert "deliver-scope" not in out["doors"] and out["untouched"] == ["pending.txt"]
+    assert out["criterion"] == recorded.get("criterion")
     schema = json.loads((tree / "schemas" / "grant.json").read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator(schema).validate(out)
+    state = replay.session_for(recorded, out, "the-session")
+    assert state["session_id"] == "the-session" and state["mark"] == out["mark"]
+    assert state["person_turn"] is False and state["blocks"] == 0 and state["paused"] is None
+    assert state["reach"]["initiative"] == (recorded.get("reach") or {}).get("initiative")
+    sys.path.insert(0, str(tree / "bin"))
+    import grant
+    siegard = tmp_path / "siegard"
+    siegard.mkdir()
+    grant.write_session(siegard, state)
+    assert grant.read_session(siegard, "the-session", out)["reach"]["initiative"] == \
+        state["reach"]["initiative"]
     assert replay.grant_for(out, tree, clone, "other") is out

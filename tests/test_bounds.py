@@ -131,14 +131,12 @@ def foreign(tmp_path: Path) -> Path:
 
 def grant_record(home: Path, **changed) -> dict:
     """A record of the contract `grant.py` reads, every field the schema requires present."""
-    record = {"contract": "grant-armed/2", "project_root": str(home), "slug": SLUG,
+    record = {"contract": "grant-armed/3", "project_root": str(home), "slug": SLUG,
               "target": "app", "doors": ["implement-task", "review-change"], "budget": 0,
               "commits": False, "close": False, "correct": None, "criterion": None,
               "words": {"path": "telemetry/asks/grant.md", "sha256": "0123456789abcdef"},
               "version": "6.0.0", "since": "0000000", "armed_at": "2026-11-28T00:00:00Z",
-              "mark": "fedcba9876543210", "untouched": [], "session_id": "s-one", "blocks": 0,
-              "last_answer": None, "paused": None, "person_turn": False,
-              "reach": {"ask": None, "initiative": None}}
+              "mark": "fedcba9876543210", "untouched": []}
     record.update(changed)
     return record
 
@@ -219,9 +217,9 @@ def test_the_reason_names_each_act_once(home):
     assert reason.count("`git stash`") == 1 and "`git rebase`" in reason
 
 
-@pytest.mark.parametrize("contract", ["grant-armed/1", None])
+@pytest.mark.parametrize("contract", ["grant-armed/1", "grant-armed/2", None])
 def test_a_record_of_another_contract_arms_no_refusal(home, contract):
-    """«A record of another contract than `grant-armed/2` is no grant» (SPEC-011 R2)."""
+    """«A record of another contract than `grant-armed/3` is no grant» (SPEC-011 R2)."""
     record = grant_record(home, contract=contract, routes=False)
     if contract is None:
         del record["contract"]

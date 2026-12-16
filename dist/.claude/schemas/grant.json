@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "grant-armed/2",
-  "description": "The record `bin/grant.py --arm` writes inside the repository's git directory: what the person's own words let a session do without asking, and the state of the bound session's continuation. «A grant is armed only by the person's own invocation of `/siegard-grant`, a skill closed to the model, whose arguments are the person's words.» (SPEC-011 R1)",
+  "title": "grant-armed/3",
+  "description": "The record `bin/grant.py --arm` writes inside the repository's git directory: what the person's own words let every session of the project do without asking. It is written once, at arming; what continuation tracks for a session is that session's state, kept beside it. «A grant is armed only by the person's own invocation of `/siegard-grant`, a skill closed to the model, whose arguments are the person's words.» (SPEC-011 R1)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,17 +20,11 @@
     "since",
     "armed_at",
     "mark",
-    "untouched",
-    "session_id",
-    "blocks",
-    "last_answer",
-    "paused",
-    "reach",
-    "person_turn"
+    "untouched"
   ],
   "properties": {
     "contract": {
-      "const": "grant-armed/2"
+      "const": "grant-armed/3"
     },
     "project_root": {
       "type": "string",
@@ -158,64 +152,6 @@
         "minLength": 1
       },
       "description": "The paths `git status` listed pending at arming, outside the telemetry root, which the completion state leaves to the person."
-    },
-    "session_id": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "minLength": 1,
-      "description": "The bound session: the session that armed the grant, whose stops continuation answers."
-    },
-    "blocks": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "How many consecutive stops continuation answered with the same answer and nothing a check could see changed."
-    },
-    "last_answer": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "pattern": "^[0-9a-f]{16}$",
-      "description": "The digest of continuation's last answer, whole."
-    },
-    "paused": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "minLength": 1,
-      "description": "The instant continuation paused, or null; the person's next message ends the pause."
-    },
-    "person_turn": {
-      "type": "boolean",
-      "description": "Whether the bound session's current turn was opened by the person's own message and has invoked no door's entry point yet: such a turn's stop is allowed and not counted."
-    },
-    "reach": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "ask",
-        "initiative"
-      ],
-      "properties": {
-        "ask": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The newest ask the bound session recorded, as `ask.py --record` printed its path."
-        },
-        "initiative": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The initiative of the newest record `handoff.py --render` kept in the bound session."
-        }
-      },
-      "description": "What a grant naming no initiative reads its reach from, kept beside the binding so an allowed stop does not clear it."
     }
   },
   "allOf": [
