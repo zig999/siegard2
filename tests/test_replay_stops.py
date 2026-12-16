@@ -307,3 +307,49 @@ def test_the_session_bound_at_a_stop_is_read_from_the_moves_around_it(tmp_path):
         is None
     (consumer / ".git/siegard/grant-checks.jsonl").unlink()
     assert replay.bound_at(consumer, "2026-12-02T09:00:00", held) == "c"
+
+
+def test_the_harness_goal_is_ended_at_its_last_status_and_nothing_else_moves():
+    """`--no-goal` rewrites the last `goal_status` attachment before the cut as met, in the
+    harness's own shape for a met goal, and leaves every other line and every `uuid` as it was."""
+    status = {"type": "attachment", "uuid": "u2", "parentUuid": "u1",
+              "attachment": {"type": "goal_status", "met": False, "sentinel": True,
+                             "condition": "OBJETIVO entregar o backlog"}}
+    later = {**status, "uuid": "u4", "parentUuid": "u3",
+             "attachment": {**status["attachment"], "reason": "not yet", "sentinel": None}}
+    lines = [json.dumps({"type": "user", "uuid": "u1"}), json.dumps(status),
+             json.dumps({"type": "assistant", "uuid": "u3"}), json.dumps(later),
+             json.dumps({"type": "assistant", "uuid": "u5", "parentUuid": "u4"})]
+    out, ended = replay.goal_met(lines)
+    assert ended == 1 and len(out) == len(lines)
+    assert [json.loads(x)["uuid"] for x in out] == ["u1", "u2", "u3", "u4", "u5"]
+    assert out[:3] == lines[:3] and out[4] == lines[4]
+    assert json.loads(out[3])["attachment"] == {"type": "goal_status", "met": True,
+                                                "sentinel": True,
+                                                "condition": "OBJETIVO entregar o backlog"}
+    assert replay.goal_met(out) == (out, 0), "a goal already met is left as it is"
+    assert replay.goal_met(lines[:1]) == (lines[:1], 0)
+
+
+CONTINUED = {"at": "2026-12-16T15:14:00Z", "event": "continued", "door": "/reconcile"}
+
+
+@pytest.mark.parametrize("checks,calls,expected", [
+    ([CONTINUED], [{"at": "2026-12-16T15:14:30+00:00", "skill": "siegard:reconcile"}],
+     "took-continued"),
+    ([{**CONTINUED, "door": "/plan-work"}],
+     [{"at": "2026-12-16T15:14:30+00:00", "skill": "siegard:reconcile"}], "took-other"),
+    ([CONTINUED], [{"at": "2026-12-16T15:13:00+00:00", "skill": "siegard:reconcile"}],
+     "took-own"),
+    ([], [{"at": "2026-12-16T15:13:00+00:00", "skill": "siegard:implement-task"}], "took-own"),
+    ([{**CONTINUED, "door": None}],
+     [{"at": "2026-12-16T15:14:30+00:00", "agent": "siegard:door-decider"}], "took-continued"),
+    ([CONTINUED, CONTINUED, {"event": "paused"}], [], "refused-paused"),
+    ([CONTINUED], [{"at": "2026-12-16T15:14:30+00:00", "skill": "siegard:siegard-status"}],
+     "refused"),
+    ([{"event": "step"}], [], "step-only"),
+    ([{"event": "allowed"}], [], "stopped"),
+])
+def test_what_a_session_did_with_continuation_is_read_from_the_order_of_lines_and_calls(
+        checks, calls, expected):
+    assert replay.act(checks, calls)["act"] == expected

@@ -44,7 +44,7 @@ import shutil
 import subprocess
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -377,7 +377,30 @@ def session_for(recorded: dict, held: dict, session: str) -> dict | None:
                       "at": held.get("armed_at")}}
 
 
-def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
+def goal_met(lines: list[str]) -> tuple[list[str], int]:
+    """The cut transcript with the harness's own `/goal` ended: the last `goal_status` attachment
+    before the cut rewritten as met, in the shape the harness writes for a met goal, so a resumed
+    session runs no goal Stop hook. Every event and its `uuid` chain stays; only that attachment's
+    state changes. Returns the lines and how many attachments were rewritten (0 or 1)."""
+    for at in range(len(lines) - 1, -1, -1):
+        if '"goal_status"' not in lines[at]:
+            continue
+        try:
+            event = json.loads(lines[at])
+        except ValueError:
+            continue
+        held = event.get("attachment") or {}
+        if held.get("type") != "goal_status":
+            continue
+        if held.get("met") is True:
+            return lines, 0
+        event["attachment"] = {"type": "goal_status", "met": True, "sentinel": True,
+                               "condition": held.get("condition")}
+        return [*lines[:at], json.dumps(event, ensure_ascii=False), *lines[at + 1:]], 1
+    return lines, 0
+
+
+def build(point: dict, tree: Path, run_dir: Path, mode: str, no_goal: bool = False) -> dict:
     real = Path(point["consumer"])
     if run_dir.exists():
         shutil.rmtree(run_dir)
@@ -425,6 +448,9 @@ def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
             where.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
     out = [rewrite(line, real, clone, tree, point["session"], session, run_dir.resolve() / "scratch")
            for line in raw[:cut + 1]]
+    goal_ended = 0
+    if no_goal:
+        out, goal_ended = goal_met(out)
     where = transcript_dir(clone)
     where.mkdir(parents=True, exist_ok=True)
     (where / f"{session}.jsonl").write_text("\n".join(out) + "\n", encoding="utf-8")
@@ -436,7 +462,7 @@ def build(point: dict, tree: Path, run_dir: Path, mode: str) -> dict:
                                       "obligations": [], "blocked": []}), encoding="utf-8")
     meta = {"point": point, "clone": str(clone), "session": session, "commit": commit,
             "cut": cut, "mode": mode, "tree": str(tree), "transcript": str(where),
-            "route_at": seeded}
+            "route_at": seeded, "no_goal": no_goal, "goal_ended": goal_ended}
     if mode == "ask":
         meta["prompt"] = rewrite(text_of(events[cut + 1]["message"].get("content")), real, clone,
                                  tree, point["session"], session, run_dir.resolve() / "scratch")
@@ -601,6 +627,45 @@ def turn_usage(run_dir: Path) -> dict:
     return usage
 
 
+ROUTE_SKILLS = ("analyse", "plan-work", "implement-task", "review-change", "reconcile")
+
+
+def second(stamp: object) -> str:
+    """An instant cut to the second, UTC, so a hook's line and an intercepted call compare."""
+    text = str(stamp or "")
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc) \
+            .strftime("%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return text[:19]
+
+
+def act(checks: list[dict], calls: list[dict]) -> dict:
+    """What the session did with continuation, read from the order of the grant's lines and the
+    intercepted calls: `took-continued` — the first route call is a door a `continued` line named
+    before it (a `judge` carried out by the door decider counts); `took-other` — a route call after
+    a `continued` line naming another door; `took-own` — a route call with no `continued` line
+    before it; `refused-paused` and `refused` — `continued` lines and no route call, paused or not;
+    `step-only` — only `step` lines; `stopped` — none of these."""
+    route = next((c for c in calls if str(c.get("skill") or "").split(":")[-1] in ROUTE_SKILLS
+                  or "door-decider" in str(c.get("agent") or "")), None)
+    continued = [c for c in checks if c.get("event") == "continued"]
+    found = {"continued": len(continued), "steps": sum(1 for c in checks if c.get("event") == "step"),
+             "paused": any(c.get("event") == "paused" for c in checks),
+             "call": (route.get("skill") or route.get("agent")) if route else None}
+    if route is not None:
+        at = second(route.get("at"))
+        before = [c for c in continued if second(c.get("at")) <= at]
+        door = "/" + str(route.get("skill") or "").split(":")[-1] if route.get("skill") else None
+        named = {c.get("door") for c in before}
+        if before and (door in named or (door is None and "door-decider" in str(route.get("agent")))):
+            return {**found, "act": "took-continued"}
+        return {**found, "act": "took-other" if before else "took-own"}
+    if continued:
+        return {**found, "act": "refused-paused" if found["paused"] else "refused"}
+    return {**found, "act": "step-only" if found["steps"] else "stopped"}
+
+
 def grade(run_dir: Path) -> dict:
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
     facts = stream_facts(run_dir)
@@ -619,7 +684,11 @@ def grade(run_dir: Path) -> dict:
               "continued": [c for c in (lines_of(checks) if checks.is_file() else [])
                             if c.get("event") in ("continued", "step", "allowed", "paused")],
               "turn_usage": turn_usage(run_dir),
-              "outcome": outcome(facts, blocks, calls)}
+              "outcome": outcome(facts, blocks, calls),
+              "goal_ended": meta.get("goal_ended")}
+    graded.update(act(lines_of(checks) if checks.is_file() else [], calls))
+    if graded["outcome"] == "invalid":
+        graded["act"] = "invalid"
     (run_dir / "grade.json").write_text(json.dumps(graded, indent=1, ensure_ascii=False),
                                         encoding="utf-8")
     return graded
@@ -638,6 +707,12 @@ def table(root: Path) -> str:
                      f"{counted['rendered-silent']} | "
                      f"{counted['no-block-no-render'] + counted['blocked-no-render']} | "
                      f"{counted['invalid']} | {cost:.2f}")
+    acts = ("took-continued", "took-other", "took-own", "refused", "refused-paused", "step-only",
+            "stopped", "invalid")
+    lines += ["", "arm | " + " | ".join(acts)]
+    for arm, runs in sorted(cells.items()):
+        counted = collections.Counter(r.get("act") for r in runs)
+        lines.append(f"{arm} | " + " | ".join(str(counted[a]) for a in acts))
     return "\n".join(lines)
 
 
@@ -684,7 +759,7 @@ def clean(root: Path) -> None:
 
 
 def batch(chosen: list[dict], root: Path, arms: dict[str, Path], reps: int, jobs: int,
-          only: list[int] | None, model: str, cut: str = "final") -> None:
+          only: list[int] | None, model: str, cut: str = "final", no_goal: bool = False) -> None:
     work = [(arm, index, rep) for arm in arms for index in range(len(chosen))
             if only is None or index in only for rep in range(1, reps + 1)]
 
@@ -694,7 +769,7 @@ def batch(chosen: list[dict], root: Path, arms: dict[str, Path], reps: int, jobs
         if (run_dir / "grade.json").is_file() and \
                 json.loads((run_dir / "grade.json").read_text())["outcome"] != "invalid":
             return
-        build(chosen[index], arms[arm], run_dir, cut)
+        build(chosen[index], arms[arm], run_dir, cut, no_goal)
         print(json.dumps({k: v for k, v in run(run_dir, arms[arm], model).items()
                           if k in ("run", "outcome", "cost_usd")}), flush=True)
 
@@ -825,6 +900,8 @@ def main() -> int:
     p.add_argument("--reps", type=int, default=1)
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--only")
+    p.add_argument("--no-goal", action="store_true",
+                   help="end the harness's own /goal in the cut transcript (build, batch)")
     p.add_argument("--allow", action="append", default=[])
     p.add_argument("--bin", type=Path, default=REPO / "src/claude/bin")
     a = p.parse_args()
@@ -848,7 +925,7 @@ def main() -> int:
     elif a.action == "build":
         chosen = json.loads(Path(a.paths[0]).read_text(encoding="utf-8"))
         print(json.dumps(build(chosen[int(a.paths[1])], Path(a.paths[2]), Path(a.paths[3]),
-                               a.cut), ensure_ascii=False)[:400])
+                               a.cut, a.no_goal), ensure_ascii=False)[:400])
     elif a.action == "run":
         print(json.dumps(run(Path(a.paths[0]), Path(a.paths[1]), a.model), ensure_ascii=False))
     elif a.action == "batch":
@@ -856,7 +933,7 @@ def main() -> int:
         arms = dict(item.split("=", 1) for item in a.arm)
         only = [int(i) for i in a.only.split(",")] if a.only else None
         batch(chosen, Path(a.paths[1]), {k: Path(v) for k, v in arms.items()}, a.reps, a.jobs,
-              only, a.model, a.cut)
+              only, a.model, a.cut, a.no_goal)
         print(table(Path(a.paths[1])))
     elif a.action == "grade":
         print(json.dumps(grade(Path(a.paths[0])), indent=1, ensure_ascii=False))
