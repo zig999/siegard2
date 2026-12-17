@@ -1606,6 +1606,92 @@ def test_a_file_whose_every_pair_a_run_decides_is_neither_judged_nor_unbound(con
     assert entry["encoded_at"] == [third]
 
 
+def staged_across_both_tiers(consumer: Path):
+    """CONSTRAINT bound to SECOND over an earlier text of the node and to FILE over the text as it
+    stands, both files drifted: the run decides (CONSTRAINT, FILE), and (CONSTRAINT, SECOND) goes to
+    a judge because its node side moved. One node, one pair in each tier."""
+    target = consumer / "backend"
+    assert run("--bind", target, consumer / "specs", CONSTRAINT, SECOND).returncode == 0
+    node_file = consumer / "specs" / f"{CONSTRAINT}.md"
+    node_file.write_text(node_file.read_text(encoding="utf-8").replace(
+        "## Description", "## Description\n\nA sentence the first bind never saw.\n"),
+        encoding="utf-8")
+    trace_file = consumer / "siegard-trace.json"
+    trace = json.loads(trace_file.read_text(encoding="utf-8"))
+    current = "sha256:" + hashlib.sha256(node_file.read_bytes()).hexdigest()
+    [entry] = [e for e in trace["bindings"] if e["node"] == CONSTRAINT]
+    entry["digest"] = current
+    entry["files"].append({"path": f"backend/{FILE}", "digest": file_digest(consumer, FILE),
+                           "node_digest": current})
+    trace_file.write_text(json.dumps(trace, indent=2) + "\n", encoding="utf-8")
+    for given in (FILE, SECOND):
+        with (target / given).open("a", encoding="utf-8") as drifted:
+            drifted.write("// more drift\n")
+    registry_deciding(consumer, CONSTRAINT)
+    done, workspace = staged(consumer)
+    assert done.returncode == 0, done.stdout + done.stderr
+    manifest = manifest_of(workspace)
+    assert manifest["mechanical"] == [{"node": CONSTRAINT, "file": FILE, "steps": ["lint"],
+                                       "decided_by": "step"}]
+    assert CONSTRAINT in manifest["files"][SECOND]["nodes"]
+    save_return(consumer, "round", FILE, clean_return([NODE, OTHER]))
+    return workspace
+
+
+def test_a_node_a_run_answers_on_one_file_and_a_judge_on_another_folds_to_one_entry(consumer):
+    """«A reconciliation binds each pair on its own file's judgment» (SPEC-005 R10), and a record
+    holds one entry per node: the run's file and the judge's file land on the same entry."""
+    staged_across_both_tiers(consumer)
+    save_return(consumer, "round", SECOND, clean_return([NODE, CONSTRAINT]))
+    where = captured_run(consumer)
+    record = consumer / "siegard-reconcile" / "round.md"
+    done = run("--fold", consumer / "backend", consumer / "ws-round", premised(consumer),
+               record, "--run", where)
+    assert done.returncode == 0, done.stdout + done.stderr
+    front = yaml.safe_load(record.read_text(encoding="utf-8").split("---\n")[1])
+    [entry] = [e for e in front["nodes"] if e["node"] == CONSTRAINT]
+    assert entry["conforms"] is True
+    assert entry["encoded_at"] == sorted([FILE, SECOND])
+    assert "`lint` passed" in entry["how"] and f"{SECOND}: held at" in entry["how"]
+    assert run("--reconciliation", record).returncode == 0
+    assert run("--bind-record", consumer / "backend", consumer / "specs",
+               record).returncode == 0
+
+
+def test_a_red_run_holds_back_the_judged_file_of_its_node_too(consumer):
+    staged_across_both_tiers(consumer)
+    save_return(consumer, "round", SECOND, clean_return([NODE, CONSTRAINT]))
+    where = captured_run(consumer, outcome="failed")
+    record = consumer / "siegard-reconcile" / "round.md"
+    done = run("--fold", consumer / "backend", consumer / "ws-round", premised(consumer),
+               record, "--run", where)
+    assert done.returncode == 0, done.stdout + done.stderr
+    front = yaml.safe_load(record.read_text(encoding="utf-8").split("---\n")[1])
+    [entry] = [e for e in front["nodes"] if e["node"] == CONSTRAINT]
+    assert entry["conforms"] is False and "encoded_at" not in entry
+    assert entry["observed_at"] == sorted([FILE, SECOND])
+    assert "did not pass" in entry["how"]
+    assert run("--reconciliation", record).returncode == 0
+
+
+def test_a_finding_on_the_judged_file_holds_back_the_files_the_run_answered(consumer):
+    staged_across_both_tiers(consumer)
+    save_return(consumer, "round", SECOND, clean_return([NODE, CONSTRAINT], findings=[
+        {"where": "line 1", "evidence": "export function bill() {}", "kind": "contradicts",
+         "cost": "bills synchronously", "node": CONSTRAINT}]))
+    where = captured_run(consumer)
+    record = consumer / "siegard-reconcile" / "round.md"
+    done = run("--fold", consumer / "backend", consumer / "ws-round", premised(consumer),
+               record, "--run", where)
+    assert done.returncode == 0, done.stdout + done.stderr
+    front = yaml.safe_load(record.read_text(encoding="utf-8").split("---\n")[1])
+    [entry] = [e for e in front["nodes"] if e["node"] == CONSTRAINT]
+    assert entry["conforms"] is False and "encoded_at" not in entry
+    assert entry["observed_at"] == sorted([FILE, SECOND])
+    assert "bills synchronously" in entry["how"] and "`lint` passed" in entry["how"]
+    assert run("--reconciliation", record).returncode == 0
+
+
 def registry_deciding_twice(consumer: Path, constraint: str) -> None:
     """Two steps declaring one constraint, which is a registry saying each decides a part."""
     (consumer / "standard.yaml").write_text(yaml.safe_dump({

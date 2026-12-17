@@ -5355,6 +5355,32 @@ def step_outcomes(captured: dict) -> dict[str, dict]:
             if isinstance(step, dict) and isinstance(step.get("name"), str)}
 
 
+def run_beside_judge(judged: dict, ran: dict) -> dict:
+    """One record entry for a node a judge read on some files and a run answered on others.
+
+    The staging decides the tier per pair, so one node can reach both: a pair whose node text
+    still reads as the bind stamped it goes to the run, and a sibling pair stamped over an earlier
+    text goes to a judge. The record still holds one entry per node, and «A reconciliation binds
+    each pair on its own file's judgment» (SPEC-005 R10): the run's files are bound where the run
+    passed beside the files the judgment bound, and held back wherever the judgment held the node
+    back. A step or a certified test that did not pass is found against the node, and holds back
+    every file of it, as it does when it answers the node alone."""
+    how = f"{judged['how']}\n{ran['how']}"
+    run_files = set(ran.get("encoded_at") or ran.get("observed_at") or [])
+    if judged["conforms"] and ran["conforms"]:
+        return {"node": judged["node"], "conforms": True, "how": how,
+                "encoded_at": sorted(set(judged["encoded_at"]) | run_files)}
+    seen = set(judged.get("observed_at") or judged.get("encoded_at") or [])
+    entry = {"node": judged["node"], "conforms": False, "how": how,
+             "observed_at": sorted(seen | run_files)}
+    if ran["conforms"] and not judged["conforms"]:
+        if judged.get("encoded_at"):
+            entry["encoded_at"] = sorted(set(judged["encoded_at"]) | run_files)
+        if judged.get("collateral"):
+            entry["collateral"] = True
+    return entry
+
+
 def fold_returns(target: Path, workspace: Path, premise_path: Path, record_out: Path,
                  run_dir: Path | None = None) -> int:
     """Write the reconciliation record from the subagents' saved returns, mechanically.
@@ -5846,21 +5872,26 @@ def fold_returns(target: Path, workspace: Path, premise_path: Path, record_out: 
                             else "")
                          + f" over {o.get('command')}" for name, o in ran)
         if not short:
-            entries.append({
+            answered = {
                 "node": node, "conforms": True,
                 "how": f"{what}, and every step the registry named for it passed over the tree as "
                        f"these files stand — {run_named}: {said}. No judge read this pair, and "
                        f"the run is the whole of what answered it" + beside,
-                "encoded_at": sorted(where + rewritten_here)})
+                "encoded_at": sorted(where + rewritten_here)}
         else:
-            entries.append({
+            answered = {
                 "node": node, "conforms": False,
                 "how": f"{what}, and {'a step' if len(short) == 1 else 'steps'} the registry "
                        f"named for it did not pass — {run_named}: {said}. The run is the answer, "
                        f"and what each step printed is in the run's own log"
                        + ("; the constraint is answered only where every step the registry named "
                           "for it passes" if len(step_names) > 1 else "") + beside,
-                "observed_at": sorted(where + rewritten_here)})
+                "observed_at": sorted(where + rewritten_here)}
+        judged_entry = next((entry for entry in entries if entry["node"] == node), None)
+        if judged_entry is None:
+            entries.append(answered)
+        else:
+            entries[entries.index(judged_entry)] = run_beside_judge(judged_entry, answered)
 
     # A node every pair of which in this set the declared rewrite carried: the reproduction and
     # the run are the whole of what answered it, and it binds the files they answered for.
