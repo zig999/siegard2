@@ -8,6 +8,10 @@ another form of subject and is read from `git log`.
 The version a consumer runs is the one in `.claude-plugin/plugin.json`. A major changes something
 a consumer's own files hold, and the README's "Across a major" section says how to bring them across.
 
+## 7.0.1 — 2026-12-17
+
+`trace.py --fold` writes one entry for a node whose pairs the staging split between the mechanical tier and a judge, binding each pair on its own file's answer and holding every file back where the run is red or a finding stands against the node (SPEC-005 R10). (`729f2ad`)
+
 ## 7.0.0 — 2026-12-16
 
 A grant holds for every session of the project: the record `grant-armed/3` is written once at arming, each session keeps its own turn, pause, answer count and reach under `.git/siegard/grant-session/`, and continuation answers every session's stop; a door continuation answered to one session is not taken by another until the first invokes it or stops (`claimed-elsewhere`). A `grant-armed/2` record is ended as `contract` at the next session start; re-arming is the migration (README, "Across a major") (SPEC-011 R2, R10, R16, R18). (`0115d87`)
